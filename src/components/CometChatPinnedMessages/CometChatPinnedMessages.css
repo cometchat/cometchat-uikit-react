@@ -111,14 +111,13 @@
 
 /*
  * `.cometchat-message-bubble-outgoing` bundles two things: the outgoing palette
- * (which we want) and outgoing *layout* — right-shunted via `margin-left: auto`
+ * (which we want) and outgoing *layout* — pushed to the end via `margin-inline-start: auto`
  * and `align-items: flex-end` (which we don't). Undo only the layout half, so an
- * own message sits beside its avatar with the "You · time" header on the left,
+ * own message sits beside its avatar with the "You · time" header at the start,
  * while keeping every colour rule the class carries.
  */
 .cometchat-pinned-messages__item .cometchat-message-bubble-outgoing {
   align-items: flex-start;
-  margin-left: 0;
   margin-inline-start: 0;
 }
 

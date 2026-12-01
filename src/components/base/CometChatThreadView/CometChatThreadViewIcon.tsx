@@ -1,6 +1,7 @@
 import React from 'react';
 import type { CometChatThreadViewIconProps } from './CometChatThreadView.types';
 import './CometChatThreadView.css';
+import { MIRROR_ICON_CLASS } from '../../../utils/mirroredIcons';
 
 /**
  * Thread reply icon. Uses the default reply-in-thread SVG via CSS mask.
@@ -12,7 +13,9 @@ export const CometChatThreadViewIcon: React.FC<CometChatThreadViewIconProps> = (
 }) => {
   const baseClass = 'cometchat-thread-view__icon';
   const customClass = iconURL ? 'cometchat-thread-view__icon--custom' : '';
-  const cls = [baseClass, customClass, className].filter(Boolean).join(' ');
+  // The default reply-in-thread arrow mirrors in RTL; an app's own icon is left as drawn.
+  const mirrorClass = iconURL ? '' : MIRROR_ICON_CLASS;
+  const cls = [baseClass, customClass, mirrorClass, className].filter(Boolean).join(' ');
 
   const customStyle: React.CSSProperties | undefined = iconURL
     ? { backgroundImage: `url(${iconURL})` }

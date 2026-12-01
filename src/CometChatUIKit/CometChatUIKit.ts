@@ -10,6 +10,8 @@ import { CometChatMessageStatus } from '../context/CometChatEvents.types';
 import { resetPinSaveFeatures, resolvePinSaveFeatures } from '../utils/pinSaveFeatures';
 import { resetPinSaveLimits, resolvePinSaveLimits } from '../utils/pinSaveLimits';
 import { UIKIT_METADATA } from '../version';
+import { getGlobalLayoutDirection, setGlobalLayoutDirection } from '../utils/layoutDirection';
+import type { CometChatLayoutDirection } from '../utils/layoutDirection';
 import { OfflineHub } from '../utils/offline/hub';
 import { hasOfflineSdk, isOfflineOn } from '../utils/offline/gate';
 import { sendWithStatePromise, type OfflineSendKind } from '../utils/offline/send';
@@ -92,6 +94,29 @@ export class CometChatUIKit {
     return CometChatUIKit._conversationUpdateSettings;
   }
 
+  /** Returns the global layout direction: `'auto'`, `'ltr'` or `'rtl'`. */
+  static getLayoutDirection(): CometChatLayoutDirection {
+    return getGlobalLayoutDirection();
+  }
+
+  // --- Layout direction ---
+
+  /**
+   * Changes the global layout direction after init.
+   *
+   * Call it after `init()`: every `init()` sets the direction from its settings (`'auto'` when
+   * the builder doesn't set one), replacing a direction set before it.
+   *
+   * Applies to components created afterwards; components already on screen
+   * keep their direction until they are mounted again (reopen the screen).
+   * A component's own `layoutDirection` prop still overrides it.
+   *
+   * @param direction - `'auto'` (follow the app), `'ltr'` or `'rtl'`.
+   */
+  static setLayoutDirection(direction: CometChatLayoutDirection): void {
+    setGlobalLayoutDirection(direction);
+  }
+
   // --- Initialization ---
 
   /**
@@ -110,6 +135,10 @@ export class CometChatUIKit {
     CometChatUIKit._settings = settings;
     // Plain init(): clear any ai-agent settings so the Calls SDK uses plain init().
     CometChatUIKit._callsInitSettings = null;
+    // Before the first await, so components mounted while init runs see it. Every init sets it
+    // ('auto' when the settings don't), replacing a direction set before init (documented on
+    // setLayoutDirection).
+    setGlobalLayoutDirection(settings.getLayoutDirection());
 
     // Build SDK AppSettings from UIKitSettings
     const appSettingsBuilder = new CometChat.AppSettingsBuilder();

@@ -4,6 +4,9 @@ import { useCometChatFullScreenViewerContext } from './CometChatFullScreenViewer
 import { CometChatAvatar } from '../CometChatAvatar/CometChatAvatar';
 import './CometChatFullScreenViewer.css';
 import { useLocale } from '../../../context/locale/LocaleContext';
+import { localizeFileSize } from '../../../resources/CometChatLocalize/localizeFileSize';
+import { formatLocaleNumber } from '../../../resources/CometChatLocalize/dateFormat.utils';
+import { fillTemplate } from '../../../utils/fillTemplate';
 
 /** Formats file size in bytes to a human-readable string. */
 function formatFileSize(bytes?: number): string {
@@ -32,7 +35,7 @@ export const CometChatFullScreenViewerHeader: React.FC<CometChatFullScreenViewer
   children,
   className,
 }) => {
-  const { getLocalizedString } = useLocale();
+  const { getLocalizedString, dateLocaleLanguage } = useLocale();
   const ctx = useCometChatFullScreenViewerContext();
   const {
     onClose,
@@ -49,7 +52,7 @@ export const CometChatFullScreenViewerHeader: React.FC<CometChatFullScreenViewer
     currentUrl,
   } = ctx;
 
-  const formattedSize = formatFileSize(fileSize);
+  const formattedSize = localizeFileSize(formatFileSize(fileSize), getLocalizedString, dateLocaleLanguage);
   const extension = getFileExtension(fileName);
   const showSenderInfo = !!(senderName ?? senderAvatar);
 
@@ -91,7 +94,11 @@ export const CometChatFullScreenViewerHeader: React.FC<CometChatFullScreenViewer
               {senderStatus && (
                 <div className={'cometchat-fullscreen-viewer__sender-status'}>{senderStatus}</div>
               )}
-              {sentAt && <div className={'cometchat-fullscreen-viewer__sender-date'}>{sentAt}</div>}
+              {sentAt && (
+                <div className={'cometchat-fullscreen-viewer__sender-date'}>
+                  <bdi>{sentAt}</bdi>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -101,12 +108,14 @@ export const CometChatFullScreenViewerHeader: React.FC<CometChatFullScreenViewer
       <div className={'cometchat-fullscreen-viewer__header-center'}>
         {fileName && (
           <div className={'cometchat-fullscreen-viewer__file-info-header'}>
-            <span className={'cometchat-fullscreen-viewer__file-info-name'}>{fileName}</span>
+            <span className={'cometchat-fullscreen-viewer__file-info-name'}>
+              <bdi>{fileName}</bdi>
+            </span>
             {formattedSize && (
               <>
                 <span className={'cometchat-fullscreen-viewer__file-info-separator'}>•</span>
                 <span className={'cometchat-fullscreen-viewer__file-info-size'}>
-                  {formattedSize}
+                  <bdi>{formattedSize}</bdi>
                 </span>
               </>
             )}
@@ -124,7 +133,11 @@ export const CometChatFullScreenViewerHeader: React.FC<CometChatFullScreenViewer
       <div className={'cometchat-fullscreen-viewer__header-right'}>
         {isGalleryMode && (
           <div className={'cometchat-fullscreen-viewer__index-display'} aria-live="polite">
-            {currentIndex + 1} of {attachments.length}
+            {/* "1 of 5" in the UI language, in its digits and direction ("١ من ٥"). */}
+            {fillTemplate(getLocalizedString('full_screen_viewer_index'), {
+              current: formatLocaleNumber(currentIndex + 1, dateLocaleLanguage),
+              total: formatLocaleNumber(attachments.length, dateLocaleLanguage),
+            })}
           </div>
         )}
         {onDownload && (

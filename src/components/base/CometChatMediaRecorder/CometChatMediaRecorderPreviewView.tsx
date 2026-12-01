@@ -69,7 +69,12 @@ export const CometChatMediaRecorderPreviewView: React.FC<
       </div>
 
       {/* Waveform with progressive coloring based on playback progress */}
-      <div className={`cometchat-media-recorder__waveform ${viewClass}`} aria-hidden="true">
+      {/* The waveform runs left to right in every layout direction, like the players (RE4.1). */}
+      <div
+        dir="ltr"
+        className={`cometchat-media-recorder__waveform ${viewClass}`}
+        aria-hidden="true"
+      >
         {waveformHeights.map((height, i) => {
           const isActive = i < activeBarsCount;
           const barClass = [

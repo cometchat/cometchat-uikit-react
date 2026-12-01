@@ -5,6 +5,7 @@ import { CometChatListItemContext } from './CometChatListItem.context';
 import { CometChatListItemLeadingView } from './CometChatListItemLeadingView';
 import { CometChatListItemTrailingView } from './CometChatListItemTrailingView';
 import { CometChatListItemMenuView } from './CometChatListItemMenuView';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatListItem.css';
 
 /**
@@ -47,6 +48,7 @@ export function CometChatListItemRoot({
   role = 'option',
   isFocused = false,
 }: CometChatListItemRootProps) {
+  const dir = useCometChatBaseLayoutDirection();
   const [isHovering, setIsHovering] = useState(false);
   const [isMenuVisible, setIsMenuVisible] = useState(false);
   const [isListItemFocused, setIsListItemFocused] = useState(false);
@@ -170,6 +172,7 @@ export function CometChatListItemRoot({
         onBlur={handleBlur}
         onClick={handleClick}
         onKeyDown={handleKeyDown}
+        dir={dir}
       >
         {leadingView}
         <div className={'cometchat-list-item__body'}>

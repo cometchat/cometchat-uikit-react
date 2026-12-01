@@ -1,6 +1,7 @@
 import React from 'react';
 import type { CometChatDeleteBubbleProps } from './CometChatDeleteBubble.types';
 import { useLocale } from '../../../hooks/useLocale';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatDeleteBubble.css';
 
 /**
@@ -21,6 +22,7 @@ export const CometChatDeleteBubble: React.FC<CometChatDeleteBubbleProps> = ({
   text,
   className,
 }) => {
+  const dir = useCometChatBaseLayoutDirection();
   const { getLocalizedString } = useLocale();
   const displayText = text ?? getLocalizedString('message_deleted');
 
@@ -33,7 +35,7 @@ export const CometChatDeleteBubble: React.FC<CometChatDeleteBubbleProps> = ({
     .join(' ');
 
   return (
-    <div className={rootClasses} role="status" aria-label={displayText}>
+    <div dir={dir} className={rootClasses} role="status" aria-label={displayText}>
       <div className={'cometchat-delete-bubble__body'}>
         <div className={'cometchat-delete-bubble__icon'} aria-hidden="true" />
         <span className={'cometchat-delete-bubble__text'}>{displayText}</span>

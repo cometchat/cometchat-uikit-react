@@ -5,6 +5,9 @@ import { CometChatContextMenuItem } from './CometChatContextMenuItem';
 import { useCometChatFrameContext } from '../../../context/CometChatFrameContext';
 import chevronRightIcon from '../../../assets/chevron_right.svg';
 import './CometChatContextMenu.css';
+import { isRtlElement } from '../../../utils/layoutDirection';
+import { getMenuBoundary } from './menuBoundary';
+import { MIRROR_ICON_CLASS, isMirroredIcon } from '../../../utils/mirroredIcons';
 
 /**
  * Hover-intent delays. Opening is near-instant so the menu feels responsive;
@@ -28,13 +31,18 @@ interface PanelPosition {
  *
  * Direction is logical (`start`/`end`), resolved against the element's computed
  * `direction`, so RTL works without a second code path. If the resolved side
- * would overflow the viewport, it flips.
+ * would overflow the viewport (or, with `useParentContainer`, the menu's
+ * container), it flips.
  */
 export const CometChatContextMenuSubmenu: React.FC<CometChatContextMenuSubmenuProps> = ({
   item,
   className,
 }) => {
-  const { submenuDirection = 'end' } = useCometChatContextMenuContext();
+  const {
+    submenuDirection = 'end',
+    triggerRef,
+    useParentContainer = false,
+  } = useCometChatContextMenuContext();
   const IframeContext = useCometChatFrameContext();
 
   const [isOpen, setIsOpen] = useState(false);
@@ -131,28 +139,52 @@ export const CometChatContextMenuSubmenu: React.FC<CometChatContextMenuSubmenuPr
       const gap = 4;
       const padding = 8;
 
-      const isRtl = getComputedStyle(row).direction === 'rtl';
+      // The left and right of the box the parent dropdown stays in (the viewport, or with
+      // `useParentContainer` the menu's container), clipped to the viewport. A side that spills
+      // out of the container can be painted over by a neighbouring panel even though the window
+      // has room.
+      const container = getMenuBoundary(triggerRef.current ?? row, useParentContainer, win);
+      const inContainer = {
+        left: Math.max(container.left, 0),
+        right: Math.min(container.right, win.innerWidth),
+      };
+
+      const isRtl = isRtlElement(row);
       // Logical → physical. In RTL, "end" is to the left.
       const preferLeft = isRtl ? submenuDirection === 'end' : submenuDirection === 'start';
 
       const leftSideX = rowRect.left - panelRect.width - gap;
       const rightSideX = rowRect.right + gap;
 
-      const fitsLeft = leftSideX >= padding;
-      const fitsRight = rightSideX + panelRect.width <= win.innerWidth - padding;
+      const fits = (b: { left: number; right: number }) => ({
+        left: leftSideX >= b.left + padding,
+        right: rightSideX + panelRect.width <= b.right - padding,
+      });
+      // Prefer the container, so the panel isn't painted over by a neighbouring panel. When the
+      // container can't hold it on either side, use the window instead: flying out beside the
+      // menu beats being pulled back over the menu itself.
+      const containerFits = fits(inContainer);
+      const boundary =
+        containerFits.left || containerFits.right
+          ? inContainer
+          : { left: 0, right: win.innerWidth };
+      const { left: fitsLeft, right: fitsRight } =
+        boundary === inContainer ? containerFits : fits(boundary);
 
       let left: number;
       if (preferLeft) {
-        left = fitsLeft ? leftSideX : fitsRight ? rightSideX : padding;
+        left = fitsLeft ? leftSideX : fitsRight ? rightSideX : boundary.left + padding;
       } else {
         left = fitsRight
           ? rightSideX
           : fitsLeft
             ? leftSideX
-            : Math.max(padding, win.innerWidth - panelRect.width - padding);
+            : Math.max(boundary.left + padding, boundary.right - panelRect.width - padding);
       }
 
-      // Vertically align to the row, nudged back inside the viewport if needed.
+      // Vertically align to the row, nudged back inside the window if needed. Only the
+      // horizontal side uses the container: panels sit beside each other, not above, and
+      // clamping to a short container would pull the panel up away from its row.
       let top = rowRect.top;
       if (top + panelRect.height > win.innerHeight - padding) {
         top = win.innerHeight - panelRect.height - padding;
@@ -165,7 +197,7 @@ export const CometChatContextMenuSubmenu: React.FC<CometChatContextMenuSubmenuPr
     return () => {
       cancelAnimationFrame(id);
     };
-  }, [isOpen, submenuDirection, getCurrentWindow]);
+  }, [isOpen, submenuDirection, getCurrentWindow, triggerRef, useParentContainer]);
 
   // Focus the first child once the panel is placed — but only when the keyboard
   // opened it. Hovering "Organize" must not pull focus off whatever had it.
@@ -189,7 +221,7 @@ export const CometChatContextMenuSubmenu: React.FC<CometChatContextMenuSubmenuPr
 
   const isRtlNow = useCallback(() => {
     const row = rowRef.current;
-    return row ? getComputedStyle(row).direction === 'rtl' : false;
+    return isRtlElement(row);
   }, []);
 
   const handleRowKeyDown = useCallback(
@@ -259,7 +291,12 @@ export const CometChatContextMenuSubmenu: React.FC<CometChatContextMenuSubmenuPr
     <span className={'cometchat-context-menu__dropdown-item-icon'}>{item.icon}</span>
   ) : item.iconURL ? (
     <img
-      className={'cometchat-context-menu__dropdown-item-icon'}
+      className={[
+        'cometchat-context-menu__dropdown-item-icon',
+        isMirroredIcon(item.iconURL) ? MIRROR_ICON_CLASS : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       src={item.iconURL}
       alt=""
       aria-hidden="true"
@@ -301,7 +338,7 @@ export const CometChatContextMenuSubmenu: React.FC<CometChatContextMenuSubmenuPr
         {iconContent}
         <span className={'cometchat-context-menu__dropdown-item-title'}>{item.title}</span>
         <img
-          className={'cometchat-context-menu__submenu-chevron'}
+          className={`cometchat-context-menu__submenu-chevron ${MIRROR_ICON_CLASS}`}
           src={chevronRightIcon}
           alt=""
           aria-hidden="true"

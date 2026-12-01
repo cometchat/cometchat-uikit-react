@@ -1,8 +1,10 @@
-import { render, fireEvent } from '@testing-library/react';
+import { render, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { CometChat } from '@cometchat/chat-sdk-javascript';
 import { CometChatVideosBubble } from '../CometChatVideosBubble';
 import { buildUser } from '../../../testing/mock-builders';
+import { LocaleContext } from '../../../context/locale/LocaleContext';
+import { arabicLocaleContext } from '../../../testing/locale';
 
 // These tests exercise valid videos (layout, thumbnails, captions). The real
 // probe never resolves in jsdom, so force a 'valid' result — the thumbnail and
@@ -230,6 +232,74 @@ describe('CometChatVideosBubble', () => {
     expect(
       container.querySelector('.cometchat-videos-bubble__overflow-text')?.textContent
     ).toContain('+2');
+  });
+
+  // RTL: "+2" read "2+" in a right-to-left layout; the count is left to right.
+  it('keeps the plus of the overflow count in front in a right-to-left layout', () => {
+    const urls = Array.from({ length: 6 }, (_, i) => `https://example.com/v${String(i)}.mp4`);
+    const { container } = render(
+      <CometChatVideosBubble
+        message={buildVideoMessage({ urls })}
+        alignment="right"
+        layoutDirection="rtl"
+      />
+    );
+    expect(container.querySelector('.cometchat-videos-bubble__overflow-text')).toHaveAttribute(
+      'dir',
+      'ltr'
+    );
+  });
+
+  // RTL QA: counts stayed in Latin digits in the Arabic UI.
+  it("writes the overflow count in the UI language's digits", () => {
+    const urls = Array.from({ length: 6 }, (_, i) => `https://example.com/v${String(i)}.mp4`);
+    const { container } = render(
+      <LocaleContext.Provider value={arabicLocaleContext}>
+        <CometChatVideosBubble message={buildVideoMessage({ urls })} alignment="right" />
+      </LocaleContext.Provider>
+    );
+    expect(container.querySelector('.cometchat-videos-bubble__overflow-text')).toHaveTextContent('+٢');
+  });
+
+  // --- Full-screen viewer date ---
+
+  async function viewerDate(
+    locale: typeof arabicLocaleContext,
+    sentAt = Date.UTC(2026, 10, 18, 14, 12, 6) / 1000
+  ) {
+    const message = Object.assign(buildVideoMessage(), { getSentAt: () => sentAt });
+    const { container } = render(
+      <LocaleContext.Provider value={locale}>
+        <CometChatVideosBubble message={message} alignment="right" />
+      </LocaleContext.Provider>
+    );
+    fireEvent.click(container.querySelector('.cometchat-videos-bubble__tile')!);
+    return waitFor(() => {
+      const el = document.querySelector('.cometchat-fullscreen-viewer__sender-date');
+      expect(el).not.toBeNull();
+      return el!.textContent ?? '';
+    });
+  }
+
+  // RTL QA: the viewer showed "11/18/2026, 2:12:06 PM" (the browser's locale) in the Arabic UI.
+  it("dates the full-screen viewer in the kit's locale, not the browser's", async () => {
+    const date = await viewerDate(arabicLocaleContext);
+    // Like the kit's other dates, with the month's name ("١٨ نوفمبر ٢٠٢٦، …").
+    expect(date).toContain('نوفمبر');
+    expect(date).toContain('،');
+    expect(date).not.toMatch(/[0-9/,]/);
+  });
+
+  it("dates the full-screen viewer in the kit's timezone, not the browser's", async () => {
+    const date = await viewerDate({
+      ...arabicLocaleContext,
+      getLocalizedString: (key: string) => key,
+      language: 'en-us',
+      dateLocaleLanguage: 'en-US',
+      timezone: 'Asia/Kolkata',
+    });
+    // 14:12 UTC is 19:42 in India; month name, no seconds.
+    expect(date).toMatch(/^Nov 18, 2026, 7:42\sPM$/);
   });
 
   // --- Caption ---

@@ -123,7 +123,7 @@
 .cometchat-users__item-status {
   position: absolute;
   bottom: 0;
-  right: 0;
+  inset-inline-end: 0;
   width: 10px;
   height: 10px;
   border-radius: 50%;
@@ -156,6 +156,17 @@
   text-overflow: ellipsis;
 }
 
+/* The name takes its direction from its own text, so a long English name in a right-to-left list
+   keeps its start and is cut at its end with "…"; it stays on the layout's start side
+   (index.css), not its own text's.
+   Right-to-left only, and with zero specificity: in a left-to-right layout the name is as it
+   was before RTL support, so an app's own text-align on the list or its container still
+   reaches it, and an app's rule on this class always wins (RTL). */
+:where(.cometchat-users__item-title:dir(rtl)) {
+  unicode-bidi: plaintext;
+  text-align: var(--cometchat-layout-start, start);
+}
+
 .cometchat-users__item-subtitle {
   font-size: var(--cometchat-font-caption1-regular, 12px);
   font-weight: 400;
@@ -175,7 +186,7 @@
 /* Item menu (hover options) */
 .cometchat-users__item-menu {
   position: absolute;
-  right: 16px;
+  inset-inline-end: 16px;
   top: 50%;
   transform: translateY(-50%);
   opacity: 0;

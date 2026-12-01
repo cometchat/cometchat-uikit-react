@@ -8,6 +8,10 @@ import { CometChatDownloadButton } from '../base/CometChatDownloadButton/CometCh
 import { getBubbleAlignment } from '../../utils/getBubbleAlignment';
 import { useLoggedInUser } from '../../hooks/useLoggedInUser';
 import { useLocale } from '../../context/locale/LocaleContext';
+import {
+  formatLocaleNumber,
+  localizeDigits,
+} from '../../resources/CometChatLocalize/dateFormat.utils';
 import { extractAudioAttachments, extractAudioCaption } from './CometChatAudiosBubble.utils';
 import {
   startExclusivePlayback,
@@ -17,6 +21,10 @@ import {
 import playArrowIcon from '../../assets/play_arrow.svg';
 import pauseIcon from '../../assets/pause.svg';
 import unsupportedIcon from '../../assets/unsupported.svg';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatAudiosBubble.css';
 import { useCachedMedia } from '../../utils/offline/media';
 import { OfflineMediaUnavailable } from '../../utils/offline/OfflineMediaUnavailable';
@@ -38,7 +46,7 @@ interface AudioCardProps {
 }
 
 const AudioCard: React.FC<AudioCardProps> = ({ attachment }) => {
-  const { getLocalizedString } = useLocale();
+  const { getLocalizedString, dateLocaleLanguage } = useLocale();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -146,7 +154,7 @@ const AudioCard: React.FC<AudioCardProps> = ({ attachment }) => {
           />
         </div>
         <div className="cometchat-audios-bubble__body">
-          <span className="cometchat-audios-bubble__name" title={attachment.name}>
+          <span dir="auto" className="cometchat-audios-bubble__name" title={attachment.name}>
             {attachment.name}
           </span>
         </div>
@@ -157,8 +165,10 @@ const AudioCard: React.FC<AudioCardProps> = ({ attachment }) => {
     );
   }
 
+  // The player stays left-to-right in every layout direction (RTL plan, RE4.1); the file name
+  // keeps its own direction.
   return (
-    <div className="cometchat-audios-bubble__card" onKeyDown={handleKeyDown}>
+    <div dir="ltr" className="cometchat-audios-bubble__card" onKeyDown={handleKeyDown}>
       {/* Play/Pause button */}
       <button
         type="button"
@@ -178,7 +188,7 @@ const AudioCard: React.FC<AudioCardProps> = ({ attachment }) => {
 
       {/* Body: name + slider + time */}
       <div className="cometchat-audios-bubble__body">
-        <span className="cometchat-audios-bubble__name" title={attachment.name}>
+        <span dir="auto" className="cometchat-audios-bubble__name" title={attachment.name}>
           {attachment.name}
         </span>
         <input
@@ -193,7 +203,7 @@ const AudioCard: React.FC<AudioCardProps> = ({ attachment }) => {
           style={{ background: sliderBg }}
         />
         <span className="cometchat-audios-bubble__time">
-          {formatTime(currentTime)}/{formatTime(duration)}
+          {localizeDigits(`${formatTime(currentTime)}/${formatTime(duration)}`, dateLocaleLanguage)}
         </span>
       </div>
 
@@ -217,9 +227,11 @@ export const CometChatAudiosBubble: React.FC<CometChatAudiosBubbleProps> = ({
   alignment,
   textFormatters = [],
   className,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const loggedInUser = useLoggedInUser();
-  const { getLocalizedString } = useLocale();
+  const { getLocalizedString, dateLocaleLanguage } = useLocale();
   const [isExpanded, setIsExpanded] = useState(false);
 
   const variant =
@@ -254,92 +266,95 @@ export const CometChatAudiosBubble: React.FC<CometChatAudiosBubbleProps> = ({
     .join(' ');
 
   return (
-    <div className={rootClasses}>
-      {/* Offline support: "Available when online" while offline with no cached copy. */}
-      {media.unavailable && <OfflineMediaUnavailable onDownload={media.download} />}
-      <div
-        className={`cometchat-audios-bubble__container${hasMultiple ? ' cometchat-audios-bubble__container--multi' : ''}`}
-      >
-        {visibleItems.map((att, i) => (
-          <AudioCard key={att.url || `audio-${String(i)}`} attachment={att} />
-        ))}
+    <CometChatLayoutDirectionScope direction={dir}>
+      <div dir={dir} className={rootClasses}>
+        {/* Offline support: "Available when online" while offline with no cached copy. */}
+        {media.unavailable && <OfflineMediaUnavailable onDownload={media.download} />}
+        <div
+          className={`cometchat-audios-bubble__container${hasMultiple ? ' cometchat-audios-bubble__container--multi' : ''}`}
+        >
+          {visibleItems.map((att, i) => (
+            <AudioCard key={att.url || `audio-${String(i)}`} attachment={att} />
+          ))}
 
-        {/* Expand/collapse toggle for >3 audios */}
-        {hasOverflow && !isExpanded && (
-          <button
-            type="button"
-            className="cometchat-audios-bubble__toggle"
-            onClick={toggleExpanded}
-            aria-expanded={false}
-            aria-label={getLocalizedString('accessibility_show_more_files').replace(
-              '{count}',
-              String(remainingCount)
-            )}
-          >
-            {(getLocalizedString('bubble_show_more') || 'Show {count} more').replace(
-              '{count}',
-              String(remainingCount)
-            )}
-            <svg
-              className="cometchat-audios-bubble__toggle-icon"
-              width="12"
-              height="12"
-              viewBox="0 0 12 12"
-              fill="none"
-              aria-hidden="true"
+          {/* Expand/collapse toggle for >3 audios */}
+          {hasOverflow && !isExpanded && (
+            <button
+              type="button"
+              className="cometchat-audios-bubble__toggle"
+              onClick={toggleExpanded}
+              aria-expanded={false}
+              aria-label={getLocalizedString('accessibility_show_more_files').replace(
+                '{count}',
+                String(remainingCount)
+              )}
             >
-              <path
-                d="M3 4.5L6 7.5L9 4.5"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
-        )}
+              {/* The count in the locale's digits ("٣" in Arabic), like the dates. */}
+              {(getLocalizedString('bubble_show_more') || 'Show {count} more').replace(
+                '{count}',
+                formatLocaleNumber(remainingCount, dateLocaleLanguage)
+              )}
+              <svg
+                className="cometchat-audios-bubble__toggle-icon"
+                width="12"
+                height="12"
+                viewBox="0 0 12 12"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M3 4.5L6 7.5L9 4.5"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+          )}
 
-        {hasOverflow && isExpanded && (
-          <button
-            type="button"
-            className="cometchat-audios-bubble__toggle"
-            onClick={toggleExpanded}
-            aria-expanded={true}
-            aria-label={getLocalizedString('bubble_show_less')}
-          >
-            {getLocalizedString('bubble_show_less') || 'Show less'}
-            <svg
-              className="cometchat-audios-bubble__toggle-icon cometchat-audios-bubble__toggle-icon--up"
-              width="12"
-              height="12"
-              viewBox="0 0 12 12"
-              fill="none"
-              aria-hidden="true"
+          {hasOverflow && isExpanded && (
+            <button
+              type="button"
+              className="cometchat-audios-bubble__toggle"
+              onClick={toggleExpanded}
+              aria-expanded={true}
+              aria-label={getLocalizedString('bubble_show_less')}
             >
-              <path
-                d="M3 4.5L6 7.5L9 4.5"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
+              {getLocalizedString('bubble_show_less') || 'Show less'}
+              <svg
+                className="cometchat-audios-bubble__toggle-icon cometchat-audios-bubble__toggle-icon--up"
+                width="12"
+                height="12"
+                viewBox="0 0 12 12"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M3 4.5L6 7.5L9 4.5"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+          )}
+        </div>
+
+        {/* Caption */}
+        {caption && (
+          <div className="cometchat-audios-bubble__caption">
+            <CometChatTextBubble
+              text={caption}
+              message={message}
+              textFormatters={textFormatters}
+              isSentByMe={isSentByMe}
+            />
+          </div>
         )}
       </div>
-
-      {/* Caption */}
-      {caption && (
-        <div className="cometchat-audios-bubble__caption">
-          <CometChatTextBubble
-            text={caption}
-            message={message}
-            textFormatters={textFormatters}
-            isSentByMe={isSentByMe}
-          />
-        </div>
-      )}
-    </div>
+    </CometChatLayoutDirectionScope>
   );
 };
 

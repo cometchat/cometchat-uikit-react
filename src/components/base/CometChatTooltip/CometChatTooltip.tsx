@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatTooltip.css';
 
 /** Which third of the tooltip the arrow sits under. */
@@ -78,6 +79,7 @@ export const CometChatTooltip: React.FC<CometChatTooltipProps> = ({
   role = 'tooltip',
   container,
 }) => {
+  const dir = useCometChatBaseLayoutDirection(true);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const [placement, setPlacement] = useState<Placement | null>(null);
 
@@ -150,6 +152,7 @@ export const CometChatTooltip: React.FC<CometChatTooltipProps> = ({
           ? `${String(placement.arrowLeft)}px`
           : '50%',
       }}
+      dir={dir}
     >
       {children}
     </div>,

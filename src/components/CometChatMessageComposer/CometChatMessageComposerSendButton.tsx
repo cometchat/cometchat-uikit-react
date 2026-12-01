@@ -4,6 +4,7 @@ import { useCometChatMessageComposerContext } from './CometChatMessageComposer.c
 import { useLocale } from '../../context/locale/LocaleContext';
 import sendFillIcon from '../../assets/send_fill.svg';
 import './CometChatMessageComposer.css';
+import { MIRROR_ICON_CLASS } from '../../utils/mirroredIcons';
 
 /**
  * CometChatMessageComposerSendButton — send/save button.
@@ -63,7 +64,7 @@ export const CometChatMessageComposerSendButton: React.FC<
           width={24}
           height={24}
           draggable={false}
-          className={'cometchat-message-composer__send-button-icon'}
+          className={`cometchat-message-composer__send-button-icon ${MIRROR_ICON_CLASS}`}
         />
       )}
     </button>

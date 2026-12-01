@@ -2,6 +2,10 @@ import React from 'react';
 import type { CometChatMediaRecorderTimerProps } from './CometChatMediaRecorder.types';
 import { useCometChatMediaRecorderContext } from './CometChatMediaRecorder.context';
 import { useLocale } from '../../../context/locale/LocaleContext';
+import {
+  formatLocaleNumber,
+  localizeDigits,
+} from '../../../resources/CometChatLocalize/dateFormat.utils';
 import './CometChatMediaRecorder.css';
 import { fillTemplate } from '../../../utils/fillTemplate';
 
@@ -22,12 +26,16 @@ export const CometChatMediaRecorderTimer: React.FC<CometChatMediaRecorderTimerPr
   className,
 }) => {
   const { elapsedSeconds } = useCometChatMediaRecorderContext();
-  const { getLocalizedString } = useLocale();
-  const formatted = formatTime(elapsedSeconds);
+  const { getLocalizedString, dateLocaleLanguage } = useLocale();
+  // In the UI language's digits ("٠:٠٧" in Arabic); the recorder strip stays left to right.
+  const formatted = localizeDigits(formatTime(elapsedSeconds), dateLocaleLanguage);
 
   const mins = Math.floor(elapsedSeconds / 60);
   const secs = elapsedSeconds % 60;
-  const durationLabel = fillTemplate(getLocalizedString('accessibility_recording_duration'), { minutes: String(mins), seconds: String(secs) });
+  const durationLabel = fillTemplate(getLocalizedString('accessibility_recording_duration'), {
+    minutes: formatLocaleNumber(mins, dateLocaleLanguage),
+    seconds: formatLocaleNumber(secs, dateLocaleLanguage),
+  });
 
   const baseClass = 'cometchat-media-recorder__timer';
   const timerClass = className ? `${baseClass} ${className}` : baseClass;

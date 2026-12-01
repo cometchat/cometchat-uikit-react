@@ -10,6 +10,7 @@ import { CometChatEmojiKeyboardCategoryTabs } from './CometChatEmojiKeyboardCate
 import { CometChatEmojiKeyboardCategorySection } from './CometChatEmojiKeyboardCategorySection';
 import { CometChatEmojiKeyboardEmojiGrid } from './CometChatEmojiKeyboardEmojiGrid';
 import { CometChatEmojiKeyboardEmptyState } from './CometChatEmojiKeyboardEmptyState';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatEmojiKeyboard.css';
 import { useLocale } from '../../../context/locale/LocaleContext';
 
@@ -24,6 +25,7 @@ export const CometChatEmojiKeyboardRoot: React.FC<CometChatEmojiKeyboardRootProp
   className,
   children,
 }) => {
+  const dir = useCometChatBaseLayoutDirection();
   const {
     categories,
     activeCategoryId,
@@ -108,6 +110,7 @@ export const CometChatEmojiKeyboardRoot: React.FC<CometChatEmojiKeyboardRootProp
         aria-label={getLocalizedString('accessibility_emoji_keyboard')}
         aria-modal="true"
         onKeyDown={handleKeyDown}
+        dir={dir}
       >
         {hasChildren ? (
           children

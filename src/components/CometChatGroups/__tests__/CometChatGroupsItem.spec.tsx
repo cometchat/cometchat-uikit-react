@@ -5,6 +5,8 @@ import { CometChatGroupsContext } from '../CometChatGroups.context';
 import { CometChatGroupsItem } from '../CometChatGroupsItem';
 import type { CometChatGroupsContextValue } from '../CometChatGroups.types';
 import type { CometChat } from '@cometchat/chat-sdk-javascript';
+import { LocaleContext } from '../../../context/locale/LocaleContext';
+import { arabicLocaleContext } from '../../../testing/locale';
 
 // --- Mock SDK ---
 vi.mock('@cometchat/chat-sdk-javascript', () => ({
@@ -104,6 +106,22 @@ function createCtx(
     ...overrides,
   };
 }
+
+describe('CometChatGroupsItem — member count', () => {
+  // RTL QA: "5 أعضاء" — the count stayed in Latin digits in the Arabic UI.
+  it("writes the member count in the UI language's digits", () => {
+    const { container } = render(
+      <LocaleContext.Provider value={arabicLocaleContext}>
+        <CometChatGroupsContext.Provider value={createCtx()}>
+          <CometChatGroupsItem group={createMockGroup('g1', 'Test', 'public', 5)} />
+        </CometChatGroupsContext.Provider>
+      </LocaleContext.Provider>
+    );
+    expect(container.querySelector('.cometchat-groups__item-member-count')).toHaveTextContent(
+      `٥ ${arabicLocaleContext.getLocalizedString('message_header_members')}`
+    );
+  });
+});
 
 describe('CometChatGroupsItem — callback coverage', () => {
   it('handleCheckboxChange fires handleItemClick via checkbox onChange', () => {
@@ -238,5 +256,37 @@ describe('CometChatGroupsItem — callback coverage', () => {
     );
 
     expect(screen.getByTestId('custom-sub')).toBeInTheDocument();
+  });
+});
+
+describe('CometChatGroupsItem — missing member count', () => {
+  function groupWithoutCount() {
+    const group = createMockGroup('g1', 'Local', 'public', undefined as unknown as number);
+    (group as unknown as { getMembersCount: () => undefined }).getMembersCount = () => undefined;
+    return group;
+  }
+
+  it('shows the word alone, with no number and not "NaN", when the group has no member count', () => {
+    const { container } = render(
+      <CometChatGroupsContext.Provider value={createCtx()}>
+        <CometChatGroupsItem group={groupWithoutCount()} />
+      </CometChatGroupsContext.Provider>
+    );
+    expect(container.querySelector('.cometchat-groups__item-member-count')?.textContent).toBe(
+      'Members'
+    );
+  });
+
+  it('shows the Arabic word alone when the group has no member count', () => {
+    const { container } = render(
+      <LocaleContext.Provider value={arabicLocaleContext}>
+        <CometChatGroupsContext.Provider value={createCtx()}>
+          <CometChatGroupsItem group={groupWithoutCount()} />
+        </CometChatGroupsContext.Provider>
+      </LocaleContext.Provider>
+    );
+    expect(container.querySelector('.cometchat-groups__item-member-count')?.textContent).toBe(
+      'أعضاء'
+    );
   });
 });

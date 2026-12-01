@@ -51,8 +51,13 @@ import { useCometChatMessageComposerContext } from '../CometChatMessageComposer/
 import aiEmptyIcon from '../../assets/Profile.png';
 // Global CSS — must be imported as a side-effect (not CSS module) so selectors
 // like .cometchat-ai-assistant-chat .cometchat-message-composer work correctly.
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatAIAssistantChat.css';
 import { useLocale } from '../../context/locale/LocaleContext';
+import { MIRROR_ICON_CLASS } from '../../utils/mirroredIcons';
 
 // ---------------------------------------------------------------------------
 // AISendButton — rendered INSIDE the composer context provider.
@@ -115,7 +120,12 @@ const AISendButton: React.FC<AISendButtonProps> = ({ chatId }) => {
         }
       }}
     >
-      <span className="cometchat-ai-assistant-chat__send-button-icon" aria-hidden="true" />
+      {/* The send arrow points along the reading direction, as the composer's does; the stop
+          square shown while streaming is symmetric. */}
+      <span
+        className={`cometchat-ai-assistant-chat__send-button-icon${isStreaming ? '' : ` ${MIRROR_ICON_CLASS}`}`}
+        aria-hidden="true"
+      />
     </div>
   );
 };
@@ -247,7 +257,9 @@ const CometChatAIAssistantChatComponent: React.FC<CometChatAIAssistantChatProps>
   headerLeadingView,
   headerTrailingView,
   headerAuxiliaryButtonView,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const { getLocalizedString } = useLocale();
   const instanceId = useId();
   const chatId = user.getUid();
@@ -514,7 +526,7 @@ const CometChatAIAssistantChatComponent: React.FC<CometChatAIAssistantChatProps>
               >
                 {suggestion}
                 <span
-                  className="cometchat-ai-assistant-chat__suggested-message-icon"
+                  className={`cometchat-ai-assistant-chat__suggested-message-icon ${MIRROR_ICON_CLASS}`}
                   aria-hidden="true"
                 />
               </button>
@@ -586,121 +598,123 @@ const CometChatAIAssistantChatComponent: React.FC<CometChatAIAssistantChatProps>
   const rootClasses = ['cometchat', className].filter(Boolean).join(' ');
 
   return (
-    <div className={rootClasses} style={{ height: '100%', width: '100%', overflow: 'hidden' }}>
-      <div className="cometchat-ai-assistant-chat__wrapper">
-        <div className="cometchat-ai-assistant-chat">
-          {headerItemView ? (
-            <>{headerItemView}</>
-          ) : (
-            <CometChatMessageHeader
-              key={user.getUid()}
-              user={user}
-              hideBackButton={!showBackButton}
-              hideVoiceCallButton
-              hideVideoCallButton
-              {...(headerLeadingView !== undefined ? { leadingView: headerLeadingView } : {})}
-              {...(headerTitleView !== undefined ? { titleView: headerTitleView } : {})}
-              {...(headerSubtitleView !== undefined ? { subtitleView: headerSubtitleView } : {})}
-              {...(headerTrailingView !== undefined ? { trailingView: headerTrailingView } : {})}
-              auxiliaryButtonView={headerAuxiliaryButtonView ?? auxiliaryView}
-              {...(onBackButtonClicked !== undefined ? { onBack: onBackButtonClicked } : {})}
-            />
-          )}
+    <CometChatLayoutDirectionScope direction={dir}>
+      <div dir={dir} className={rootClasses} style={{ height: '100%', width: '100%', overflow: 'hidden' }}>
+        <div className="cometchat-ai-assistant-chat__wrapper">
+          <div className="cometchat-ai-assistant-chat">
+            {headerItemView ? (
+              <>{headerItemView}</>
+            ) : (
+              <CometChatMessageHeader
+                key={user.getUid()}
+                user={user}
+                hideBackButton={!showBackButton}
+                hideVoiceCallButton
+                hideVideoCallButton
+                {...(headerLeadingView !== undefined ? { leadingView: headerLeadingView } : {})}
+                {...(headerTitleView !== undefined ? { titleView: headerTitleView } : {})}
+                {...(headerSubtitleView !== undefined ? { subtitleView: headerSubtitleView } : {})}
+                {...(headerTrailingView !== undefined ? { trailingView: headerTrailingView } : {})}
+                auxiliaryButtonView={headerAuxiliaryButtonView ?? auxiliaryView}
+                {...(onBackButtonClicked !== undefined ? { onBack: onBackButtonClicked } : {})}
+              />
+            )}
 
-          {/* Message list — always rendered.
-              goToMessageId null → isAgentChat + no parentMessageId → empty state (greeting).
-              goToMessageId set → fetch that thread. */}
-          {loggedInUser !== null ? (
-            <CometChatMessageList
-              key={`message-list-${String(startNewChat)}-${String(goToMessageId ?? 'none')}-${String(loadLastAgentConversationState)}`}
-              user={user}
-              loggedInUser={loggedInUser}
-              {...(goToMessageId !== null ? { parentMessageId: goToMessageId } : {})}
-              isAgentChat
-              emptyView={emptyView ?? defaultEmptyView}
-              {...(loadingView !== undefined ? { loadingView } : {})}
-              {...(errorView !== undefined ? { errorView } : {})}
-              {...(onError !== undefined ? { onError } : {})}
-              hideReplyOption
-              hideCopyMessageOption
-              hideDateSeparator
-              hideDeleteMessageOption
-              hideEditMessageOption
-              hideGroupActionMessages
-              hideMessageInfoOption
-              hideMessagePrivatelyOption
-              hideReactionOption
-              hideReplyInThreadOption
-              hidePinMessageOption
-              hideUnpinMessageOption
-              hideSaveMessageOption
-              hideUnsaveMessageOption
-              hideThreadSubscriptionOption
-              hideStickyDate
-              hideTranslateMessageOption
-              hideFlagMessageOption
-              disableSoundForMessages
-              loadLastAgentConversation={loadLastAgentConversationState}
-              {...{
-                textFormatters:
-                  [] as import('../../formatters/CometChatTextFormatter').CometChatTextFormatter[],
-              }}
-            />
-          ) : null}
+            {/* Message list — always rendered.
+                goToMessageId null → isAgentChat + no parentMessageId → empty state (greeting).
+                goToMessageId set → fetch that thread. */}
+            {loggedInUser !== null ? (
+              <CometChatMessageList
+                key={`message-list-${String(startNewChat)}-${String(goToMessageId ?? 'none')}-${String(loadLastAgentConversationState)}`}
+                user={user}
+                loggedInUser={loggedInUser}
+                {...(goToMessageId !== null ? { parentMessageId: goToMessageId } : {})}
+                isAgentChat
+                emptyView={emptyView ?? defaultEmptyView}
+                {...(loadingView !== undefined ? { loadingView } : {})}
+                {...(errorView !== undefined ? { errorView } : {})}
+                {...(onError !== undefined ? { onError } : {})}
+                hideReplyOption
+                hideCopyMessageOption
+                hideDateSeparator
+                hideDeleteMessageOption
+                hideEditMessageOption
+                hideGroupActionMessages
+                hideMessageInfoOption
+                hideMessagePrivatelyOption
+                hideReactionOption
+                hideReplyInThreadOption
+                hidePinMessageOption
+                hideUnpinMessageOption
+                hideSaveMessageOption
+                hideUnsaveMessageOption
+                hideThreadSubscriptionOption
+                hideStickyDate
+                hideTranslateMessageOption
+                hideFlagMessageOption
+                disableSoundForMessages
+                loadLastAgentConversation={loadLastAgentConversationState}
+                {...{
+                  textFormatters:
+                    [] as import('../../formatters/CometChatTextFormatter').CometChatTextFormatter[],
+                }}
+              />
+            ) : null}
 
-          <MessageComposerView
-            user={user}
-            parentMessageId={activeParentMessageId}
-            startNewChat={startNewChat}
-            {...(onError ? { onError } : {})}
-            setParentMessageId={setActiveParentMessageId}
-            onSendButtonClick={handleMessageSent}
-          />
-        </div>
-
-        <div
-          className={[
-            'cometchat-ai-assistant-chat__sidebar',
-            isSidebarOpen ? 'cometchat-ai-assistant-chat__sidebar--open' : '',
-          ]
-            .filter(Boolean)
-            .join(' ')}
-        >
-          <div ref={sidebarContainerRef} className="cometchat-ai-assistant-chat__sidebar-content">
-            <CometChatAIAssistantChatHistory
-              ref={historyRef}
+            <MessageComposerView
               user={user}
-              hideNewChat={hideNewChat}
-              loadLastAgentConversation={
-                parentMessageIdProp === undefined ? loadLastAgentConversationState : false
-              }
-              onMessageClick={onHistoryMessageClick}
-              onNewChatClick={(message?: CometChat.TextMessage | null) => {
-                onDeleteChat(message?.getId());
-              }}
-              onClose={() => {
-                setIsSidebarOpen(false);
-              }}
-              onEmpty={() => {
-                setLoadLastAgentConversationState(false);
-              }}
-              {...(onError !== undefined ? { onError } : {})}
+              parentMessageId={activeParentMessageId}
+              startNewChat={startNewChat}
+              {...(onError ? { onError } : {})}
+              setParentMessageId={setActiveParentMessageId}
+              onSendButtonClick={handleMessageSent}
             />
           </div>
-        </div>
 
-        {/* Overlay */}
-        {isSidebarOpen && (
           <div
-            className="cometchat-ai-assistant-chat__sidebar-overlay"
-            onClick={() => {
-              setIsSidebarOpen(false);
-            }}
-            aria-hidden="true"
-          />
-        )}
+            className={[
+              'cometchat-ai-assistant-chat__sidebar',
+              isSidebarOpen ? 'cometchat-ai-assistant-chat__sidebar--open' : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+          >
+            <div ref={sidebarContainerRef} className="cometchat-ai-assistant-chat__sidebar-content">
+              <CometChatAIAssistantChatHistory
+                ref={historyRef}
+                user={user}
+                hideNewChat={hideNewChat}
+                loadLastAgentConversation={
+                  parentMessageIdProp === undefined ? loadLastAgentConversationState : false
+                }
+                onMessageClick={onHistoryMessageClick}
+                onNewChatClick={(message?: CometChat.TextMessage | null) => {
+                  onDeleteChat(message?.getId());
+                }}
+                onClose={() => {
+                  setIsSidebarOpen(false);
+                }}
+                onEmpty={() => {
+                  setLoadLastAgentConversationState(false);
+                }}
+                {...(onError !== undefined ? { onError } : {})}
+              />
+            </div>
+          </div>
+
+          {/* Overlay */}
+          {isSidebarOpen && (
+            <div
+              className="cometchat-ai-assistant-chat__sidebar-overlay"
+              onClick={() => {
+                setIsSidebarOpen(false);
+              }}
+              aria-hidden="true"
+            />
+          )}
+        </div>
       </div>
-    </div>
+    </CometChatLayoutDirectionScope>
   );
 };
 

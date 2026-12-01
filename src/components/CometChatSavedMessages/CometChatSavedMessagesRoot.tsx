@@ -17,6 +17,10 @@ import type {
   CometChatSavedMessagesRootProps,
   CometChatSavedMessagesContextValue,
 } from './CometChatSavedMessages.types';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatSavedMessages.css';
 
 /**
@@ -40,7 +44,9 @@ export const CometChatSavedMessagesRoot: React.FC<CometChatSavedMessagesRootProp
   messagesRequestBuilder,
   textFormatters,
   children,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const { getLocalizedString } = useLocale();
   const loggedInUser = useLoggedInUser();
   const { messages, fetchState, connectToLoad, hasMore, loadMore } =
@@ -110,39 +116,42 @@ export const CometChatSavedMessagesRoot: React.FC<CometChatSavedMessagesRootProp
         role="dialog"
         aria-label={loc('selector_option_saved_messages', 'Saved Messages')}
         tabIndex={-1}
+        dir={dir}
       >
-        {hasChildren ? (
-          children
-        ) : (
-          <>
-            <CometChatSavedMessagesHeader>{headerView}</CometChatSavedMessagesHeader>
-            <CometChatSavedMessagesLoadingState>{loadingView}</CometChatSavedMessagesLoadingState>
-            <CometChatSavedMessagesErrorState>{errorView}</CometChatSavedMessagesErrorState>
-            <CometChatSavedMessagesEmptyState>{emptyView}</CometChatSavedMessagesEmptyState>
-            <CometChatSavedMessagesList />
-          </>
-        )}
+        <CometChatLayoutDirectionScope direction={dir}>
+          {hasChildren ? (
+            children
+          ) : (
+            <>
+              <CometChatSavedMessagesHeader>{headerView}</CometChatSavedMessagesHeader>
+              <CometChatSavedMessagesLoadingState>{loadingView}</CometChatSavedMessagesLoadingState>
+              <CometChatSavedMessagesErrorState>{errorView}</CometChatSavedMessagesErrorState>
+              <CometChatSavedMessagesEmptyState>{emptyView}</CometChatSavedMessagesEmptyState>
+              <CometChatSavedMessagesList />
+            </>
+          )}
 
-        {pinSave.confirmState && (
-          <CometChatPinSaveConfirmDialog
-            action={pinSave.confirmState.action}
-            onConfirm={pinSave.confirm}
-            onCancel={pinSave.cancel}
-            isBusy={pinSave.isBusy}
-          />
-        )}
+          {pinSave.confirmState && (
+            <CometChatPinSaveConfirmDialog
+              action={pinSave.confirmState.action}
+              onConfirm={pinSave.confirm}
+              onCancel={pinSave.cancel}
+              isBusy={pinSave.isBusy}
+            />
+          )}
 
-        {toast.text && (
-          <CometChatToast
-            key={toast.id}
-            text={toast.text}
-            variant={toast.variant}
-            onClose={() => {
-              setToast(previous => ({ ...previous, text: '' }));
-            }}
-            showCloseButton={false}
-          />
-        )}
+          {toast.text && (
+            <CometChatToast
+              key={toast.id}
+              text={toast.text}
+              variant={toast.variant}
+              onClose={() => {
+                setToast(previous => ({ ...previous, text: '' }));
+              }}
+              showCloseButton={false}
+            />
+          )}
+        </CometChatLayoutDirectionScope>
       </div>
     </CometChatSavedMessagesContext.Provider>
   );

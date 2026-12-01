@@ -166,3 +166,27 @@ describe('CometChatImageBubble props', () => {
     expect(caption(container)).toHaveTextContent('More at https://example.com/trip');
   });
 });
+
+describe('layoutDirection', () => {
+  it('writes dir on the root element when layoutDirection is set', () => {
+    covers('CometChatImageBubble.layoutDirection', 'ltr', 'rtl');
+    const { container } = render(
+      <CometChatImageBubble message={photo()} alignment="left" layoutDirection="rtl" />
+    );
+    expect(root(container)).toHaveClass('cometchat-image-bubble');
+    expect(root(container)).toHaveAttribute('dir', 'rtl');
+
+    const { container: ltr } = render(
+      <CometChatImageBubble message={photo()} alignment="left" layoutDirection="ltr" />
+    );
+    expect(root(ltr)).toHaveClass('cometchat-image-bubble');
+    expect(root(ltr)).toHaveAttribute('dir', 'ltr');
+  });
+
+  it('writes no dir when layoutDirection is not set', () => {
+    covers('CometChatImageBubble.layoutDirection', 'default');
+    const { container } = render(<CometChatImageBubble message={photo()} alignment="left" />);
+    expect(root(container)).toHaveClass('cometchat-image-bubble');
+    expect(root(container)).not.toHaveAttribute('dir');
+  });
+});

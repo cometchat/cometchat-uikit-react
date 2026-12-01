@@ -30,6 +30,10 @@ import type {
   CometChatAIAssistantChatHistoryHandle,
 } from './ai.types';
 import { CometChatUIKitConstants } from '../../constants/CometChatUIKitConstants';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatAIAssistantChatHistory.css';
 import { useLocale } from '../../context/locale/LocaleContext';
 import { dateLiteral, formatDateWithConfig } from '../../resources/CometChatLocalize/dateFormat.utils';
@@ -67,9 +71,11 @@ export const CometChatAIAssistantChatHistory = forwardRef<
       emptyStateView,
       errorStateView,
       className,
+      layoutDirection,
     },
     ref
   ) => {
+    const dir = useCometChatLayoutDirection(layoutDirection);
     const { getLocalizedString, calendarObject, timezone, dateLocaleLanguage } = useLocale();
     const [messages, setMessages] = useState<CometChat.TextMessage[]>([]);
     const [state, setState] = useState<HistoryState>('loading');
@@ -248,179 +254,184 @@ export const CometChatAIAssistantChatHistory = forwardRef<
       .join(' ');
 
     return (
-      <div className={rootClasses}>
-        {/* Header */}
-        <div className={'cometchat-ai-assistant-chat-history__header'}>
-          <span className={'cometchat-ai-assistant-chat-history__title'}>
-            {getLocalizedString('ai_assistant_chat_history_title')}
-          </span>
-          <button
-            type="button"
-            className={'cometchat-ai-assistant-chat-history__close-btn'}
-            aria-label={getLocalizedString('ai_assistant_chat_history_close')}
-            onClick={onClose}
-          >
-            <span
-              className={'cometchat-ai-assistant-chat-history__close-icon'}
-              aria-hidden="true"
-            />
-          </button>
-        </div>
-
-        {/* New Chat row */}
-        {!hideNewChat && (
-          <button
-            type="button"
-            className={'cometchat-ai-assistant-chat-history__new-chat-row'}
-            aria-label={getLocalizedString('ai_assistant_chat_new_chat')}
-            onClick={() => onNewChatClick?.()}
-          >
-            <span
-              className={'cometchat-ai-assistant-chat-history__new-chat-icon'}
-              aria-hidden="true"
-            />
-            <span className={'cometchat-ai-assistant-chat-history__new-chat-label'}>
-              {getLocalizedString('ai_assistant_chat_new_chat')}
+      <CometChatLayoutDirectionScope direction={dir}>
+        <div dir={dir} className={rootClasses}>
+          {/* Header */}
+          <div className={'cometchat-ai-assistant-chat-history__header'}>
+            <span className={'cometchat-ai-assistant-chat-history__title'}>
+              {getLocalizedString('ai_assistant_chat_history_title')}
             </span>
-          </button>
-        )}
-
-        {/* Loading shimmer */}
-        {state === 'loading' && messages.length === 0 && (
-          <ul
-            className={'cometchat-ai-assistant-chat-history__shimmer-list'}
-            aria-busy="true"
-            aria-label={getLocalizedString('ai_assistant_chat_history_loading')}
-          >
-            {Array.from({ length: SHIMMER_COUNT }).map((_, i) => (
-              <li
-                key={i}
-                className={'cometchat-ai-assistant-chat-history__shimmer-item'}
+            <button
+              type="button"
+              className={'cometchat-ai-assistant-chat-history__close-btn'}
+              aria-label={getLocalizedString('ai_assistant_chat_history_close')}
+              onClick={onClose}
+            >
+              <span
+                className={'cometchat-ai-assistant-chat-history__close-icon'}
                 aria-hidden="true"
-              >
-                <div
-                  className={[
-                    'cometchat-ai-assistant-chat-history__shimmer-line',
-                    'cometchat-ai-assistant-chat-history__shimmer-line--title',
-                  ].join(' ')}
-                />
-                <div
-                  className={[
-                    'cometchat-ai-assistant-chat-history__shimmer-line',
-                    'cometchat-ai-assistant-chat-history__shimmer-line--subtitle',
-                  ].join(' ')}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {/* Error state */}
-        {state === 'error' && (
-          <div className={'cometchat-ai-assistant-chat-history__error-state'} role="alert">
-            {errorStateView ?? (
-              <>
-                <p className={'cometchat-ai-assistant-chat-history__error-title'}>
-                  Something went wrong
-                </p>
-                <p className={'cometchat-ai-assistant-chat-history__error-subtitle'}>
-                  Unable to load chat history. Please try again.
-                </p>
-              </>
-            )}
+              />
+            </button>
           </div>
-        )}
 
-        {/* Empty state */}
-        {state === 'empty' && (
-          <div className={'cometchat-ai-assistant-chat-history__empty-state'}>
-            {emptyStateView ?? (
-              <>
-                <p className={'cometchat-ai-assistant-chat-history__empty-title'}>
-                  No conversations yet
-                </p>
-                <p className={'cometchat-ai-assistant-chat-history__empty-subtitle'}>
-                  Start a new chat to begin
-                </p>
-              </>
-            )}
-          </div>
-        )}
+          {/* New Chat row */}
+          {!hideNewChat && (
+            <button
+              type="button"
+              className={'cometchat-ai-assistant-chat-history__new-chat-row'}
+              aria-label={getLocalizedString('ai_assistant_chat_new_chat')}
+              onClick={() => onNewChatClick?.()}
+            >
+              <span
+                className={'cometchat-ai-assistant-chat-history__new-chat-icon'}
+                aria-hidden="true"
+              />
+              <span className={'cometchat-ai-assistant-chat-history__new-chat-label'}>
+                {getLocalizedString('ai_assistant_chat_new_chat')}
+              </span>
+            </button>
+          )}
 
-        {/* Message list */}
-        {(state === 'loaded' || (state === 'loading' && messages.length > 0)) && (
-          <ul
-            ref={listRef}
-            className={'cometchat-ai-assistant-chat-history__list'}
-            role="listbox"
-            aria-label={getLocalizedString('ai_assistant_chat_history_title')}
-            onScroll={handleScroll}
-          >
-            {messages.map((message, index) => {
-              const prevMessage = messages[index - 1];
-              const showSeparator = isDifferentDay(prevMessage?.getSentAt(), message.getSentAt());
+          {/* Loading shimmer */}
+          {state === 'loading' && messages.length === 0 && (
+            <ul
+              className={'cometchat-ai-assistant-chat-history__shimmer-list'}
+              aria-busy="true"
+              aria-label={getLocalizedString('ai_assistant_chat_history_loading')}
+            >
+              {Array.from({ length: SHIMMER_COUNT }).map((_, i) => (
+                <li
+                  key={i}
+                  className={'cometchat-ai-assistant-chat-history__shimmer-item'}
+                  aria-hidden="true"
+                >
+                  <div
+                    className={[
+                      'cometchat-ai-assistant-chat-history__shimmer-line',
+                      'cometchat-ai-assistant-chat-history__shimmer-line--title',
+                    ].join(' ')}
+                  />
+                  <div
+                    className={[
+                      'cometchat-ai-assistant-chat-history__shimmer-line',
+                      'cometchat-ai-assistant-chat-history__shimmer-line--subtitle',
+                    ].join(' ')}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
 
-              return (
-                <React.Fragment key={message.getId()}>
-                  {showSeparator && (
+          {/* Error state */}
+          {state === 'error' && (
+            <div className={'cometchat-ai-assistant-chat-history__error-state'} role="alert">
+              {errorStateView ?? (
+                <>
+                  <p className={'cometchat-ai-assistant-chat-history__error-title'}>
+                    Something went wrong
+                  </p>
+                  <p className={'cometchat-ai-assistant-chat-history__error-subtitle'}>
+                    Unable to load chat history. Please try again.
+                  </p>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Empty state */}
+          {state === 'empty' && (
+            <div className={'cometchat-ai-assistant-chat-history__empty-state'}>
+              {emptyStateView ?? (
+                <>
+                  <p className={'cometchat-ai-assistant-chat-history__empty-title'}>
+                    No conversations yet
+                  </p>
+                  <p className={'cometchat-ai-assistant-chat-history__empty-subtitle'}>
+                    Start a new chat to begin
+                  </p>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Message list */}
+          {(state === 'loaded' || (state === 'loading' && messages.length > 0)) && (
+            <ul
+              ref={listRef}
+              className={'cometchat-ai-assistant-chat-history__list'}
+              role="listbox"
+              aria-label={getLocalizedString('ai_assistant_chat_history_title')}
+              onScroll={handleScroll}
+            >
+              {messages.map((message, index) => {
+                const prevMessage = messages[index - 1];
+                const showSeparator = isDifferentDay(prevMessage?.getSentAt(), message.getSentAt());
+
+                return (
+                  <React.Fragment key={message.getId()}>
+                    {showSeparator && (
+                      <li
+                        className={'cometchat-ai-assistant-chat-history__date-separator'}
+                        role="presentation"
+                        aria-hidden="true"
+                      >
+                        <span className={'cometchat-ai-assistant-chat-history__date-separator-text'}>
+                          {/* <bdi>: "13 Nov, 2026" keeps its order inside a right-to-left layout. */}
+                          <bdi>
+                            {formatDateWithConfig(
+                              message.getSentAt(),
+                              {
+                                today: dateLiteral(getLocalizedString('date_today')),
+                                yesterday: dateLiteral(getLocalizedString('date_yesterday')),
+                                lastWeek: undefined,
+                                otherDays: 'DD MMM, YYYY',
+                                ...calendarObject,
+                              },
+                              { timezone, locale: dateLocaleLanguage }
+                            )}
+                          </bdi>
+                        </span>
+                      </li>
+                    )}
                     <li
-                      className={'cometchat-ai-assistant-chat-history__date-separator'}
-                      role="presentation"
-                      aria-hidden="true"
-                    >
-                      <span className={'cometchat-ai-assistant-chat-history__date-separator-text'}>
-                        {formatDateWithConfig(
-                          message.getSentAt(),
-                          {
-                            today: dateLiteral(getLocalizedString('date_today')),
-                            yesterday: dateLiteral(getLocalizedString('date_yesterday')),
-                            lastWeek: undefined,
-                            otherDays: 'DD MMM, YYYY',
-                            ...calendarObject,
-                          },
-                          { timezone, locale: dateLocaleLanguage }
-                        )}
-                      </span>
-                    </li>
-                  )}
-                  <li
-                    ref={el => {
-                      itemRefs.current[index] = el;
-                    }}
-                    className={'cometchat-ai-assistant-chat-history__item'}
-                    role="option"
-                    tabIndex={
-                      focusedIndex === index || (focusedIndex === -1 && index === 0) ? 0 : -1
-                    }
-                    aria-selected={false}
-                    onClick={() => onMessageClick?.(message)}
-                    onKeyDown={e => {
-                      handleKeyDown(e, index);
-                    }}
-                  >
-                    <span className={'cometchat-ai-assistant-chat-history__item-text'}>
-                      {message.getText()}
-                    </span>
-                    <button
-                      type="button"
-                      className={'cometchat-ai-assistant-chat-history__delete-btn'}
-                      aria-label={getLocalizedString('conversation_delete_icon_hover')}
-                      onClick={e => {
-                        handleDeleteMessage(message, e);
+                      ref={el => {
+                        itemRefs.current[index] = el;
+                      }}
+                      className={'cometchat-ai-assistant-chat-history__item'}
+                      role="option"
+                      tabIndex={
+                        focusedIndex === index || (focusedIndex === -1 && index === 0) ? 0 : -1
+                      }
+                      aria-selected={false}
+                      onClick={() => onMessageClick?.(message)}
+                      onKeyDown={e => {
+                        handleKeyDown(e, index);
                       }}
                     >
-                      <span
-                        className={'cometchat-ai-assistant-chat-history__delete-icon'}
-                        aria-hidden="true"
-                      />
-                    </button>
-                  </li>
-                </React.Fragment>
-              );
-            })}
-          </ul>
-        )}
-      </div>
+                      <span className={'cometchat-ai-assistant-chat-history__item-text'}>
+                        {message.getText()}
+                      </span>
+                      <button
+                        type="button"
+                        className={'cometchat-ai-assistant-chat-history__delete-btn'}
+                        aria-label={getLocalizedString('conversation_delete_icon_hover')}
+                        onClick={e => {
+                          handleDeleteMessage(message, e);
+                        }}
+                      >
+                        <span
+                          className={'cometchat-ai-assistant-chat-history__delete-icon'}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    </li>
+                  </React.Fragment>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </CometChatLayoutDirectionScope>
     );
   }
 );

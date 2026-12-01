@@ -470,3 +470,19 @@ describe('CometChatNotificationFeed props', () => {
     });
   });
 });
+
+describe('layoutDirection', () => {
+  it('writes the prop as dir on the root, and no dir when unset', () => {
+    covers('CometChatNotificationFeed.layoutDirection', 'ltr', 'rtl', 'default');
+    const view = show({ layoutDirection: 'rtl' });
+    expect(document.querySelector('.cometchat-notification-feed')).toHaveAttribute('dir', 'rtl');
+    view.unmount();
+
+    const ltr = show({ layoutDirection: 'ltr' });
+    expect(document.querySelector('.cometchat-notification-feed')).toHaveAttribute('dir', 'ltr');
+    ltr.unmount();
+
+    show();
+    expect(document.querySelector('.cometchat-notification-feed')).not.toHaveAttribute('dir');
+  });
+});

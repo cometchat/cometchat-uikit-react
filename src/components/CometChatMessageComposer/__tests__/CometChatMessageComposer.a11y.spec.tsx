@@ -9,6 +9,7 @@ import type { CometChat } from '@cometchat/chat-sdk-javascript';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockCometChat } from '../../../testing/mock-sdk';
+import { covers } from '../../../testing/covers';
 
 vi.mock('@cometchat/chat-sdk-javascript', () => ({ CometChat: mockCometChat }));
 
@@ -412,5 +413,25 @@ describe('CometChatMessageComposer — Accessibility', () => {
         expect(hasName).toBe(true);
       });
     });
+  });
+});
+
+describe('CometChatMessageComposer layoutDirection', () => {
+  it('writes the prop as dir on the root, and no dir when unset', () => {
+    covers('CometChatMessageComposer.layoutDirection', 'ltr', 'rtl', 'default');
+    mockCometChat.isInitialized = vi.fn().mockReturnValue(false);
+    mockCometChat.getLoggedinUser = vi.fn().mockResolvedValue(null);
+    const { container, unmount } = render(<CometChatMessageComposerRoot layoutDirection="rtl" />, {
+      wrapper,
+    });
+    expect(container.firstChild).toHaveAttribute('dir', 'rtl');
+    unmount();
+
+    const ltr = render(<CometChatMessageComposerRoot layoutDirection="ltr" />, { wrapper });
+    expect(ltr.container.firstChild).toHaveAttribute('dir', 'ltr');
+    ltr.unmount();
+
+    const view = render(<CometChatMessageComposerRoot />, { wrapper });
+    expect(view.container.firstChild).not.toHaveAttribute('dir');
   });
 });

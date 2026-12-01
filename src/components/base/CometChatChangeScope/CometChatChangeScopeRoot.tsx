@@ -6,6 +6,7 @@ import type {
 import { CometChatChangeScopeContext } from './CometChatChangeScope.context';
 import { useCometChatChangeScope } from './useCometChatChangeScope';
 import { useCometChatFrameContext } from '../../../context/CometChatFrameContext';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatChangeScope.css';
 
 const TITLE_ID = 'cometchat-change-scope-title';
@@ -22,6 +23,7 @@ export const CometChatChangeScopeRoot: React.FC<CometChatChangeScopeRootProps> =
   className,
   children,
 }) => {
+  const dir = useCometChatBaseLayoutDirection();
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const IframeContext = useCometChatFrameContext();
@@ -119,6 +121,7 @@ export const CometChatChangeScopeRoot: React.FC<CometChatChangeScopeRootProps> =
         aria-modal="true"
         aria-labelledby={TITLE_ID}
         onKeyDown={handleKeyDown}
+        dir={dir}
       >
         {children}
       </div>

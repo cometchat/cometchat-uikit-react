@@ -34,7 +34,8 @@
   width: 32px;
   height: 32px;
   padding: 0;
-  margin: 0 8px 0 0;
+  margin: 0;
+  margin-inline-end: 8px;
   border: none;
   border-radius: var(--cometchat-radius-max, 1000px);
   background: transparent;
@@ -44,7 +45,7 @@
 
 /* Keep the title next to the back button rather than spread to the far end. */
 .cometchat-group-members__back-button + .cometchat-group-members__header-title {
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 
 .cometchat-group-members__back-button:focus-visible {
@@ -144,6 +145,17 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* The name takes its direction from its own text, so a long English name in a right-to-left list
+   keeps its start and is cut at its end with "…"; it stays on the layout's start side
+   (index.css), not its own text's.
+   Right-to-left only, and with zero specificity: in a left-to-right layout the name is as it
+   was before RTL support, so an app's own text-align on the list or its container still
+   reaches it, and an app's rule on this class always wins (RTL). */
+:where(.cometchat-group-members__item-title:dir(rtl)) {
+  unicode-bidi: plaintext;
+  text-align: var(--cometchat-layout-start, start);
 }
 
 /* Item trailing */

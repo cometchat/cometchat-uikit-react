@@ -5,6 +5,7 @@ import { CometChatMediaRecorderPreviewView } from './CometChatMediaRecorderPrevi
 import { CometChatMediaRecorderTimer } from './CometChatMediaRecorderTimer';
 import { CometChatMediaRecorderControls } from './CometChatMediaRecorderControls';
 import { CometChatMediaRecorderErrorView } from './CometChatMediaRecorderErrorView';
+import { CometChatMediaRecorderStrip } from './CometChatMediaRecorderStrip';
 import type { CometChatMediaRecorderRootProps } from './CometChatMediaRecorder.types';
 
 export type CometChatMediaRecorderProps = Omit<CometChatMediaRecorderRootProps, 'children'>;
@@ -13,13 +14,15 @@ const CometChatMediaRecorderComponent: React.FC<CometChatMediaRecorderProps> = p
   return (
     <CometChatMediaRecorderRoot {...props}>
       <CometChatMediaRecorderErrorView />
-      <CometChatMediaRecorderControls />
-      <CometChatMediaRecorderRecordingView>
-        <CometChatMediaRecorderTimer />
-      </CometChatMediaRecorderRecordingView>
-      <CometChatMediaRecorderPreviewView>
-        <CometChatMediaRecorderTimer />
-      </CometChatMediaRecorderPreviewView>
+      <CometChatMediaRecorderStrip>
+        <CometChatMediaRecorderControls />
+        <CometChatMediaRecorderRecordingView>
+          <CometChatMediaRecorderTimer />
+        </CometChatMediaRecorderRecordingView>
+        <CometChatMediaRecorderPreviewView>
+          <CometChatMediaRecorderTimer />
+        </CometChatMediaRecorderPreviewView>
+      </CometChatMediaRecorderStrip>
     </CometChatMediaRecorderRoot>
   );
 };
@@ -33,4 +36,5 @@ export const CometChatMediaRecorder = Object.assign(CometChatMediaRecorderCompon
   Timer: CometChatMediaRecorderTimer,
   Controls: CometChatMediaRecorderControls,
   ErrorView: CometChatMediaRecorderErrorView,
+  Strip: CometChatMediaRecorderStrip,
 });

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CometChat } from '@cometchat/chat-sdk-javascript';
-import { CometChatUIKitCalls, verifyCallUser, useLocale } from '@cometchat/chat-uikit-react';
+import { CometChatDate, CometChatUIKitCalls, verifyCallUser, useLocale } from '@cometchat/chat-uikit-react';
 import './CometChatCallLogHistory.css';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -80,20 +80,10 @@ export const CometChatCallLogHistory = ({ call }: { call: any }) => {
     return getLocalizedString('sample_incoming_call');
   };
 
-  const formatDate = (item: any): string => { // eslint-disable-line @typescript-eslint/no-explicit-any
+  /** Same format as the Info tab, localized by the kit (month names, digits, "AM"/"PM"). */
+  const getInitiatedAt = (item: any): number => { // eslint-disable-line @typescript-eslint/no-explicit-any
     // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call
-    const timestamp: number = (item?.getInitiatedAt?.() as number) ?? 0;
-    if (!timestamp) return '';
-    const date = new Date(timestamp * 1000);
-    const day = String(date.getDate());
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const month = months[date.getMonth()] ?? '';
-    let hours = date.getHours();
-    const minutes = date.getMinutes().toString().padStart(2, '0');
-    const ampm = hours >= 12 ? 'PM' : 'AM';
-    hours = hours % 12;
-    if (hours === 0) hours = 12;
-    return `${day} ${month}, ${String(hours).padStart(2, '0')}:${minutes} ${ampm}`;
+    return (item?.getInitiatedAt?.() as number) ?? 0;
   };
 
   const getDuration = (item: any): string => { // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -137,7 +127,20 @@ export const CometChatCallLogHistory = ({ call }: { call: any }) => {
           <div className={`cometchat-call-log-history__icon ${getCallStatus(item) === getLocalizedString('sample_missed_call') ? 'cometchat-call-log-history__icon--missed' : getCallStatus(item) === getLocalizedString('sample_outgoing_call') ? 'cometchat-call-log-history__icon--outgoing' : 'cometchat-call-log-history__icon--incoming'}`} />
           <div className="cometchat-call-log-history__text">
             <div className="cometchat-call-log-history__title">{getCallStatus(item)}</div>
-            <div className="cometchat-call-log-history__subtitle">{formatDate(item)}</div>
+            <div className="cometchat-call-log-history__subtitle">
+              {getInitiatedAt(item) > 0 ? (
+                <CometChatDate
+                  timestamp={getInitiatedAt(item)}
+                  formatConfig={{
+                    today: 'DD MMM, hh:mm A',
+                    yesterday: 'DD MMM, hh:mm A',
+                    lastWeek: 'DD MMM, hh:mm A',
+                    otherDays: 'DD MMM, hh:mm A',
+                  }}
+                  variant="body"
+                />
+              ) : null}
+            </div>
           </div>
           <div className="cometchat-call-log-history__duration">{getDuration(item)}</div>
         </div>

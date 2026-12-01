@@ -199,7 +199,7 @@
 .cometchat-video-bubble__duration-badge {
   position: absolute;
   bottom: var(--cometchat-spacing-2, 8px);
-  right: var(--cometchat-spacing-2, 8px);
+  inset-inline-end: var(--cometchat-spacing-2, 8px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -330,7 +330,7 @@
 
   .cometchat-video-bubble__duration-badge {
     bottom: 4px;
-    right: 4px;
+    inset-inline-end: 4px;
     padding: 1px 4px;
   }
 

@@ -2,6 +2,8 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
 import { CometChatThreadView } from '../CometChatThreadView';
+import { LocaleContext } from '../../../../context/locale/LocaleContext';
+import { arabicLocaleContext } from '../../../../testing/locale';
 
 describe('CometChatThreadViewReplyCount', () => {
   it('renders formatted reply count text for plural', () => {
@@ -29,6 +31,25 @@ describe('CometChatThreadViewReplyCount', () => {
       </CometChatThreadView.Root>
     );
     expect(screen.getByText('999+ Replies')).toBeInTheDocument();
+  });
+
+  // RTL QA: "5 ردود" — the count stayed in Latin digits in the Arabic UI.
+  it("writes the count in the UI language's digits", () => {
+    const { container } = render(
+      <LocaleContext.Provider value={arabicLocaleContext}>
+        <CometChatThreadView.Root replyCount={5} onClick={() => {}}>
+          <CometChatThreadView.ReplyCount />
+        </CometChatThreadView.Root>
+        <CometChatThreadView.Root replyCount={1500} onClick={() => {}}>
+          <CometChatThreadView.ReplyCount />
+        </CometChatThreadView.Root>
+      </LocaleContext.Provider>
+    );
+    const counts = [...container.querySelectorAll('.cometchat-thread-view__count')];
+    // Arabic word forms: 3–10 take the plural (٥ ردود); "999+" follows 999, which takes the
+    // singular with tanween (٩٩٩+ ردًا).
+    expect(counts[0]?.textContent).toBe('٥ ردود');
+    expect(counts[1]?.textContent).toBe('٩٩٩+ ردًا');
   });
 
   it('renders custom text when provided', () => {

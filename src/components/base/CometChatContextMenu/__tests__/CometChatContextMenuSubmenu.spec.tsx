@@ -250,7 +250,10 @@ describe('CometChatContextMenuSubmenu — click behaviour', () => {
       },
     ];
     openDropdown(items);
-    const row = screen.getByRole('menuitem', { name: /Organize/, hidden: true });
+    const row = screen.getByRole('menuitem', {
+      name: /Organize/,
+      hidden: true,
+    });
     act(() => {
       fireEvent.click(row);
       vi.advanceTimersByTime(OPEN_DELAY + 32);
@@ -306,8 +309,14 @@ describe('CometChatContextMenuSubmenu — keyboard', () => {
     openDropdown(makeItems());
     openSubmenuByHover();
     const panel = getPanel();
-    const pin = screen.getByRole('menuitem', { name: 'Pin message', hidden: true });
-    const save = screen.getByRole('menuitem', { name: 'Save message', hidden: true });
+    const pin = screen.getByRole('menuitem', {
+      name: 'Pin message',
+      hidden: true,
+    });
+    const save = screen.getByRole('menuitem', {
+      name: 'Save message',
+      hidden: true,
+    });
 
     act(() => {
       pin.focus();
@@ -357,5 +366,86 @@ describe('CometChatContextMenuSubmenu — direction', () => {
     const panel = getPanel();
     expect(panel).toBeInTheDocument();
     expect(panel.style.left).not.toBe('');
+  });
+});
+
+describe('CometChatContextMenuSubmenu — container boundary', () => {
+  /**
+   * A row 420–600px from the left, in a container that starts at 400px (a message list beside a
+   * conversation list). The panel is 160px wide, so flying out to the left (256px) fits the
+   * window but not the container.
+   */
+  function mockLayout(containerLeft = 400, containerWidth = 600, containerHeight = 700) {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      const box = (left: number, top: number, width: number, height: number) =>
+        ({
+          left,
+          top,
+          width,
+          height,
+          right: left + width,
+          bottom: top + height,
+          x: left,
+          y: top,
+          toJSON: () => ({}),
+        }) as DOMRect;
+      if (this.classList.contains('cometchat-context-menu__submenu-panel'))
+        return box(0, 0, 160, 80);
+      if (this.hasAttribute('data-test-container'))
+        return box(containerLeft, 0, containerWidth, containerHeight);
+      return box(420, 100, 180, 40);
+    });
+  }
+
+  function openIn(
+    useParentContainer: boolean,
+    container?: { left?: number; width?: number; height?: number }
+  ) {
+    mockLayout(container?.left, container?.width, container?.height);
+    render(
+      <div className="cometchat" data-test-container="">
+        <CometChatContextMenu.Root
+          items={makeItems()}
+          topMenuSize={0}
+          placement="bottom"
+          submenuDirection="start"
+          useParentContainer={useParentContainer}
+        />
+      </div>
+    );
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'More options' }));
+    });
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+    openSubmenuByHover();
+    return getPanel();
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('flies out to the preferred side when the window has room', () => {
+    expect(openIn(false).style.left).toBe('256px');
+  });
+
+  it('with useParentContainer, flips to the other side rather than leave the container', () => {
+    expect(openIn(true).style.left).toBe('604px');
+  });
+
+  it('with useParentContainer, falls back to the window when the container fits neither side', () => {
+    // A container barely wider than the row (410–610): keeping the panel inside it would pull it
+    // back over the menu itself. The window has room on the preferred side, so it flies out there.
+    expect(openIn(true, { left: 410, width: 200 }).style.left).toBe('256px');
+  });
+
+  it('with useParentContainer, is kept inside the window vertically, not the container', () => {
+    // A container 150px tall: the row's top (100px) plus the 80px panel spills below it, but the
+    // window has room, so the panel stays level with its row, as on dev-v7.
+    expect(openIn(true, { height: 150 }).style.top).toBe('100px');
   });
 });

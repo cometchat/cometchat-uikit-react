@@ -14,7 +14,7 @@ import { CometChatRadioButton } from '../base/CometChatRadioButton/CometChatRadi
 import { useOptionalConversationsContext } from './CometChatConversations.context';
 import { sanitizeHtml } from '../../utils/sanitizeHtml';
 import { localizeSharedWithFallback } from '../../utils/localizeWithFallback';
-import { dateLiteral } from '../../resources/CometChatLocalize/dateFormat.utils';
+import { dateLiteral, formatLocaleNumber } from '../../resources/CometChatLocalize/dateFormat.utils';
 import {
   isConversationPinned,
   isConversationSystemPinned,
@@ -28,6 +28,10 @@ import './CometChatConversations.css';
 import type { CometChatConversationsItemProps } from './CometChatConversations.types';
 import { offlineRowStateOf } from '../../utils/offline/rowState';
 import { fillTemplate } from '../../utils/fillTemplate';
+import { MIRROR_ICON_CLASS, isMirroredMessageIcon } from '../../utils/mirroredIcons';
+import { firstStrongDirection } from '../../utils/layoutDirection';
+import { isolateForBidi } from '../../utils/fillTemplate';
+import { getActionMessageText } from '../../plugins/core/shared/CometChatActionMessageUtils';
 
 /**
  * Get the display name for a conversation.
@@ -297,8 +301,13 @@ function getLastMessageText(
     }
   }
 
-  // Action messages — construct localized text from action parts
+  // Action messages — the same whole-sentence templates as the message list (group_action_*), so
+  // each language puts the names where its grammar needs them ("طرد {actor} {member}").
   if (category === 'action') {
+    const sentence = getActionMessageText(lastMessage);
+    if (sentence) return { senderPrefix: null, text: sentence, isHtml: false };
+
+    // A message without the SDK's actionBy/actionOn fields: build it from the getters.
     const actionMsg = lastMessage as CometChat.Action;
     const actionType: string =
       (actionMsg as unknown as { getAction?: () => string }).getAction?.() ?? '';
@@ -518,7 +527,7 @@ function CometChatConversationsItemInner({
   trailingView,
 }: CometChatConversationsItemProps) {
   const ctx = useOptionalConversationsContext();
-  const { calendarObject } = useLocale();
+  const { calendarObject, dateLocaleLanguage } = useLocale();
   const pluginRegistry = useContext(CometChatPluginRegistryContext);
   const chatStateUser = useLoggedInUser();
 
@@ -542,6 +551,13 @@ function CometChatConversationsItemInner({
     pluginRegistry,
     loggedInUser
   );
+  const lastMessageHtml = sanitizeHtml(
+    applyDisplayFormatters(lastMessageResult.text, ctx?.textFormatters)
+  );
+  // The last message keeps its own direction (RE3.2). With no letters at all ("123 + 456 = 579",
+  // emoji) it reads left to right, as its bubble does (dir="auto"); following a right-to-left list
+  // would show the numbers reversed ("579 = 456 + 123").
+  const lastMessageDir = firstStrongDirection(lastMessageHtml) ?? 'ltr';
   const lastMessageIconName = getLastMessageIconName(
     conversation,
     ctx?.loggedInUserId ?? undefined
@@ -780,7 +796,7 @@ function CometChatConversationsItemInner({
                   if (!parentId) return null;
                   return (
                     <span
-                      className={'cometchat-conversations__item-subtitle-icon--thread'}
+                      className={`cometchat-conversations__item-subtitle-icon--thread ${MIRROR_ICON_CLASS}`}
                       aria-label={
                         CometChatLocalize.getSharedInstance()?.t('accessibility_thread_reply') ??
                         'Thread reply'
@@ -822,7 +838,9 @@ function CometChatConversationsItemInner({
                     : sender.getName();
                   return (
                     <span className={'cometchat-conversations__item-subtitle-sender'}>
-                      {senderName}:
+                      {/* The name is isolated when right-to-left text is involved, so the colon
+                          stays after it in either direction (RE3.2). */}
+                      {isolateForBidi(senderName, lastMessageHtml)}:
                     </span>
                   );
                 })()}
@@ -834,6 +852,7 @@ function CometChatConversationsItemInner({
                       lastMessageIconName === 'unsupported'
                         ? `cometchat-conversations__item-subtitle-icon--${String(conversation.getLastMessage()?.getType() ?? '')}`
                         : '',
+                      isMirroredMessageIcon(lastMessageIconName) ? MIRROR_ICON_CLASS : '',
                     ]
                       .filter(Boolean)
                       .join(' ')}
@@ -847,11 +866,8 @@ function CometChatConversationsItemInner({
                   ]
                     .filter(Boolean)
                     .join(' ')}
-                  dangerouslySetInnerHTML={{
-                    __html: sanitizeHtml(
-                      applyDisplayFormatters(lastMessageResult.text, ctx?.textFormatters)
-                    ),
-                  }}
+                  dir={lastMessageDir}
+                  dangerouslySetInnerHTML={{ __html: lastMessageHtml }}
                 />
               </>
             )}
@@ -890,7 +906,10 @@ function CometChatConversationsItemInner({
                     '{count} unread messages'
                   ), { count: String(unreadCount) })}
                 >
-                  {unreadCount > 99 ? '99+' : unreadCount}
+                  {/* In the locale's digits ("٥" in Arabic), like the time above it. */}
+                  {unreadCount > 99
+                    ? `${formatLocaleNumber(99, dateLocaleLanguage)}+`
+                    : formatLocaleNumber(unreadCount, dateLocaleLanguage)}
                 </span>
               )}
               {/* One glyph for both tiers — an admin-global pin is distinguished

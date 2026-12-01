@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { CometChat } from '@cometchat/chat-sdk-javascript';
 // Value import resolves to the vi.mock below — used to attach feature-flag stubs.
 import { CometChat as CometChatSDK } from '@cometchat/chat-sdk-javascript';
@@ -578,6 +578,71 @@ describe('CometChatUIKit', () => {
       await CometChatUIKit.sendCustomMessage(mockMsg as any);
 
       expect(mockSendCustomMessage).toHaveBeenCalledWith(mockMsg);
+    });
+  });
+
+  describe('layout direction', () => {
+    afterEach(() => {
+      CometChatUIKit.setLayoutDirection('auto');
+    });
+
+    it("is 'auto' when init settings do not set it", async () => {
+      mockInit.mockResolvedValue(true);
+      mockGetLoggedinUser.mockResolvedValue(null);
+
+      await CometChatUIKit.init(buildTestSettings());
+
+      expect(CometChatUIKit.getLayoutDirection()).toBe('auto');
+    });
+
+    it('applies the direction from the init settings', async () => {
+      mockInit.mockResolvedValue(true);
+      mockGetLoggedinUser.mockResolvedValue(null);
+
+      const settings = new UIKitSettingsBuilder()
+        .setAppId('test-app-id')
+        .setRegion('us')
+        .setLayoutDirection('rtl')
+        .build();
+      await CometChatUIKit.init(settings);
+
+      expect(CometChatUIKit.getLayoutDirection()).toBe('rtl');
+    });
+
+    it('applies it before the SDK init resolves', () => {
+      mockInit.mockReturnValue(new Promise(() => undefined));
+
+      const settings = new UIKitSettingsBuilder().setLayoutDirection('rtl').build();
+      void CometChatUIKit.init(settings);
+
+      expect(CometChatUIKit.getLayoutDirection()).toBe('rtl');
+    });
+
+    it('can be changed after init with setLayoutDirection', () => {
+      CometChatUIKit.setLayoutDirection('ltr');
+      expect(CometChatUIKit.getLayoutDirection()).toBe('ltr');
+
+      CometChatUIKit.setLayoutDirection('rtl');
+      expect(CometChatUIKit.getLayoutDirection()).toBe('rtl');
+    });
+
+    it("init() sets it every time, so a direction set before init gives way to the settings' ('auto' when unset)", async () => {
+      mockInit.mockResolvedValue(true);
+      mockGetLoggedinUser.mockResolvedValue(null);
+
+      CometChatUIKit.setLayoutDirection('rtl');
+      await CometChatUIKit.init(buildTestSettings());
+      expect(CometChatUIKit.getLayoutDirection()).toBe('auto');
+
+      CometChatUIKit.setLayoutDirection('rtl');
+      await CometChatUIKit.init(
+        new UIKitSettingsBuilder()
+          .setAppId('test-app-id')
+          .setRegion('us')
+          .setLayoutDirection('ltr')
+          .build()
+      );
+      expect(CometChatUIKit.getLayoutDirection()).toBe('ltr');
     });
   });
 

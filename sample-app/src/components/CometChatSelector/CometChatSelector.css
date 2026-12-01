@@ -1,8 +1,13 @@
 /* --- Context menu dropdown overrides for Conversations header --- */
 
-/* Widen the dropdown to 212px (v6 width) */
-.cometchat-conversations__header-menu [class*="cometchat-context-menu__dropdown"] {
-  width: 212px;
+/* At least 212px wide (v6 width), wider for a longer label. Only the dropdown itself: a substring
+   match would also fix the width of every item and title.
+   The kit caps a menu at 280px; this menu's "Kit direction: …" label needs up to 338px in the
+   longest translation (Portuguese, then Spanish at 330px), so it may grow to 360px, but never
+   wider than the window less 8px on each side. */
+.cometchat-conversations__header-menu .cometchat-context-menu__dropdown {
+  min-width: 212px;
+  max-width: min(360px, calc(100vw - 16px));
 }
 
 /* Make the three-dot trigger icon 24px and use primary color */
@@ -32,9 +37,9 @@
   color: inherit;
 }
 
-/* Ensure dropdown items show text left-aligned */
+/* Dropdown items align their text to the start (left in LTR, right in RTL) */
 .cometchat-conversations__header-menu [class*="cometchat-context-menu__dropdown-item"] {
-  text-align: left;
+  text-align: start;
 }
 
 /* --- Per-item styling via className prop --- */
@@ -48,6 +53,11 @@
 /* Logout item: red text */
 .cometchat-conversations__header-menu-item--logout [class*="cometchat-context-menu__dropdown-item-title"] {
   color: var(--cometchat-error-color, #F44649);
+}
+
+/* Logout item: the exit arrow points along the reading direction. */
+.cometchat-conversations__header-menu-item--logout .cometchat-context-menu__dropdown-item-icon:dir(rtl) {
+  transform: scaleX(-1);
 }
 
 /* --- Create Group button in Groups tab header --- */

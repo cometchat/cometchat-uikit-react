@@ -13,6 +13,7 @@ import imageIcon from '../../assets/conversations_image-message.svg';
 import videoIcon from '../../assets/conversations_video-message.svg';
 import audioIcon from '../../assets/conversations_audio-message.svg';
 import fileIcon from '../../assets/conversations_file-message.svg';
+import { MIRROR_ICON_CLASS } from '../../utils/mirroredIcons';
 
 /**
  * Build an attachment summary for the edit preview subtitle.
@@ -189,7 +190,13 @@ export const CometChatMessageComposerEditPreview: React.FC<
             <img
               src={mediaSummary.icon}
               alt=""
-              className={'cometchat-message-composer__edit-preview-media-icon'}
+              className={[
+                'cometchat-message-composer__edit-preview-media-icon',
+                // The videocam mirrors in RTL (RE2.1).
+                mediaSummary.icon === videoIcon ? MIRROR_ICON_CLASS : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
               aria-hidden="true"
             />
             <span className={'cometchat-message-composer__edit-preview-media-label'}>

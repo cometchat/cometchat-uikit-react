@@ -26,6 +26,11 @@
   mask-position: center;
 }
 
+/* The call-direction arrows point along the reading direction, as in the kit's call list. */
+.cometchat-call-log-history__icon:dir(rtl) {
+  transform: scaleX(-1);
+}
+
 .cometchat-call-log-history__icon--outgoing {
   -webkit-mask-image: url('../../assets/call_made.svg');
   mask-image: url('../../assets/call_made.svg');

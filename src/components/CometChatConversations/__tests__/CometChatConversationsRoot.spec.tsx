@@ -9,6 +9,7 @@ import { covers } from '../../../testing/covers';
 // ==================== Global Mocks ====================
 
 // Mock locale
+
 vi.mock('../../../context/locale/LocaleContext', () => ({
   useLocale: () => ({
     getLocalizedString: (key: string) => key,

@@ -161,3 +161,23 @@ describe('CometChatVoiceNoteBubble props', () => {
     });
   });
 });
+
+describe('layoutDirection', () => {
+  it('writes dir on the root element when layoutDirection is set', async () => {
+    covers('CometChatVoiceNoteBubble.layoutDirection', 'ltr', 'rtl');
+    const ltr = await show(<CometChatVoiceNoteBubble message={voiceNote()} layoutDirection="ltr" />);
+    expect(bubbles(ltr.container)[0]).toHaveAttribute('dir', 'ltr');
+
+    const { container } = await show(
+      <CometChatVoiceNoteBubble message={voiceNote()} layoutDirection="rtl" />
+    );
+    expect(bubbles(container)[0]).toHaveAttribute('dir', 'rtl');
+  });
+
+  it('writes no dir when layoutDirection is not set', async () => {
+    covers('CometChatVoiceNoteBubble.layoutDirection', 'default');
+    const { container } = await show(<CometChatVoiceNoteBubble message={voiceNote()} />);
+    expect(bubbles(container)[0]).toBeInTheDocument();
+    expect(bubbles(container)[0]).not.toHaveAttribute('dir');
+  });
+});

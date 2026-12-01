@@ -97,6 +97,11 @@ export interface CometChatAIAssistantBubbleProps {
   alignment?: 'left' | 'right';
   /** Optional custom className. */
   className?: string;
+  /**
+   * Layout direction for this component and the components inside it. Overrides the global
+   * setting (`UIKitSettingsBuilder.setLayoutDirection()`). Unset: inherit.
+   */
+  layoutDirection?: 'ltr' | 'rtl';
 }
 
 // ---------------------------------------------------------------------------
@@ -124,6 +129,11 @@ export interface CometChatStreamMessageBubbleProps {
    * reference an owning message when emitting `ui:card/action`.
    */
   message?: CometChat.BaseMessage;
+  /**
+   * Layout direction for this component and the components inside it. Overrides the global
+   * setting (`UIKitSettingsBuilder.setLayoutDirection()`). Unset: inherit.
+   */
+  layoutDirection?: 'ltr' | 'rtl';
 }
 
 // ---------------------------------------------------------------------------
@@ -136,6 +146,11 @@ export interface CometChatToolCallArgumentBubbleProps {
   message: CometChat.BaseMessage;
   /** Optional custom className. */
   className?: string;
+  /**
+   * Layout direction for this component and the components inside it. Overrides the global
+   * setting (`UIKitSettingsBuilder.setLayoutDirection()`). Unset: inherit.
+   */
+  layoutDirection?: 'ltr' | 'rtl';
 }
 
 // ---------------------------------------------------------------------------
@@ -148,6 +163,11 @@ export interface CometChatToolCallResultBubbleProps {
   message: CometChat.BaseMessage;
   /** Optional custom className. */
   className?: string;
+  /**
+   * Layout direction for this component and the components inside it. Overrides the global
+   * setting (`UIKitSettingsBuilder.setLayoutDirection()`). Unset: inherit.
+   */
+  layoutDirection?: 'ltr' | 'rtl';
 }
 
 // ---------------------------------------------------------------------------
@@ -180,6 +200,11 @@ export interface CometChatAIAssistantChatHistoryProps {
   errorStateView?: ReactNode;
   /** Optional custom className. */
   className?: string;
+  /**
+   * Layout direction for this component and the components inside it. Overrides the global
+   * setting (`UIKitSettingsBuilder.setLayoutDirection()`). Unset: inherit.
+   */
+  layoutDirection?: 'ltr' | 'rtl';
 }
 
 /** Imperative handle exposed by CometChatAIAssistantChatHistory via ref. */
@@ -250,6 +275,11 @@ export interface CometChatAIAssistantChatProps {
   headerTrailingView?: ReactNode;
   /** Custom header auxiliary button view. */
   headerAuxiliaryButtonView?: ReactNode;
+  /**
+   * Layout direction for this component and the components inside it. Overrides the global
+   * setting (`UIKitSettingsBuilder.setLayoutDirection()`). Unset: inherit.
+   */
+  layoutDirection?: 'ltr' | 'rtl';
 }
 
 // ---------------------------------------------------------------------------

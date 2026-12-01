@@ -3,6 +3,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { CometChat } from '@cometchat/chat-sdk-javascript';
 import { CometChatAudiosBubble } from '../CometChatAudiosBubble';
 import { buildUser } from '../../../testing/mock-builders';
+import { LocaleContext } from '../../../context/locale/LocaleContext';
+import { arabicLocaleContext } from '../../../testing/locale';
 
 // --- Message builders ---
 
@@ -169,6 +171,24 @@ describe('CometChatAudiosBubble', () => {
   });
 
   // --- Show more / Show less ---
+
+  // RTL QA: counts stayed in Latin digits in the Arabic UI.
+  it("writes the hidden tracks' count in the UI language's digits", () => {
+    const { container } = render(
+      <LocaleContext.Provider value={arabicLocaleContext}>
+        <CometChatAudiosBubble
+          message={buildAudioMessage({
+            attachments: [1, 2, 3, 4, 5].map(n => ({
+              url: `https://example.com/a${String(n)}.mp3`,
+              name: `track${String(n)}.mp3`,
+            })),
+          })}
+          alignment="right"
+        />
+      </LocaleContext.Provider>
+    );
+    expect(container.querySelector('.cometchat-audios-bubble__toggle')?.textContent).toContain('عرض ٢ أخرى');
+  });
 
   it('labels the toggle "Show less" once the overflowing list is expanded', () => {
     const { container } = render(

@@ -8,6 +8,7 @@ import { CometChatActionSheetContext } from './CometChatActionSheet.context';
 import { HEADER_TITLE_ID } from './CometChatActionSheetHeader';
 import { useCometChatFrameContext } from '../../../context/CometChatFrameContext';
 import { useOverlayContainer } from '../../../context/OverlayContainerContext';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatActionSheet.css';
 
 /**
@@ -21,6 +22,7 @@ export const CometChatActionSheetRoot: React.FC<CometChatActionSheetRootProps> =
   children,
   className,
 }) => {
+  const dir = useCometChatBaseLayoutDirection(true);
   const sheetRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const wasOpenRef = useRef(false);
@@ -160,6 +162,7 @@ export const CometChatActionSheetRoot: React.FC<CometChatActionSheetRootProps> =
       <div
         ref={sheetRef}
         className={sheetClass}
+        dir={dir}
         role="dialog"
         aria-modal="true"
         aria-labelledby={HEADER_TITLE_ID}

@@ -7,7 +7,12 @@ import { CometChatOutgoingCall } from '../CometChatOutgoingCall/CometChatOutgoin
 import { CometChatOngoingCall } from '../CometChatOngoingCall/CometChatOngoingCall';
 import { useLocale } from '../../context/locale/LocaleContext';
 import { useOverlayContainer } from '../../context/OverlayContainerContext';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatCallButtons.css';
+import { MIRROR_ICON_CLASS } from '../../utils/mirroredIcons';
 
 /**
  * CometChatCallButtons — standalone component that renders voice and video call buttons
@@ -37,7 +42,9 @@ export const CometChatCallButtons: React.FC<CometChatCallButtonsProps> = ({
   className,
   voiceCallButtonView,
   videoCallButtonView,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const { getLocalizedString } = useLocale();
   const entity = user ?? group;
 
@@ -110,10 +117,11 @@ export const CometChatCallButtons: React.FC<CometChatCallButtonsProps> = ({
   const rootClasses = ['cometchat-call-buttons', className].filter(Boolean).join(' ');
 
   return (
-    <>
+    <CometChatLayoutDirectionScope direction={dir}>
       {/* Call buttons */}
       {(!hideVoiceCallButton || !hideVideoCallButton) && (
         <div
+          dir={dir}
           className={rootClasses}
           onClick={e => {
             e.stopPropagation();
@@ -175,6 +183,7 @@ export const CometChatCallButtons: React.FC<CometChatCallButtonsProps> = ({
                   className={[
                     'cometchat-call-buttons__button-icon',
                     'cometchat-call-buttons__button-icon--video',
+                    MIRROR_ICON_CLASS,
                   ].join(' ')}
                   aria-hidden="true"
                 />
@@ -190,7 +199,7 @@ export const CometChatCallButtons: React.FC<CometChatCallButtonsProps> = ({
         activeCall &&
         overlayContainer &&
         createPortal(
-          <div className="cometchat-call-overlay cometchat-call-overlay--outgoing">
+          <div dir={dir} className="cometchat-call-overlay cometchat-call-overlay--outgoing">
             <CometChatOutgoingCall
               call={activeCall}
               onCallCanceled={() => void cancelOutgoingCall()}
@@ -224,7 +233,7 @@ export const CometChatCallButtons: React.FC<CometChatCallButtonsProps> = ({
           }
         />
       )}
-    </>
+    </CometChatLayoutDirectionScope>
   );
 };
 

@@ -109,8 +109,8 @@
 }
 
 .cometchat-call-logs__list-item-subtitle-icon-missed-call {
-  -webkit-mask-image: url('../../assets/call_received.svg');
-  mask-image: url('../../assets/call_received.svg');
+  -webkit-mask-image: url('../../assets/missedCallIcon.svg');
+  mask-image: url('../../assets/missedCallIcon.svg');
   background: var(--cometchat-error-color, #f44649);
 }
 
@@ -121,8 +121,8 @@
 }
 
 .cometchat-call-logs__list-item-subtitle-icon-incoming-call {
-  -webkit-mask-image: url('../../assets/missedCallIcon.svg');
-  mask-image: url('../../assets/missedCallIcon.svg');
+  -webkit-mask-image: url('../../assets/call_received.svg');
+  mask-image: url('../../assets/call_received.svg');
   background: var(--cometchat-success-color, #09c26f);
 }
 

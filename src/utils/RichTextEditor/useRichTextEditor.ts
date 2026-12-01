@@ -24,7 +24,7 @@ export interface UseRichTextEditorOptions {
   /** Called when content changes. */
   onUpdate?: (html: string, text: string) => void;
   /** Called when a link is clicked for editing. */
-  onLinkClick?: (url: string, text: string, x: number, y: number) => void;
+  onLinkClick?: (url: string, text: string, x: number, y: number, right?: number) => void;
   /** Called when @ is typed. */
   onMentionStart?: (query: string) => void;
   /** Called when mention suggestions should close. */
@@ -183,8 +183,8 @@ export function useRichTextEditor(options: UseRichTextEditorOptions = {}): UseRi
       onSelectionUpdate: state => {
         setFormatState({ ...state });
       },
-      onLinkClick: (url, text, x, y) => {
-        callbacksRef.current.onLinkClick?.(url, text, x, y);
+      onLinkClick: (url, text, x, y, right) => {
+        callbacksRef.current.onLinkClick?.(url, text, x, y, right);
       },
       onMentionStart: query => {
         callbacksRef.current.onMentionStart?.(query);

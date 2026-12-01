@@ -9,6 +9,7 @@ import { CometChatReactionList } from '../CometChatReactionList';
 import { CometChatPopover, useCometChatPopoverContext } from '../base/CometChatPopover';
 import './CometChatReactions.css';
 import { useLocale } from '../../context/locale/LocaleContext';
+import { logicalArrowKey } from '../../utils/layoutDirection';
 
 const CHIP_WIDTH = 48; // 46px chip + 2px gap
 const REACTIONS_PADDING = 8;
@@ -113,10 +114,12 @@ export const CometChatReactionsBar: React.FC<CometChatReactionsBarProps> = ({
     if (currentIndex === -1) return;
 
     let nextIndex = currentIndex;
-    if (e.key === 'ArrowRight') {
+    // In a right-to-left layout the next chip is to the left.
+    const key = logicalArrowKey(e.key, barRef.current);
+    if (key === 'ArrowRight') {
       nextIndex = (currentIndex + 1) % buttons.length;
       e.preventDefault();
-    } else if (e.key === 'ArrowLeft') {
+    } else if (key === 'ArrowLeft') {
       nextIndex = (currentIndex - 1 + buttons.length) % buttons.length;
       e.preventDefault();
     } else {

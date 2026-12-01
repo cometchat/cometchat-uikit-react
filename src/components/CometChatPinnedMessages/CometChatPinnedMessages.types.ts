@@ -62,6 +62,11 @@ export interface CometChatPinnedMessagesProps {
   hideMessagePrivatelyOption?: boolean;
   /** Hide Translate. @default false */
   hideTranslateMessageOption?: boolean;
+  /**
+   * Layout direction for this component and the components inside it. Overrides the global
+   * setting (`UIKitSettingsBuilder.setLayoutDirection()`). Unset: inherit.
+   */
+  layoutDirection?: 'ltr' | 'rtl';
 }
 
 /** Props for CometChatPinnedMessages.Root (Provider + default layout). Same shape as the flat API. */

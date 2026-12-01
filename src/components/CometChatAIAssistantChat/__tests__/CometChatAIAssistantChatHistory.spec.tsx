@@ -470,4 +470,23 @@ describe('CometChatAIAssistantChatHistory', () => {
       expect(rowTexts()).toEqual(['agent two chat']);
     });
   });
+
+  describe('layoutDirection', () => {
+    it('writes dir on the root element when layoutDirection is set', () => {
+      sdk.fetchPrevious.mockReturnValue(new Promise(() => undefined));
+      const { container } = render(
+        <CometChatAIAssistantChatHistory user={agent} layoutDirection="rtl" />
+      );
+      const root = container.querySelector('.cometchat-ai-assistant-chat-history');
+      expect(root).toHaveAttribute('dir', 'rtl');
+    });
+
+    it('writes no dir when layoutDirection is not set', () => {
+      sdk.fetchPrevious.mockReturnValue(new Promise(() => undefined));
+      const { container } = render(<CometChatAIAssistantChatHistory user={agent} />);
+      const root = container.querySelector('.cometchat-ai-assistant-chat-history');
+      expect(root).toBeInTheDocument();
+      expect(root).not.toHaveAttribute('dir');
+    });
+  });
 });

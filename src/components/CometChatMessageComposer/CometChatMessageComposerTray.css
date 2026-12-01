@@ -125,7 +125,7 @@
 .cometchat-message-composer__tray-duration {
   position: absolute;
   bottom: 2px;
-  left: 4px;
+  inset-inline-start: 4px;
   padding: 1px 4px;
   border-radius: var(--cometchat-radius-1, 4px);
   background: rgba(0, 0, 0, 0.5);
@@ -143,7 +143,8 @@
   height: 100%;
   box-sizing: border-box;
   width: 200px;
-  padding: 0 14px 0 10px;
+  padding-block: 0;
+  padding-inline: 10px 14px;
   border: 1px solid var(--cometchat-neutral-color-300);
   border-radius: var(--cometchat-radius-3, 8px);
   background: var(--cometchat-background-color-03, #fafafa);
@@ -219,7 +220,8 @@
 .cometchat-message-composer__tray-card--audio {
   width: 200px;
   gap: 10px;
-  padding: 0 14px 0 8px;
+  padding-block: 0;
+  padding-inline: 8px 14px;
 }
 
 /* Positioned wrapper so the status overlay (with its retry button) can sit over
@@ -419,12 +421,13 @@
   border-radius: 50%;
 }
 
-/* --- Remove control — 50% outside the top-right corner, white border. --- */
+/* --- Remove control — 50% outside the top end corner (top-right in LTR), white border. --- */
 
 .cometchat-message-composer__tray-remove-button {
   position: absolute;
+  /* Half outside the corner, as before; in RTL the corner and the X shift flip (below). */
   top: 0;
-  right: 0;
+  inset-inline-end: 0;
   transform: translate(50%, -50%);
   display: inline-flex;
   align-items: center;
@@ -441,6 +444,19 @@
   opacity: 0;
   visibility: hidden;
   transition: opacity 0.15s ease;
+}
+
+/* RTL: the corner is the top-left, so the half that sticks out goes left. The direction is in
+   :where(), so this has the class's own specificity: it beats the rule above by coming after it,
+   and an app's rule on the class still wins. */
+.cometchat-message-composer__tray-remove-button:where(:dir(rtl)) {
+  transform: translate(-50%, -50%);
+}
+
+@supports not selector(:dir(rtl)) {
+  :where([dir='rtl']) .cometchat-message-composer__tray-remove-button {
+    transform: translate(-50%, -50%);
+  }
 }
 
 .cometchat-message-composer__tray-tile:hover .cometchat-message-composer__tray-remove-button,

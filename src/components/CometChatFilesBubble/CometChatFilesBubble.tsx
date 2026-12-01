@@ -5,6 +5,8 @@ import { CometChatDownloadButton } from '../base/CometChatDownloadButton/CometCh
 import { getBubbleAlignment } from '../../utils/getBubbleAlignment';
 import { useLoggedInUser } from '../../hooks/useLoggedInUser';
 import { useLocale } from '../../context/locale/LocaleContext';
+import { localizeFileSize } from '../../resources/CometChatLocalize/localizeFileSize';
+import { formatLocaleNumber } from '../../resources/CometChatLocalize/dateFormat.utils';
 import {
   extractFileAttachments,
   extractFileCaption,
@@ -20,6 +22,10 @@ import fileTypeMp3 from '../../assets/file_type_mp3.svg';
 import fileTypeMov from '../../assets/file_type_mov.svg';
 import fileTypeJpg from '../../assets/file_type_jpg.svg';
 import fileTypeUnsupported from '../../assets/file_type_unsupported.svg';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatFilesBubble.css';
 import { useCachedMedia } from '../../utils/offline/media';
 import { OfflineMediaUnavailable } from '../../utils/offline/OfflineMediaUnavailable';
@@ -96,9 +102,11 @@ export const CometChatFilesBubble: React.FC<CometChatFilesBubbleProps> = ({
   alignment,
   textFormatters = [],
   className,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const loggedInUser = useLoggedInUser();
-  const { getLocalizedString } = useLocale();
+  const { getLocalizedString, dateLocaleLanguage } = useLocale();
   const [isExpanded, setIsExpanded] = useState(false);
 
   const variant =
@@ -132,116 +140,126 @@ export const CometChatFilesBubble: React.FC<CometChatFilesBubbleProps> = ({
     .join(' ');
 
   return (
-    <div className={rootClasses}>
-      {/* Offline support: "Available when online" while offline with no cached copy. */}
-      {media.unavailable && <OfflineMediaUnavailable onDownload={media.download} />}
-      <div
-        className={`cometchat-files-bubble__container${hasMultiple ? ' cometchat-files-bubble__container--multi' : ''}`}
-      >
-        {visibleItems.map((att, i) => (
-          <div key={att.url || `file-${String(i)}`} className="cometchat-files-bubble__card">
-            {/* File-type icon */}
-            <div className="cometchat-files-bubble__card-icon">
-              <img
-                src={fileTypeIcon(att.name)}
-                alt=""
-                className="cometchat-files-bubble__card-icon-img"
-                draggable={false}
-              />
-            </div>
+    <CometChatLayoutDirectionScope direction={dir}>
+      <div dir={dir} className={rootClasses}>
+        {/* Offline support: "Available when online" while offline with no cached copy. */}
+        {media.unavailable && <OfflineMediaUnavailable onDownload={media.download} />}
+        <div
+          className={`cometchat-files-bubble__container${hasMultiple ? ' cometchat-files-bubble__container--multi' : ''}`}
+        >
+          {visibleItems.map((att, i) => (
+            <div key={att.url || `file-${String(i)}`} className="cometchat-files-bubble__card">
+              {/* File-type icon */}
+              <div className="cometchat-files-bubble__card-icon">
+                <img
+                  src={fileTypeIcon(att.name)}
+                  alt=""
+                  className="cometchat-files-bubble__card-icon-img"
+                  draggable={false}
+                />
+              </div>
 
-            {/* Text: filename + meta */}
-            <div className="cometchat-files-bubble__card-text">
-              <span className="cometchat-files-bubble__card-name" title={att.name}>
-                {att.name}
-              </span>
-              <span className="cometchat-files-bubble__card-meta">
-                {fileExtLabel(att.name)}
-                {att.size > 0 ? ` · ${formatFileSize(att.size)}` : ''}
-              </span>
-            </div>
+              {/* Text: filename + meta */}
+              <div className="cometchat-files-bubble__card-text">
+                {/* The name takes its direction from its own text (CometChatFilesBubble.css), so a
+                    long English name in a right-to-left layout is cut at its end; <bdi>: the
+                    size keeps its own order. */}
+                <span className="cometchat-files-bubble__card-name" title={att.name}>
+                  {att.name}
+                </span>
+                <span className="cometchat-files-bubble__card-meta">
+                  <bdi>
+                    {fileExtLabel(att.name)}
+                    {att.size > 0
+                      ? ` · ${localizeFileSize(formatFileSize(att.size), getLocalizedString, dateLocaleLanguage)}`
+                      : ''}
+                  </bdi>
+                </span>
+              </div>
 
-            {/* Download button */}
-            {att.url && <CometChatDownloadButton url={att.url} fileName={att.name} />}
+              {/* Download button */}
+              {att.url && <CometChatDownloadButton url={att.url} fileName={att.name} />}
+            </div>
+          ))}
+
+          {/* Expand/collapse toggle for >3 files */}
+          {hasOverflow && !isExpanded && (
+            <button
+              type="button"
+              className="cometchat-files-bubble__toggle"
+              onClick={toggleExpanded}
+              aria-expanded={false}
+              aria-label={getLocalizedString('accessibility_show_more_files').replace(
+                '{count}',
+                formatLocaleNumber(remainingCount, dateLocaleLanguage)
+              )}
+            >
+              {/* The count in the locale's digits ("٣" in Arabic), like the dates. */}
+              {(getLocalizedString('bubble_show_more') || 'Show {count} more').replace(
+                '{count}',
+                formatLocaleNumber(remainingCount, dateLocaleLanguage)
+              )}
+              <svg
+                className="cometchat-files-bubble__toggle-icon"
+                width="12"
+                height="12"
+                viewBox="0 0 12 12"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M3 4.5L6 7.5L9 4.5"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+          )}
+
+          {hasOverflow && isExpanded && (
+            <button
+              type="button"
+              className="cometchat-files-bubble__toggle"
+              onClick={toggleExpanded}
+              aria-expanded={true}
+              aria-label={getLocalizedString('bubble_show_less')}
+            >
+              {getLocalizedString('bubble_show_less') || 'Show less'}
+              <svg
+                className="cometchat-files-bubble__toggle-icon cometchat-files-bubble__toggle-icon--up"
+                width="12"
+                height="12"
+                viewBox="0 0 12 12"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M3 4.5L6 7.5L9 4.5"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+          )}
+        </div>
+
+        {/* Caption */}
+        {caption && (
+          <div className="cometchat-files-bubble__caption">
+            <CometChatTextBubble
+              text={caption}
+              message={message}
+              textFormatters={textFormatters}
+              isSentByMe={isSentByMe}
+            />
           </div>
-        ))}
-
-        {/* Expand/collapse toggle for >3 files */}
-        {hasOverflow && !isExpanded && (
-          <button
-            type="button"
-            className="cometchat-files-bubble__toggle"
-            onClick={toggleExpanded}
-            aria-expanded={false}
-            aria-label={getLocalizedString('accessibility_show_more_files').replace(
-              '{count}',
-              String(remainingCount)
-            )}
-          >
-            {(getLocalizedString('bubble_show_more') || 'Show {count} more').replace(
-              '{count}',
-              String(remainingCount)
-            )}
-            <svg
-              className="cometchat-files-bubble__toggle-icon"
-              width="12"
-              height="12"
-              viewBox="0 0 12 12"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M3 4.5L6 7.5L9 4.5"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
-        )}
-
-        {hasOverflow && isExpanded && (
-          <button
-            type="button"
-            className="cometchat-files-bubble__toggle"
-            onClick={toggleExpanded}
-            aria-expanded={true}
-            aria-label={getLocalizedString('bubble_show_less')}
-          >
-            {getLocalizedString('bubble_show_less') || 'Show less'}
-            <svg
-              className="cometchat-files-bubble__toggle-icon cometchat-files-bubble__toggle-icon--up"
-              width="12"
-              height="12"
-              viewBox="0 0 12 12"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M3 4.5L6 7.5L9 4.5"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
         )}
       </div>
-
-      {/* Caption */}
-      {caption && (
-        <div className="cometchat-files-bubble__caption">
-          <CometChatTextBubble
-            text={caption}
-            message={message}
-            textFormatters={textFormatters}
-            isSentByMe={isSentByMe}
-          />
-        </div>
-      )}
-    </div>
+    </CometChatLayoutDirectionScope>
   );
 };
 

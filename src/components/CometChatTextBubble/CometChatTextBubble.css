@@ -41,6 +41,11 @@
 
 /* Text content — always clamped unless expanded or truncation disabled */
 .cometchat-text-bubble__text {
+  /* Each paragraph takes its direction from its own text (skipping mentions, links and code).
+     text-align is inherited, as before: its default, start, is then each paragraph's own start
+     (right for Arabic, left for English), and a container's or customer's text-align still
+     applies. */
+  unicode-bidi: plaintext;
   white-space: pre-wrap;
   word-break: break-word;
   display: -webkit-box;
@@ -57,6 +62,13 @@
   -webkit-line-clamp: unset;
   line-clamp: unset;
   overflow: visible;
+}
+
+/* Cut off with "…": the text takes one direction (dir="auto") instead of one per line. With
+   unicode-bidi: plaintext on a line-clamped box, Firefox draws the "…" at the start and Safari
+   drops it. "Read more" brings back the per-line direction. */
+.cometchat-text-bubble__text--clamped {
+  unicode-bidi: isolate;
 }
 
 /* No truncation — remove clamp */
@@ -250,6 +262,7 @@
 }
 
 .cometchat-text-bubble__translation-text {
+  unicode-bidi: plaintext;
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -378,7 +391,7 @@
 /* Blockquote */
 .cometchat-text-bubble__text blockquote {
   display: block;
-  border-left: 3px solid;
+  border-inline-start: 3px solid;
   padding: var(--cometchat-padding-2, 8px);
   border-radius: var(--cometchat-radius-1, 4px);
   margin: 0;
@@ -389,18 +402,18 @@
 .cometchat-text-bubble--incoming .cometchat-text-bubble__text blockquote {
   color: var(--cometchat-text-color-secondary, #727272);
   background: var(--cometchat-neutral-color-400, #e8e8e8);
-  border-left-color: var(--cometchat-primary-color, #6852d6);
+  border-inline-start-color: var(--cometchat-primary-color, #6852d6);
 }
 
 .cometchat-text-bubble--outgoing .cometchat-text-bubble__text blockquote {
   color: rgba(255, 255, 255, 0.8);
   background: rgba(255, 255, 255, 0.1);
-  border-left-color: var(--cometchat-static-white, #fff);
+  border-inline-start-color: var(--cometchat-static-white, #fff);
 }
 
-/* Lists — numbers left-aligned, text wraps under first character after number.
+/* Lists — numbers aligned at the start, text wraps under first character after number.
    list-style-position: inside + hanging indent ensures "1." and "100." both
-   start at the same left edge. */
+   start at the same start edge (left in LTR, right in RTL). */
 .cometchat-text-bubble__text ol,
 .cometchat-text-bubble__text ul {
   margin: 0;
@@ -412,7 +425,7 @@
 .cometchat-text-bubble__text li {
   display: list-item;
   margin: 0;
-  padding-left: 1.5em;
+  padding-inline-start: 1.5em;
   text-indent: -1.5em;
   white-space: normal;
 }
@@ -517,5 +530,41 @@
   .cometchat-text-bubble__read-more-button,
   .cometchat-text-bubble__link-preview {
     transition: none;
+  }
+}
+
+/* Right-to-left (RE3.2). Links and inline code are isolated from the text around them and take
+   their own direction: a URL reads left to right, an Arabic link label right to left. Code blocks
+   read left to right in every language. Emails are wrapped in <bdi dir="ltr"> by the bubble. */
+.cometchat-text-bubble__text :is(code, a),
+.cometchat-text-bubble__translation-text :is(code, a) {
+  unicode-bidi: plaintext;
+}
+
+.cometchat-text-bubble__text pre,
+.cometchat-text-bubble__translation-text pre {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* Paragraphs and quotes follow their own text too, as they do in the composer. A quote's text
+   stays against its bar. */
+.cometchat-text-bubble__text :is(p, blockquote),
+.cometchat-text-bubble__translation-text :is(p, blockquote) {
+  unicode-bidi: plaintext;
+}
+
+/* Zero specificity (:where), so a customer's text-align on quotes still wins. */
+:where(.cometchat-text-bubble__text blockquote:dir(ltr)) {
+  text-align: left;
+}
+
+:where(.cometchat-text-bubble__text blockquote:dir(rtl)) {
+  text-align: right;
+}
+
+@supports not selector(:dir(rtl)) {
+  :where([dir='rtl'] .cometchat-text-bubble__text blockquote) {
+    text-align: right;
   }
 }

@@ -118,6 +118,17 @@
   text-overflow: ellipsis;
 }
 
+/* The name takes its direction from its own text, so a long English name in a right-to-left list
+   keeps its start and is cut at its end with "…"; it stays on the layout's start side
+   (index.css), not its own text's.
+   Right-to-left only, and with zero specificity: in a left-to-right layout the name is as it
+   was before RTL support, so an app's own text-align on the list or its container still
+   reaches it, and an app's rule on this class always wins (RTL). */
+:where(.cometchat-conversations__item-title:dir(rtl)) {
+  unicode-bidi: plaintext;
+  text-align: var(--cometchat-layout-start, start);
+}
+
 /* Title — unread state: switch to bold weight */
 .cometchat-conversations__item-title--unread {
   font: var(--cometchat-font-heading4-bold);
@@ -155,7 +166,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding-right: 0.15em;
+  padding-inline-end: 0.15em;
+  /* The last message carries its own dir (an English message reads correctly in an RTL list and
+     the other way round); the row keeps the list's alignment (RE3.2). */
+  text-align: match-parent;
 }
 
 /* Sender name prefix in group conversations — matches Angular: body-medium weight, secondary color */
@@ -167,7 +181,7 @@
   color: var(--cometchat-text-color-secondary, #727272);
   flex-shrink: 0;
   white-space: nowrap;
-  margin-right: 2px;
+  margin-inline-end: 2px;
 }
 
 /* Subtitle — unread state: medium weight + primary color */
@@ -402,7 +416,7 @@
 .cometchat-conversations__item-trailing [class*='cometchat-date'] {
   padding: 0px;
   font: var(--cometchat-font-caption1-regular, 400 12px/14.4px Roboto);
-  text-align: right;
+  text-align: end;
 }
 
 /* Unread badge */
@@ -630,7 +644,7 @@
 .cometchat-conversations__item-group-type {
   position: absolute;
   bottom: 0;
-  right: 0;
+  inset-inline-end: 0;
   width: 14px;
   height: 14px;
   border-radius: var(--cometchat-radius-max, 1000px);

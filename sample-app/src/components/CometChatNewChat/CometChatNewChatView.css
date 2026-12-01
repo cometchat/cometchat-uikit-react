@@ -57,7 +57,7 @@
   padding: 1px;
   align-items: flex-start;
   align-self: stretch;
-  border-right: 1px solid var(--cometchat-border-color-light, #f5f5f5);
+  border-inline-end: 1px solid var(--cometchat-border-color-light, #f5f5f5);
   background: var(--cometchat-background-color-03, #ebebeb);
   border-radius: var(--cometchat-radius-max, 1000px);
   margin: 12px 16px 8px 16px;
@@ -79,7 +79,7 @@
 }
 
 .cometchat-new-chat-view__tabs-tab-active {
-  border-right: 1px solid var(--cometchat-border-color-light, #f5f5f5);
+  border-inline-end: 1px solid var(--cometchat-border-color-light, #f5f5f5);
   background: var(--cometchat-background-color-01, #fff);
   color: var(--cometchat-text-color-highlight, #6852d6);
 }
@@ -108,4 +108,9 @@
     width: 100%;
     z-index: 4;
   }
+}
+
+/* A back arrow points the other way in a right-to-left layout. */
+.cometchat-new-chat-view__header-back-icon:dir(rtl) {
+  transform: scaleX(-1);
 }

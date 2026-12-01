@@ -41,7 +41,12 @@ import type {
 } from './CometChatSearch.types';
 import type { CometChatFetchState } from '../../types';
 import { useGlobalConfig } from '../../context/GlobalConfigContext';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatSearch.css';
+import { MIRROR_ICON_CLASS } from '../../utils/mirroredIcons';
 
 const DEFAULT_FILTERS: CometChatSearchFilter[] = [
   'audio',
@@ -64,6 +69,13 @@ const FILTER_LABEL_KEYS: Record<CometChatSearchFilter, string> = {
   unread: 'search_filter_unread',
   videos: 'search_filter_videos',
 };
+
+/** Filters whose icon is directional and mirrors in RTL (RE2.1): the videocam, and the chat bubble. */
+const MIRRORED_FILTER_ICONS: ReadonlySet<CometChatSearchFilter> = new Set<CometChatSearchFilter>([
+  'videos',
+  'unread',
+  'conversations',
+]);
 
 const DEBOUNCE_MS = 500;
 
@@ -109,7 +121,9 @@ export const CometChatSearchRoot: React.FC<CometChatSearchRootProps> = ({
   messageSubtitleView,
   messageTrailingView,
   children,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const inputRef = useRef<HTMLInputElement>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -432,8 +446,11 @@ export const CometChatSearchRoot: React.FC<CometChatSearchRootProps> = ({
           className={['cometchat', 'cometchat-search'].filter(Boolean).join(' ')}
           role="search"
           aria-label={getLocalizedString('search_title')}
+          dir={dir}
         >
-          {hasChildren ? children : <CometChatSearchDefaultLayout inputRef={inputRef} />}
+          <CometChatLayoutDirectionScope direction={dir}>
+            {hasChildren ? children : <CometChatSearchDefaultLayout inputRef={inputRef} />}
+          </CometChatLayoutDirectionScope>
         </div>
       </CometChatSearchOfflineContext.Provider>
     </CometChatSearchContext.Provider>
@@ -468,7 +485,10 @@ const CometChatSearchDefaultLayout: React.FC<DefaultLayoutProps> = ({ inputRef }
             aria-label={getLocalizedString('accessibility_back') || 'Back'}
             onClick={ctx.handleBackClick}
           >
-            <span className={'cometchat-search__back-button-icon'} aria-hidden="true" />
+            <span
+              className={`cometchat-search__back-button-icon ${MIRROR_ICON_CLASS}`}
+              aria-hidden="true"
+            />
           </button>
         )}
         <div className={'cometchat-search__search-bar'}>
@@ -524,6 +544,7 @@ const CometChatSearchDefaultLayout: React.FC<DefaultLayoutProps> = ({ inputRef }
                   className={[
                     'cometchat-search__body-filter-icon',
                     `cometchat-search__body-filter-icon--${filterId}`,
+                    MIRRORED_FILTER_ICONS.has(filterId) ? MIRROR_ICON_CLASS : '',
                   ]
                     .filter(Boolean)
                     .join(' ')}

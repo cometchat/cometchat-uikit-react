@@ -66,7 +66,7 @@
 
 .cometchat-delete-bubble__text {
   font: var(--cometchat-font-body-regular, 400 14px / 16.8px Roboto);
-  text-align: left;
+  text-align: start;
   white-space: nowrap;
 }
 

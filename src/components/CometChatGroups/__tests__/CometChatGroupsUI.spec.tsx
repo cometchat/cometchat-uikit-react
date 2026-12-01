@@ -278,6 +278,7 @@ describe('CometChatGroupsRoot', () => {
     render(<CometChatGroupsRoot />);
 
     expect(screen.getByText('No Groups Available')).toBeInTheDocument();
+    expect(screen.getByText('Create or join groups to see them listed here.')).toBeInTheDocument();
   });
 });
 
@@ -665,5 +666,22 @@ describe('CometChatGroupsManager — GroupListener callbacks', () => {
     );
 
     cleanup();
+  });
+});
+
+describe('CometChatGroups layoutDirection', () => {
+  it('writes the prop as dir on the root, and no dir when unset', async () => {
+    covers('CometChatGroups.layoutDirection', 'ltr', 'rtl', 'default');
+    const { CometChatGroups } = await import('../CometChatGroups');
+    const { unmount } = render(<CometChatGroups layoutDirection="rtl" />);
+    expect(document.querySelector('.cometchat-groups')).toHaveAttribute('dir', 'rtl');
+    unmount();
+
+    const { unmount: unmountLtr } = render(<CometChatGroups layoutDirection="ltr" />);
+    expect(document.querySelector('.cometchat-groups')).toHaveAttribute('dir', 'ltr');
+    unmountLtr();
+
+    render(<CometChatGroups />);
+    expect(document.querySelector('.cometchat-groups')).not.toHaveAttribute('dir');
   });
 });

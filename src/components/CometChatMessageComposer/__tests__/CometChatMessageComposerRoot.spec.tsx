@@ -113,6 +113,7 @@ vi.mock('../../base/CometChatMediaRecorder/CometChatMediaRecorder', () => ({
     RecordingView: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
     PreviewView: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
     ErrorView: () => null,
+    Strip: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   },
 }));
 

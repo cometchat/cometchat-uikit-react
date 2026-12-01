@@ -9,6 +9,7 @@ export type {
   CometChatMediaRecorderPreviewViewProps,
   CometChatMediaRecorderTimerProps,
   CometChatMediaRecorderControlsProps,
+  CometChatMediaRecorderStripProps,
   CometChatMediaRecorderErrorViewProps,
   CometChatMediaRecorderContextValue,
 } from './CometChatMediaRecorder.types';

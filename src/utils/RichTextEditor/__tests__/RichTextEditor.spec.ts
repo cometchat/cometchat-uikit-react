@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { convertHtmlToMarkdown } from '../../HtmlToMarkdown';
 import { RichTextEditor } from '../RichTextEditor';
 import { DEFAULT_FORMAT_STATE } from '../RichTextEditor.types';
 import {
@@ -559,10 +560,12 @@ describe('RichTextEditor — click handling', () => {
     vi.spyOn(a, 'getBoundingClientRect').mockReturnValue({
       left: 10,
       top: 20,
+      right: 50,
     } as DOMRect);
     const evt = new MouseEvent('click', { bubbles: true, cancelable: true });
     el.querySelector('b')!.dispatchEvent(evt);
-    expect(onLinkClick).toHaveBeenCalledWith('https://example.com/', 'site', 10, 20);
+    // left, top and right edges: the right edge places the popover in RTL (RE1.2).
+    expect(onLinkClick).toHaveBeenCalledWith('https://example.com/', 'site', 10, 20, 50);
     expect(evt.defaultPrevented).toBe(true);
   });
 
@@ -704,5 +707,70 @@ describe('RichTextEditor — selectionchange → format state', () => {
     expect(onSelectionUpdate).not.toHaveBeenCalled();
     selectionChange();
     expect(onSelectionUpdate).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('RichTextEditor — list direction', () => {
+  function listIn(direction: 'ltr' | 'rtl', html: string): HTMLElement {
+    const { el, editor } = mountEditor();
+    el.style.direction = direction;
+    editor.setHTML(html);
+    const list = el.querySelector<HTMLElement>('ul, ol');
+    if (!list) throw new Error('no list');
+    return list;
+  }
+
+  it('an English list in a right-to-left editor reads left to right', () => {
+    expect(listIn('rtl', '<ol><li>one.</li><li>two</li></ol>').getAttribute('dir')).toBe('ltr');
+  });
+
+  it('an Arabic list in a left-to-right editor reads right to left', () => {
+    expect(listIn('ltr', '<ul><li>مرحبا</li></ul>').getAttribute('dir')).toBe('rtl');
+  });
+
+  it('a list in the layout direction, or with no letter yet, gets no dir and follows the layout', () => {
+    expect(listIn('ltr', '<ul><li>hello</li></ul>').hasAttribute('dir')).toBe(false);
+    expect(listIn('rtl', '<ul><li>مرحبا</li></ul>').hasAttribute('dir')).toBe(false);
+    expect(listIn('rtl', '<ul><li><br></li></ul>').hasAttribute('dir')).toBe(false);
+    expect(listIn('rtl', '<ol><li>123</li></ol>').hasAttribute('dir')).toBe(false);
+  });
+
+  it('drops dir once the list no longer needs it', () => {
+    const { el, editor } = mountEditor();
+    el.style.direction = 'rtl';
+    editor.setHTML('<ul><li>hello</li></ul>');
+    expect(el.querySelector('ul')?.getAttribute('dir')).toBe('ltr');
+    editor.setHTML('<ul><li>مرحبا</li></ul>');
+    expect(el.querySelector('ul')?.hasAttribute('dir')).toBe(false);
+  });
+  it('a nested list follows the list it sits in', () => {
+    const { el, editor } = mountEditor();
+    el.style.direction = 'rtl';
+    editor.setHTML('<ul><li>hello<ul><li>world</li></ul></li></ul>');
+    const [outer, inner] = Array.from(el.querySelectorAll('ul'));
+    expect(outer?.getAttribute('dir')).toBe('ltr');
+    // Already left to right through the outer list: no dir of its own.
+    expect(inner?.hasAttribute('dir')).toBe(false);
+  });
+
+  it('reads the computed style once per update, and not at all without a list', () => {
+    const { el, editor } = mountEditor();
+    el.style.direction = 'rtl';
+    const getComputedStyle = vi.spyOn(window, 'getComputedStyle');
+    editor.setHTML('<p>no list here</p>');
+    expect(getComputedStyle).not.toHaveBeenCalled();
+    editor.setHTML('<ol><li>one</li></ol><ul><li>two<ul><li>three</li></ul></li></ul>');
+    expect(getComputedStyle).toHaveBeenCalledTimes(1);
+    getComputedStyle.mockRestore();
+  });
+
+  it('keeps dir out of what is sent', () => {
+    const { el, editor } = mountEditor();
+    el.style.direction = 'rtl';
+    editor.setHTML('<ol><li>one</li><li>two</li></ol>');
+    expect(el.querySelector('ol')?.getAttribute('dir')).toBe('ltr');
+    expect(editor.getTextWithMentionFormat()).not.toMatch(/dir/);
+    expect(editor.getText()).not.toMatch(/dir/);
+    expect(convertHtmlToMarkdown(editor.getHTML())).not.toMatch(/dir/);
   });
 });

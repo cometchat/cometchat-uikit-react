@@ -479,12 +479,12 @@
 .cometchat-ai-assistant-chat__sidebar {
   position: absolute;
   top: 0;
-  right: 0;
+  inset-inline-end: 0;
   width: 60%;
   max-width: 420px;
   height: 100%;
   background: var(--cometchat-background-color-01);
-  border-left: 1px solid var(--cometchat-border-color-light);
+  border-inline-start: 1px solid var(--cometchat-border-color-light);
   z-index: 1000;
   display: none;
   flex-direction: column;

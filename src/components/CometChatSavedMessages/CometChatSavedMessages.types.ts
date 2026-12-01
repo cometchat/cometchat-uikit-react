@@ -55,6 +55,11 @@ export interface CometChatSavedMessagesProps {
    * @default false
    */
   hideUnsaveMessageOption?: boolean;
+  /**
+   * Layout direction for this component and the components inside it. Overrides the global
+   * setting (`UIKitSettingsBuilder.setLayoutDirection()`). Unset: inherit.
+   */
+  layoutDirection?: 'ltr' | 'rtl';
 }
 
 /** Props for CometChatSavedMessages.Root (Provider + default layout). Same shape as the flat API. */

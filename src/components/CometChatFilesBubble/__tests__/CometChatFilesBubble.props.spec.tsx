@@ -157,3 +157,25 @@ describe('CometChatFilesBubble props', () => {
     });
   });
 });
+
+describe('layoutDirection', () => {
+  it('writes dir on the root element when layoutDirection is set', async () => {
+    covers('CometChatFilesBubble.layoutDirection', 'ltr', 'rtl');
+    const { container } = await show(
+      <CometChatFilesBubble message={files()} layoutDirection="rtl" />
+    );
+    expect(bubbles(container)[0]).toHaveAttribute('dir', 'rtl');
+
+    const { container: ltr } = await show(
+      <CometChatFilesBubble message={files()} layoutDirection="ltr" />
+    );
+    expect(bubbles(ltr)[0]).toHaveAttribute('dir', 'ltr');
+  });
+
+  it('writes no dir when layoutDirection is not set', async () => {
+    covers('CometChatFilesBubble.layoutDirection', 'default');
+    const { container } = await show(<CometChatFilesBubble message={files()} />);
+    expect(bubbles(container)[0]).toBeInTheDocument();
+    expect(bubbles(container)[0]).not.toHaveAttribute('dir');
+  });
+});

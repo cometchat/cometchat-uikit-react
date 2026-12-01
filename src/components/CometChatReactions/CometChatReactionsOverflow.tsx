@@ -1,6 +1,7 @@
 import React from 'react';
 import type { CometChatReactionsOverflowProps } from './CometChatReactions.types';
 import { useLocale } from '../../context/locale/LocaleContext';
+import { formatLocaleNumber } from '../../resources/CometChatLocalize/dateFormat.utils';
 import './CometChatReactions.css';
 
 /**
@@ -13,7 +14,7 @@ export const CometChatReactionsOverflow: React.FC<CometChatReactionsOverflowProp
   count,
   className,
 }) => {
-  const { getLocalizedString } = useLocale();
+  const { getLocalizedString, dateLocaleLanguage } = useLocale();
   const overflowClass = ['cometchat-reactions__overflow', className ?? '']
     .filter(Boolean)
     .join(' ');
@@ -27,7 +28,11 @@ export const CometChatReactionsOverflow: React.FC<CometChatReactionsOverflowProp
         String(count)
       )}
     >
-      <span className={'cometchat-reactions__overflow-count'}>+{count}</span>
+      {/* dir="ltr": "+3" keeps the plus in front in a right-to-left layout (RTL); the number is
+          in the locale's digits ("+٣" in Arabic), like the dates. */}
+      <span className={'cometchat-reactions__overflow-count'} dir="ltr">
+        +{formatLocaleNumber(count, dateLocaleLanguage)}
+      </span>
     </button>
   );
 };

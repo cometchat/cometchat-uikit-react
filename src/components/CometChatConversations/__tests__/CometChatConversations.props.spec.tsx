@@ -742,3 +742,19 @@ describe('CometChatConversations props', () => {
     });
   });
 });
+
+describe('layoutDirection', () => {
+  it('writes the prop as dir on the root, and no dir when unset', () => {
+    covers('CometChatConversations.layoutDirection', 'ltr', 'rtl', 'default');
+    const { unmount } = render(<CometChatConversations layoutDirection="rtl" />);
+    expect(document.querySelector('.cometchat-conversations')).toHaveAttribute('dir', 'rtl');
+    unmount();
+
+    const { unmount: unmountLtr } = render(<CometChatConversations layoutDirection="ltr" />);
+    expect(document.querySelector('.cometchat-conversations')).toHaveAttribute('dir', 'ltr');
+    unmountLtr();
+
+    render(<CometChatConversations />);
+    expect(document.querySelector('.cometchat-conversations')).not.toHaveAttribute('dir');
+  });
+});

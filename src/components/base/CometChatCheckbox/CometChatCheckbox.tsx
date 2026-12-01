@@ -2,6 +2,7 @@ import React, { forwardRef, useId, useRef, useState, useCallback } from 'react';
 import type { ChangeEvent, MouseEvent } from 'react';
 import type { CometChatCheckboxProps } from './CometChatCheckbox.types';
 import { useLocale } from '../../../context/locale/LocaleContext';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatCheckbox.css';
 
 /**
@@ -22,6 +23,7 @@ export const CometChatCheckbox = forwardRef<HTMLInputElement, CometChatCheckboxP
     { checked, defaultChecked = false, label, disabled = false, onChange, className, ...rest },
     ref
   ) => {
+    const dir = useCometChatBaseLayoutDirection();
     const id = useId();
     const { getLocalizedString } = useLocale();
     const isControlled = checked !== undefined;
@@ -71,7 +73,7 @@ export const CometChatCheckbox = forwardRef<HTMLInputElement, CometChatCheckboxP
       .join(' ');
 
     return (
-      <div className={rootClass}>
+      <div dir={dir} className={rootClass}>
         <label className={'cometchat-checkbox__label'} htmlFor={id}>
           <input
             ref={ref}

@@ -276,6 +276,39 @@ describe('CometChatEmojiKeyboardCategoryTabs', () => {
     expect(tablist.className).toContain('my-tabs');
   });
 
+  // --- Mouse wheel ---
+
+  describe('mouse wheel over the category tabs', () => {
+    // RTL QA: wheel-down moved towards the start in a right-to-left layout. Scrolling down moves
+    // towards the last tab: scrollLeft grows in LTR and goes negative in RTL.
+    it.each([
+      ['ltr', 50],
+      ['rtl', -50],
+    ])('scrolling down in %s moves towards the end', (direction, expected) => {
+      renderWithContext(createMockContext());
+      const tablist = screen.getByRole('tablist');
+      tablist.style.direction = direction;
+      const scrollTo = vi.fn();
+      tablist.scrollTo = scrollTo as unknown as typeof tablist.scrollTo;
+
+      fireEvent.wheel(tablist, { deltaY: 100 });
+
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0, left: expected, behavior: 'auto' });
+    });
+
+    it('scrolling up in rtl moves back towards the start', () => {
+      renderWithContext(createMockContext());
+      const tablist = screen.getByRole('tablist');
+      tablist.style.direction = 'rtl';
+      const scrollTo = vi.fn();
+      tablist.scrollTo = scrollTo as unknown as typeof tablist.scrollTo;
+
+      fireEvent.wheel(tablist, { deltaY: -100 });
+
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0, left: 50, behavior: 'auto' });
+    });
+  });
+
   // --- Context requirement ---
 
   it('throws when used outside of context provider', () => {

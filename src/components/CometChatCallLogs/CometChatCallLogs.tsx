@@ -9,8 +9,13 @@ import { CometChatCallButtons } from '../CometChatCallButtons/CometChatCallButto
 import { CometChat } from '@cometchat/chat-sdk-javascript';
 import emptyIcon from '../../assets/call-logs_empty_state.svg';
 import errorIcon from '../../assets/list_error_state_icon.svg';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatCallLogs.css';
 import { useLocale } from '../../context/locale/LocaleContext';
+import { MIRROR_ICON_CLASS } from '../../utils/mirroredIcons';
 
 /**
  * CometChatCallLogs — displays a list of call logs with the ability to initiate calls.
@@ -35,7 +40,9 @@ export const CometChatCallLogs: React.FC<CometChatCallLogsProps> = ({
   subtitleView,
   trailingView,
   showScrollbar = false,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const { callList, fetchState, loggedInUser, fetchNext } = useCometChatCallLogs({
     callLogRequestBuilder,
     onError,
@@ -72,7 +79,10 @@ export const CometChatCallLogs: React.FC<CometChatCallLogsProps> = ({
 
     return (
       <div className={'cometchat-call-logs__list-item-subtitle'}>
-        <div className={`cometchat-call-logs__list-item-subtitle-icon ${iconClass}`} />
+        {/* Call-direction arrows mirror in RTL (RE2.1). */}
+        <div
+          className={`cometchat-call-logs__list-item-subtitle-icon ${iconClass} ${MIRROR_ICON_CLASS}`}
+        />
         <div className={'cometchat-call-logs__list-item-subtitle-text'}>
           {initiatedAt > 0 ? (
             <CometChatDate
@@ -125,7 +135,7 @@ export const CometChatCallLogs: React.FC<CometChatCallLogsProps> = ({
       };
 
       const trailingClass = isVideo
-        ? `cometchat-call-logs__list-item-trailing-view cometchat-call-logs__list-item-trailing-view-video`
+        ? `cometchat-call-logs__list-item-trailing-view cometchat-call-logs__list-item-trailing-view-video ${MIRROR_ICON_CLASS}`
         : `cometchat-call-logs__list-item-trailing-view cometchat-call-logs__list-item-trailing-view-audio`;
 
       return (
@@ -272,7 +282,9 @@ export const CometChatCallLogs: React.FC<CometChatCallLogsProps> = ({
           <img src={emptyIcon} alt="" width={120} height={120} />
         </div>
         <div className={'cometchat-call-logs__empty-state-view-body'}>
-          <div className={'cometchat-call-logs__empty-state-view-body-title'}>No Call Logs Yet</div>
+          <div className={'cometchat-call-logs__empty-state-view-body-title'}>
+            {getLocalizedString('call_logs_empty_title')}
+          </div>
           <div className={'cometchat-call-logs__empty-state-view-body-description'}>
             Start a call to see your call history here
           </div>
@@ -312,20 +324,22 @@ export const CometChatCallLogs: React.FC<CometChatCallLogsProps> = ({
     .join(' ');
 
   return (
-    <div className={rootClasses}>
-      {/* Header */}
-      <div className={'cometchat-call-logs__header'}>{getLocalizedString('call_logs_title')}</div>
+    <CometChatLayoutDirectionScope direction={dir}>
+      <div dir={dir} className={rootClasses}>
+        {/* Header */}
+        <div className={'cometchat-call-logs__header'}>{getLocalizedString('call_logs_title')}</div>
 
-      {/* Content */}
-      {(fetchState === 'loading' || fetchState === 'idle') && renderLoadingView()}
-      {fetchState === 'empty' && renderEmptyView()}
-      {fetchState === 'error' && renderErrorView()}
-      {fetchState === 'loaded' && (
-        <div ref={listRef} className={'cometchat-call-logs__list'} onScroll={handleScroll}>
-          {callList.map((call, index) => renderListItem(call, index))}
-        </div>
-      )}
-    </div>
+        {/* Content */}
+        {(fetchState === 'loading' || fetchState === 'idle') && renderLoadingView()}
+        {fetchState === 'empty' && renderEmptyView()}
+        {fetchState === 'error' && renderErrorView()}
+        {fetchState === 'loaded' && (
+          <div ref={listRef} className={'cometchat-call-logs__list'} onScroll={handleScroll}>
+            {callList.map((call, index) => renderListItem(call, index))}
+          </div>
+        )}
+      </div>
+    </CometChatLayoutDirectionScope>
   );
 };
 

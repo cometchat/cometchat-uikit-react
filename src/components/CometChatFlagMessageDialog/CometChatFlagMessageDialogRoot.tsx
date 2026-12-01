@@ -13,6 +13,10 @@ import { useCometChatFlagMessageDialog } from './useCometChatFlagMessageDialog';
 import { useLocale } from '../../context/locale/LocaleContext';
 import { useCometChatFrameContext } from '../../context/CometChatFrameContext';
 import { useOverlayContainer } from '../../context/OverlayContainerContext';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatFlagMessageDialog.css';
 
 /** Stable IDs for aria-labelledby / aria-describedby. */
@@ -32,7 +36,9 @@ export const CometChatFlagMessageDialogRoot: React.FC<CometChatFlagMessageDialog
   onError,
   children,
   className,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const containerRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const IframeContext = useCometChatFrameContext();
@@ -162,38 +168,40 @@ export const CometChatFlagMessageDialogRoot: React.FC<CometChatFlagMessageDialog
   /** Portalled so the backdrop covers the app, not the positioned ancestor that opened it. */
   return createPortal(
     <CometChatFlagMessageDialogContext.Provider value={ctxValue}>
-      <div className={backdropClasses}>
-        {hookData.errorMessage && (
-          <div
-            className={'cometchat-flag-message-dialog__error'}
-            role="alert"
-            aria-live="assertive"
-          >
-            {getLocalizedString(hookData.errorMessage) || hookData.errorMessage}
-          </div>
-        )}
-        <div
-          ref={containerRef}
-          className={'cometchat-flag-message-dialog'}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={TITLE_ID}
-          aria-describedby={SUBTITLE_ID}
-          tabIndex={-1}
-          onKeyDown={handleKeyDown}
-          onClick={e => {
-            e.stopPropagation();
-          }}
-        >
-          {children ?? (
-            <>
-              <CometChatFlagMessageDialogHeader />
-              <CometChatFlagMessageDialogReasons />
-              <CometChatFlagMessageDialogRemark />
-              <CometChatFlagMessageDialogActions />
-            </>
+      <div className={backdropClasses} dir={dir}>
+        <CometChatLayoutDirectionScope direction={dir}>
+          {hookData.errorMessage && (
+            <div
+              className={'cometchat-flag-message-dialog__error'}
+              role="alert"
+              aria-live="assertive"
+            >
+              {getLocalizedString(hookData.errorMessage) || hookData.errorMessage}
+            </div>
           )}
-        </div>
+          <div
+            ref={containerRef}
+            className={'cometchat-flag-message-dialog'}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={TITLE_ID}
+            aria-describedby={SUBTITLE_ID}
+            tabIndex={-1}
+            onKeyDown={handleKeyDown}
+            onClick={e => {
+              e.stopPropagation();
+            }}
+          >
+            {children ?? (
+              <>
+                <CometChatFlagMessageDialogHeader />
+                <CometChatFlagMessageDialogReasons />
+                <CometChatFlagMessageDialogRemark />
+                <CometChatFlagMessageDialogActions />
+              </>
+            )}
+          </div>
+        </CometChatLayoutDirectionScope>
       </div>
     </CometChatFlagMessageDialogContext.Provider>,
     overlayContainer

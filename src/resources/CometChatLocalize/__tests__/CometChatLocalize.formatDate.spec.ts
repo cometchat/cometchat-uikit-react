@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { CometChatLocalize } from '../CometChatLocalize';
+import { formatDateFromPattern } from '../dateFormat.utils';
 import type { CometChatDateFormatConfig } from '../../../components/base/CometChatDate/CometChatDate.types';
 
 describe('CometChatLocalize — date/time configuration', () => {
@@ -151,6 +152,44 @@ describe('CometChatLocalize — date/time configuration', () => {
 
       expect(localize.formatDate(timestamp, { yesterday: '[Dün]' })).toBe('Dün');
       expect(localize.formatDate(timestamp, { yesterday: '[Dün], hh:mm A' })).toBe('Dün, 12:00 PM');
+    });
+  });
+
+  describe('the comma in a pattern', () => {
+    const date = new Date(Date.UTC(2026, 10, 12, 18, 32));
+    const ARABIC_COMMA = '\u060C';
+
+    it.each(['ar', 'ar-EG', 'fa', 'ur'])('is the Arabic comma in %s', locale => {
+      const out = formatDateFromPattern(date, 'DD MMM, hh:mm A', { locale, timezone: 'UTC' });
+      expect(out).toContain(ARABIC_COMMA);
+      expect(out).not.toContain(',');
+    });
+
+    it.each(['en-US', 'de', 'he'])('stays a Latin comma in %s', locale => {
+      const out = formatDateFromPattern(date, 'DD MMM, YYYY', { locale, timezone: 'UTC' });
+      expect(out).toContain(',');
+      expect(out).not.toContain(ARABIC_COMMA);
+    });
+
+    it('leaves commas inside [literal] text alone', () => {
+      expect(formatDateFromPattern(date, '[a, b]', { locale: 'ar' })).toBe('a, b');
+    });
+  });
+
+  describe('unpadded day, month, hour and minute', () => {
+    const date = new Date(Date.UTC(2026, 2, 5, 9, 7));
+
+    it('drops the leading zero in Latin digits', () => {
+      expect(formatDateFromPattern(date, 'D/M h:m', { locale: 'en-US', timezone: 'UTC' })).toBe(
+        '5/3 9:7'
+      );
+    });
+
+    it("keeps the locale's own digits rather than giving NaN", () => {
+      // ar-EG writes Arabic-Indic digits: 5/3 9:7 is ٥/٣ ٩:٧.
+      expect(formatDateFromPattern(date, 'D/M h:m', { locale: 'ar-EG', timezone: 'UTC' })).toBe(
+        '٥/٣ ٩:٧'
+      );
     });
   });
 });

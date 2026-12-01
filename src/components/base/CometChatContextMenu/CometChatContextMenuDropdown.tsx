@@ -4,6 +4,8 @@ import { useCometChatContextMenuContext } from './CometChatContextMenu.context';
 import { useCometChatFrameContext } from '../../../context/CometChatFrameContext';
 import './CometChatContextMenu.css';
 import { useLocale } from '../../../context/locale/LocaleContext';
+import { isRtlElement } from '../../../utils/layoutDirection';
+import { getMenuBoundary } from './menuBoundary';
 
 interface DropdownPosition {
   top?: string;
@@ -18,8 +20,9 @@ interface DropdownPosition {
  * Positioning logic:
  * - Uses `position: fixed` so the dropdown escapes any `overflow: hidden` ancestors.
  * - Calculates position relative to the viewport using `getBoundingClientRect()`.
- * - Default: below the trigger, left edge aligned with trigger's left edge.
- * - If not enough space on the right: shift left, only as much as needed.
+ * - Default: below the trigger, aligned with the trigger's end edge (its right in LTR, its left
+ *   in RTL — read from the trigger's computed direction, RE1.2).
+ * - If not enough space towards the start: shift back inside the boundary, only as much as needed.
  * - If not enough space below: open above the trigger.
  * - No flicker: renders invisible first, measures, then shows at final position.
  */
@@ -91,41 +94,44 @@ export const CometChatContextMenuDropdown: React.FC<CometChatContextMenuDropdown
       const triggerRect = trigger.getBoundingClientRect();
       const dropdownRect = dropdown.getBoundingClientRect();
       const padding = 8;
+      const rtl = isRtlElement(trigger);
 
-      // Determine boundary: parent container or viewport
-      let boundaryTop = 0;
-      let boundaryBottom = getCurrentWindow().innerHeight;
-      let boundaryLeft = 0;
-      let boundaryRight = getCurrentWindow().innerWidth;
-
-      if (useParentContainer) {
-        // Find the nearest `.cometchat` ancestor or scrollable parent
-        let parent: HTMLElement | null = trigger.parentElement;
-        while (parent) {
-          if (parent.classList.contains('cometchat') || parent.scrollHeight > parent.clientHeight) {
-            const parentRect = parent.getBoundingClientRect();
-            boundaryTop = parentRect.top;
-            boundaryBottom = parentRect.bottom;
-            boundaryLeft = parentRect.left;
-            boundaryRight = parentRect.right;
-            break;
-          }
-          parent = parent.parentElement;
-        }
-      }
+      // Boundary: the parent container, or the viewport
+      const {
+        top: boundaryTop,
+        bottom: boundaryBottom,
+        left: boundaryLeft,
+        right: boundaryRight,
+      } = getMenuBoundary(trigger, useParentContainer, getCurrentWindow());
 
       const pos: DropdownPosition = {};
+
+      /**
+       * Static top/bottom: end-aligned with the trigger, kept inside the end boundary. In RTL it
+       * is also kept inside the right edge (a trigger near the right would push it off); the left
+       * clamp runs last, so the end edge wins when the boundary is narrower than the dropdown.
+       */
+      const endAlignedLeft = (): number =>
+        rtl
+          ? Math.max(
+              Math.min(triggerRect.left, boundaryRight - dropdownRect.width - padding),
+              boundaryLeft + padding
+            )
+          : Math.min(
+              triggerRect.right - dropdownRect.width,
+              boundaryRight - dropdownRect.width - padding
+            );
 
       if (forceStaticPlacement) {
         // Static placement — no flip logic
         switch (placement) {
           case 'top':
             pos.top = `${String(triggerRect.top - dropdownRect.height - padding)}px`;
-            pos.left = `${String(Math.min(triggerRect.right - dropdownRect.width, boundaryRight - dropdownRect.width - padding))}px`;
+            pos.left = `${String(endAlignedLeft())}px`;
             break;
           case 'bottom':
             pos.top = `${String(triggerRect.bottom + padding)}px`;
-            pos.left = `${String(Math.min(triggerRect.right - dropdownRect.width, boundaryRight - dropdownRect.width - padding))}px`;
+            pos.left = `${String(endAlignedLeft())}px`;
             break;
           case 'left':
             pos.top = `${String(triggerRect.top)}px`;
@@ -137,7 +143,7 @@ export const CometChatContextMenuDropdown: React.FC<CometChatContextMenuDropdown
             break;
           default:
             pos.top = `${String(triggerRect.bottom + padding)}px`;
-            pos.left = `${String(Math.min(triggerRect.right - dropdownRect.width, boundaryRight - dropdownRect.width - padding))}px`;
+            pos.left = `${String(endAlignedLeft())}px`;
         }
       } else {
         // --- Vertical: below or above ---
@@ -148,13 +154,11 @@ export const CometChatContextMenuDropdown: React.FC<CometChatContextMenuDropdown
           pos.top = `${String(triggerRect.top - dropdownRect.height - padding)}px`;
         }
 
-        // --- Horizontal: right-align dropdown with trigger's right edge ---
-        const rightAlignedLeft = triggerRect.right - dropdownRect.width;
-        if (rightAlignedLeft >= boundaryLeft + padding) {
-          pos.left = `${String(rightAlignedLeft)}px`;
-        } else {
-          pos.left = `${String(boundaryLeft + padding)}px`;
-        }
+        // --- Horizontal: align with the trigger's end edge, kept inside the start boundary ---
+        const left = rtl
+          ? Math.min(triggerRect.left, boundaryRight - padding - dropdownRect.width)
+          : Math.max(triggerRect.right - dropdownRect.width, boundaryLeft + padding);
+        pos.left = `${String(left)}px`;
       }
 
       // Clamp to parent height if useParentHeight is set

@@ -141,6 +141,21 @@ describe('CometChatOngoingCall props', () => {
     expect(calls.leaveSession).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the Calls SDK screen left to right, even when the kit or the page is right to left', async () => {
+    document.documentElement.dir = 'rtl';
+    try {
+      render(
+        <Bus>
+          <CometChatOngoingCall sessionID="session-1" layoutDirection="rtl" />
+        </Bus>
+      );
+      const [, , frame] = await joined();
+      expect(frame).toHaveAttribute('dir', 'ltr');
+    } finally {
+      document.documentElement.removeAttribute('dir');
+    }
+  });
+
   describe('call settings', () => {
     it('callSettings are the settings the call joins with', async () => {
       covers('CometChatOngoingCall.callSettings', 'set');

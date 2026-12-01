@@ -82,7 +82,7 @@
 
 .cometchat-message-bubble-outgoing {
   align-items: flex-end;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .cometchat-message-bubble-action {
@@ -585,7 +585,7 @@ div:has(> .cometchat-message-bubble-wrapper--batch-first .cometchat-message-bubb
 div:has(> .cometchat-message-bubble-wrapper--batch-first .cometchat-message-bubble__leading-view)
   ~ div:has(> .cometchat-message-bubble-wrapper--batch-last)
   .cometchat-message-bubble-wrapper--batch-last:has(.cometchat-message-bubble-incoming) {
-  padding-left: 40px;
+  padding-inline-start: 40px;
 }
 
 /* Offline support: Retry on a failed own message (rendered only with offline on). */

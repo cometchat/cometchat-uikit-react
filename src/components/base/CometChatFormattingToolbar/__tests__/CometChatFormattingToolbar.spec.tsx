@@ -114,6 +114,19 @@ describe('CometChatFormattingToolbar', () => {
     expect(buttons[7]).not.toBeDisabled();
   });
 
+  it('mirrors the bulleted list and blockquote icons in RTL, as the content they make is', () => {
+    const { container } = render(<CometChatFormattingToolbar {...defaultProps} />);
+    const icon = (name: string) =>
+      container.querySelector(`.cometchat-formatting-toolbar__icon--${name}`);
+    expect(icon('bullet-list')).toHaveClass('cometchat-icon--mirror');
+    expect(icon('blockquote')).toHaveClass('cometchat-icon--mirror');
+    // The numbered list has its own RTL drawing (its digits must not be mirrored).
+    expect(icon('ordered-list')).not.toHaveClass('cometchat-icon--mirror');
+    for (const name of ['bold', 'italic', 'underline', 'strikethrough', 'link', 'code', 'code-block']) {
+      expect(icon(name)).not.toHaveClass('cometchat-icon--mirror');
+    }
+  });
+
   it('applies custom className', () => {
     const { container } = render(
       <CometChatFormattingToolbar {...defaultProps} className="my-toolbar" />

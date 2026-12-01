@@ -84,10 +84,10 @@ describe('CometChatStreamMessageBubble', () => {
       startStreamingMessage(CHAT, 'r1');
     });
     const { container } = render(<CometChatStreamMessageBubble chatId={CHAT} runId="r1" />);
-    expect(screen.getByText('Thinking...')).toBeInTheDocument();
+    expect(screen.getByText(/^Thinking(\.\.\.|\u2026)$/)).toBeInTheDocument();
 
     emit(T.text_message_content, { delta: 'Hello **world**' });
-    expect(screen.queryByText('Thinking...')).toBeNull();
+    expect(screen.queryByText(/^Thinking(\.\.\.|\u2026)$/)).toBeNull();
     expect(bubbleText(container)?.querySelector('b')?.textContent).toBe('world');
     expect(bubbleText(container)?.textContent).toBe('Hello world');
     // No copy button while the answer is still streaming.
@@ -112,7 +112,7 @@ describe('CometChatStreamMessageBubble', () => {
 
     emit(T.tool_call_start, { runId: 'tc', toolName: 'search', executionText: 'Searching docs' });
     expect(screen.getByText('Searching docs')).toBeInTheDocument();
-    expect(screen.queryByText('Thinking...')).toBeNull();
+    expect(screen.queryByText(/^Thinking(\.\.\.|\u2026)$/)).toBeNull();
     emit(T.tool_call_end, { runId: 'tc' });
     expect(screen.queryByText('Searching docs')).toBeNull();
 
@@ -208,7 +208,7 @@ describe('CometChatStreamMessageBubble', () => {
     });
     emit(T.text_message_content, { delta: 'other run' });
     expect(bubbleText(container)?.textContent).toBe('partial');
-    expect(screen.queryByText('Thinking...')).toBeNull();
+    expect(screen.queryByText(/^Thinking(\.\.\.|\u2026)$/)).toBeNull();
   });
 
   it('keeps its finished text after the chat is reset (new chat)', () => {
@@ -229,7 +229,7 @@ describe('CometChatStreamMessageBubble', () => {
     });
     const { container } = render(<CometChatStreamMessageBubble chatId={CHAT} runId="stale" />);
     emit(T.text_message_content, { delta: 'not mine' });
-    expect(screen.queryByText('Thinking...')).toBeNull();
+    expect(screen.queryByText(/^Thinking(\.\.\.|\u2026)$/)).toBeNull();
     expect(bubbleText(container)).toBeNull();
   });
 
@@ -251,7 +251,7 @@ describe('CometChatStreamMessageBubble', () => {
       window.dispatchEvent(new Event('offline'));
     });
     expect(screen.getByText('ai_assistant_chat_no_internet')).toBeInTheDocument();
-    expect(screen.queryByText('Thinking...')).toBeNull();
+    expect(screen.queryByText(/^Thinking(\.\.\.|\u2026)$/)).toBeNull();
   });
 
   it('stops listening for offline events once unmounted', () => {
@@ -338,5 +338,22 @@ describe('CometChatStreamMessageBubble', () => {
     expect(root).toHaveClass('cometchat-stream-message-bubble', 'extra');
     expect(root).toHaveAttribute('data-alignment', 'right');
     expect(root).toHaveAttribute('aria-live', 'polite');
+  });
+
+  describe('layoutDirection', () => {
+    it('writes dir on the root element when layoutDirection is set', () => {
+      const { container } = render(
+        <CometChatStreamMessageBubble chatId={CHAT} layoutDirection="rtl" />
+      );
+      const root = container.querySelector('.cometchat-stream-message-bubble');
+      expect(root).toHaveAttribute('dir', 'rtl');
+    });
+
+    it('writes no dir when layoutDirection is not set', () => {
+      const { container } = render(<CometChatStreamMessageBubble chatId={CHAT} />);
+      const root = container.querySelector('.cometchat-stream-message-bubble');
+      expect(root).toBeInTheDocument();
+      expect(root).not.toHaveAttribute('dir');
+    });
   });
 });

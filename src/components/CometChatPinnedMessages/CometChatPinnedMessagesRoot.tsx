@@ -20,6 +20,10 @@ import type {
   CometChatPinnedMessagesRootProps,
   CometChatPinnedMessagesContextValue,
 } from './CometChatPinnedMessages.types';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatPinnedMessages.css';
 
 const LazyCometChatMessageInformation = lazy(() =>
@@ -68,7 +72,9 @@ export const CometChatPinnedMessagesRoot: React.FC<CometChatPinnedMessagesRootPr
   quickOptionsCount = PINNED_DEFAULT_QUICK_OPTIONS_COUNT,
   textFormatters,
   children,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const { getLocalizedString } = useLocale();
   const loggedInUser = useLoggedInUser();
   const { messages, fetchState, connectToLoad, hasMore, loadMore } = useCometChatPinnedMessages(
@@ -180,67 +186,71 @@ export const CometChatPinnedMessagesRoot: React.FC<CometChatPinnedMessagesRootPr
         role="dialog"
         aria-label={loc('message_header_option_pinned_messages', 'Pinned Messages')}
         tabIndex={-1}
+        dir={dir}
       >
-        {hasChildren ? (
-          children
-        ) : (
-          <>
-            <CometChatPinnedMessagesHeader>{headerView}</CometChatPinnedMessagesHeader>
-            <CometChatPinnedMessagesLoadingState>{loadingView}</CometChatPinnedMessagesLoadingState>
-            <CometChatPinnedMessagesErrorState>{errorView}</CometChatPinnedMessagesErrorState>
-            <CometChatPinnedMessagesEmptyState>{emptyView}</CometChatPinnedMessagesEmptyState>
-            <CometChatPinnedMessagesList />
-          </>
-        )}
-
-        {/* Message Information — same centered overlay the message list uses, portalled the same way.
-            This panel sits in a positioned side column, so an overlay rendered in place would cover
-            only the column; in `.cometchat` it covers the app and keeps the theme. */}
-        {messageInfoTarget &&
-          overlayContainer &&
-          createPortal(
-            <div
-              className={'cometchat-pinned-messages__message-info-overlay'}
-              onClick={e => {
-                if (e.target === e.currentTarget) setMessageInfoTarget(null);
-              }}
-              role="presentation"
-            >
-              <div className={'cometchat-pinned-messages__message-info-panel'}>
-                <Suspense fallback={null}>
-                  <LazyCometChatMessageInformation
-                    message={messageInfoTarget}
-                    onClose={() => {
-                      setMessageInfoTarget(null);
-                    }}
-                    {...(textFormatters !== undefined && { textFormatters })}
-                  />
-                </Suspense>
-              </div>
-            </div>,
-            overlayContainer
+        <CometChatLayoutDirectionScope direction={dir}>
+          {hasChildren ? (
+            children
+          ) : (
+            <>
+              <CometChatPinnedMessagesHeader>{headerView}</CometChatPinnedMessagesHeader>
+              <CometChatPinnedMessagesLoadingState>{loadingView}</CometChatPinnedMessagesLoadingState>
+              <CometChatPinnedMessagesErrorState>{errorView}</CometChatPinnedMessagesErrorState>
+              <CometChatPinnedMessagesEmptyState>{emptyView}</CometChatPinnedMessagesEmptyState>
+              <CometChatPinnedMessagesList />
+            </>
           )}
 
-        {pinSave.confirmState && (
-          <CometChatPinSaveConfirmDialog
-            action={pinSave.confirmState.action}
-            onConfirm={pinSave.confirm}
-            onCancel={pinSave.cancel}
-            isBusy={pinSave.isBusy}
-          />
-        )}
+          {/* Message Information — same centered overlay the message list uses, portalled the same way.
+              This panel sits in a positioned side column, so an overlay rendered in place would cover
+              only the column; in `.cometchat` it covers the app and keeps the theme. */}
+          {messageInfoTarget &&
+            overlayContainer &&
+            createPortal(
+              <div
+                className={'cometchat-pinned-messages__message-info-overlay'}
+                dir={dir}
+                onClick={e => {
+                  if (e.target === e.currentTarget) setMessageInfoTarget(null);
+                }}
+                role="presentation"
+              >
+                <div className={'cometchat-pinned-messages__message-info-panel'}>
+                  <Suspense fallback={null}>
+                    <LazyCometChatMessageInformation
+                      message={messageInfoTarget}
+                      onClose={() => {
+                        setMessageInfoTarget(null);
+                      }}
+                      {...(textFormatters !== undefined && { textFormatters })}
+                    />
+                  </Suspense>
+                </div>
+              </div>,
+              overlayContainer
+            )}
 
-        {toast.text && (
-          <CometChatToast
-            key={toast.id}
-            text={toast.text}
-            variant={toast.variant}
-            onClose={() => {
-              setToast(previous => ({ ...previous, text: '' }));
-            }}
-            showCloseButton={false}
-          />
-        )}
+          {pinSave.confirmState && (
+            <CometChatPinSaveConfirmDialog
+              action={pinSave.confirmState.action}
+              onConfirm={pinSave.confirm}
+              onCancel={pinSave.cancel}
+              isBusy={pinSave.isBusy}
+            />
+          )}
+
+          {toast.text && (
+            <CometChatToast
+              key={toast.id}
+              text={toast.text}
+              variant={toast.variant}
+              onClose={() => {
+                setToast(previous => ({ ...previous, text: '' }));
+              }}
+              showCloseButton={false}
+            />
+          )}
+        </CometChatLayoutDirectionScope>
       </div>
     </CometChatPinnedMessagesContext.Provider>
   );

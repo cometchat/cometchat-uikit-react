@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { CometChatStickerBubble } from '../CometChatStickerBubble';
+import { covers } from '../../../testing/covers';
 
 // Mock useLoggedInUser — returns a user whose uid matches `me` by default, so
 // alignment defaulting (sender vs logged-in user) is deterministic in tests.
@@ -94,5 +95,27 @@ describe('CometChatStickerBubble', () => {
     const img = screen.getByAltText('Sticker');
     expect(img).toHaveAttribute('loading', 'lazy');
     expect(img).toHaveAttribute('decoding', 'async');
+  });
+});
+
+describe('layoutDirection', () => {
+  it('writes dir on the root element when layoutDirection is set', () => {
+    covers('CometChatStickerBubble.layoutDirection', 'ltr', 'rtl');
+    const ltr = render(
+      <CometChatStickerBubble message={mockStickerMessage()} layoutDirection="ltr" />
+    );
+    expect(ltr.container.querySelector('.cometchat-sticker-bubble')).toHaveAttribute('dir', 'ltr');
+
+    const { container } = render(
+      <CometChatStickerBubble message={mockStickerMessage()} layoutDirection="rtl" />
+    );
+    expect(container.querySelector('.cometchat-sticker-bubble')).toHaveAttribute('dir', 'rtl');
+  });
+
+  it('writes no dir when layoutDirection is not set', () => {
+    covers('CometChatStickerBubble.layoutDirection', 'default');
+    const { container } = render(<CometChatStickerBubble message={mockStickerMessage()} />);
+    expect(container.querySelector('.cometchat-sticker-bubble')).toBeInTheDocument();
+    expect(container.querySelector('.cometchat-sticker-bubble')).not.toHaveAttribute('dir');
   });
 });

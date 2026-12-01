@@ -1,4 +1,6 @@
 import { CometChat } from '@cometchat/chat-sdk-javascript';
+import { normalizeLayoutDirection } from '../utils/layoutDirection';
+import type { CometChatLayoutDirection } from '../utils/layoutDirection';
 
 // ---------------------------------------------------------------------------
 // UIKitSettings
@@ -123,6 +125,15 @@ export class UIKitSettings {
   readonly callAppSettings?: any;
 
   /**
+   * Layout direction for every kit component: `'auto'` follows the app's own
+   * direction (for example `<html dir="rtl">`), `'ltr'` or `'rtl'` sets it.
+   * A component's own `layoutDirection` prop overrides it.
+   * @type {CometChatLayoutDirection}
+   * @default 'auto'
+   */
+  readonly layoutDirection: CometChatLayoutDirection;
+
+  /**
    * Offline support settings handed to the Chat SDK at init. Absent by
    * default, which leaves offline support off.
    * @type {CometChatOfflineConfig}
@@ -146,6 +157,7 @@ export class UIKitSettings {
     this.callingEnabled = builder.callingEnabled ?? false;
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     this.callAppSettings = builder.callAppSettings;
+    this.layoutDirection = normalizeLayoutDirection(builder.layoutDirection);
     if (builder.offlineConfig) this.offlineConfig = builder.offlineConfig;
   }
 
@@ -248,6 +260,14 @@ export class UIKitSettings {
   }
 
   /**
+   * Retrieves the global layout direction.
+   * @returns {CometChatLayoutDirection} `'auto'`, `'ltr'` or `'rtl'`.
+   */
+  getLayoutDirection(): CometChatLayoutDirection {
+    return this.layoutDirection;
+  }
+
+  /**
    * Retrieves the offline support settings, if any were set.
    * @returns {CometChatOfflineConfig | undefined} The offline config, or undefined.
    */
@@ -334,6 +354,13 @@ export class UIKitSettingsBuilder {
    */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   callAppSettings?: any;
+
+  /**
+   * Layout direction for every kit component.
+   * @type {CometChatLayoutDirection}
+   * @default 'auto'
+   */
+  layoutDirection?: CometChatLayoutDirection;
 
   /**
    * Offline support settings for the Chat SDK.
@@ -487,6 +514,32 @@ export class UIKitSettingsBuilder {
   setCallAppSettings(callAppSettings: any): this {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     this.callAppSettings = callAppSettings;
+    return this;
+  }
+
+  /**
+   * Sets the layout direction for every kit component.
+   *
+   * - `'auto'` (default): follow the app's own direction, such as `<html dir="rtl">`.
+   * - `'ltr'` / `'rtl'`: lay the kit out in that direction, whatever the app uses.
+   *
+   * Direction and language are separate: for an Arabic chat, also set the kit
+   * language. Override a single component with its `layoutDirection` prop.
+   *
+   * @example
+   * ```typescript
+   * new UIKitSettingsBuilder()
+   *   .setAppId('APP_ID')
+   *   .setRegion('us')
+   *   .setLayoutDirection('rtl')
+   *   .build();
+   * ```
+   *
+   * @param {CometChatLayoutDirection} direction - `'auto'`, `'ltr'` or `'rtl'`.
+   * @returns {UIKitSettingsBuilder} The builder instance.
+   */
+  setLayoutDirection(direction: CometChatLayoutDirection): this {
+    this.layoutDirection = direction;
     return this;
   }
 

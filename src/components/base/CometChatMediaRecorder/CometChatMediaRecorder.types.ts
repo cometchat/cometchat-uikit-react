@@ -77,3 +77,11 @@ export interface CometChatMediaRecorderContextValue {
   /** Toggle preview playback (play/pause) in paused state. */
   togglePreviewPlayback: () => void;
 }
+
+/** Props for CometChatMediaRecorderStrip (the left-to-right recording strip, RE4.1). */
+export interface CometChatMediaRecorderStripProps {
+  /** The recorder's controls and views: Controls, RecordingView, PreviewView. */
+  children: ReactNode;
+  /** Optional custom className. */
+  className?: string;
+}

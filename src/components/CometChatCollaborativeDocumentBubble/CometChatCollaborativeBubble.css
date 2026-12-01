@@ -107,7 +107,7 @@
   font: var(--cometchat-font-body-medium);
   font-style: normal;
   line-height: 120%;
-  text-align: left;
+  text-align: start;
 }
 
 .cometchat-collaborative-bubble--incoming .cometchat-collaborative-bubble__body-content-name label {

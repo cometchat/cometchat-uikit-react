@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { CometChat } from '@cometchat/chat-sdk-javascript';
 import { CometChatCreatePoll } from '../CometChatCreatePoll';
+import { covers } from '../../../testing/covers';
 
 describe('CometChatCreatePoll', () => {
   it('renders the dialog with title', () => {
@@ -90,5 +91,25 @@ describe('CometChatCreatePoll', () => {
 
       expect(payload).not.toHaveProperty('quotedMessageId');
     });
+  });
+});
+
+describe('layoutDirection', () => {
+  it('writes dir on the root element when layoutDirection is set', () => {
+    covers('CometChatCreatePoll.layoutDirection', 'ltr', 'rtl');
+    const { unmount } = render(<CometChatCreatePoll onClose={() => {}} layoutDirection="rtl" />);
+    const root = document.querySelector('.cometchat-create-poll__backdrop');
+    expect(root).toHaveAttribute('dir', 'rtl');
+    unmount();
+
+    render(<CometChatCreatePoll onClose={() => {}} layoutDirection="ltr" />);
+    expect(document.querySelector('.cometchat-create-poll__backdrop')).toHaveAttribute('dir', 'ltr');
+  });
+
+  it('writes no dir when layoutDirection is not set', () => {
+    covers('CometChatCreatePoll.layoutDirection', 'default');
+    render(<CometChatCreatePoll onClose={() => {}} />);
+    expect(document.querySelector('.cometchat-create-poll__backdrop')).toBeInTheDocument();
+    expect(document.querySelector('.cometchat-create-poll__backdrop')).not.toHaveAttribute('dir');
   });
 });

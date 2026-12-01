@@ -9,6 +9,8 @@ import type { CometChatGroupsItemProps } from './CometChatGroups.types';
 import type { CometChatContextMenuItemData } from '../base/CometChatContextMenu/CometChatContextMenu.types';
 import './CometChatGroups.css';
 import { fillTemplate } from '../../utils/fillTemplate';
+import { formatLocaleNumber } from '../../resources/CometChatLocalize/dateFormat.utils';
+import { localizeCount } from '../../resources/CometChatLocalize/localizeCount';
 
 /**
  * CometChatGroupsItem — Individual group item (avatar, name, type icon, member count, trailing).
@@ -25,12 +27,13 @@ function CometChatGroupsItemInner({
   trailingView,
 }: CometChatGroupsItemProps) {
   const ctx = useCometChatGroupsContext();
-  const { getLocalizedString } = useLocale();
+  const { getLocalizedString, language, dateLocaleLanguage } = useLocale();
   const guid = group.getGuid();
   const name = group.getName();
   const icon = group.getIcon();
   const groupType = group.getType();
-  const membersCount = group.getMembersCount();
+  // Typed as a number, but a group built locally can have none.
+  const membersCount = group.getMembersCount() as number | undefined;
 
   const isActive = isActiveProp ?? ctx.activeGroupId === guid;
   const isSelected = ctx.selectedGroupIds.includes(guid);
@@ -116,10 +119,17 @@ function CometChatGroupsItemInner({
         {subtitleView ?? (
           <span className={'cometchat-groups__item-subtitle'}>
             <span className={'cometchat-groups__item-member-count'}>
-              {membersCount}{' '}
-              {membersCount === 1
-                ? getLocalizedString('message_header_member')
-                : getLocalizedString('message_header_members')}
+              {/* In the UI language's digits and plural form ("٥ أعضاء", "عضوان" in Arabic). A group
+                  built locally can have no count: show the word alone, as before, not "NaN". */}
+              {membersCount == null
+                ? getLocalizedString('message_header_members')
+                : localizeCount(
+                    getLocalizedString,
+                    language,
+                    'group_member_count',
+                    membersCount,
+                    formatLocaleNumber(membersCount, dateLocaleLanguage)
+                  )}
             </span>
           </span>
         )}

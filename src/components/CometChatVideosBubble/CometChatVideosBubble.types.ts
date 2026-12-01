@@ -37,4 +37,9 @@ export interface CometChatVideosBubbleProps {
   className?: string;
   /** Callback fired when a video tile is clicked. */
   onVideoClicked?: (attachment: CometChatVideosBubbleAttachment, index: number) => void;
+  /**
+   * Layout direction for this component and the components inside it. Overrides the global
+   * setting (`UIKitSettingsBuilder.setLayoutDirection()`). Unset: inherit.
+   */
+  layoutDirection?: 'ltr' | 'rtl';
 }

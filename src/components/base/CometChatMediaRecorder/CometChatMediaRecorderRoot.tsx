@@ -3,6 +3,7 @@ import type { CometChatMediaRecorderRootProps } from './CometChatMediaRecorder.t
 import { CometChatMediaRecorderContext } from './CometChatMediaRecorder.context';
 import { useCometChatMediaRecorder } from './useCometChatMediaRecorder';
 import { useLocale } from '../../../context/locale/LocaleContext';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatMediaRecorder.css';
 
 /**
@@ -18,6 +19,7 @@ export const CometChatMediaRecorderRoot: React.FC<CometChatMediaRecorderRootProp
   className,
   children,
 }) => {
+  const dir = useCometChatBaseLayoutDirection();
   const recorder = useCometChatMediaRecorder({ autoRecording, onClose, onSubmit, onError });
   const { getLocalizedString } = useLocale();
 
@@ -83,6 +85,7 @@ export const CometChatMediaRecorderRoot: React.FC<CometChatMediaRecorderRootProp
         role="group"
         aria-label={getLocalizedString('media_recorder_aria_label')}
         onKeyDown={handleKeyDown}
+        dir={dir}
       >
         {/* Screen reader announcements */}
         <div

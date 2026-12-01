@@ -41,6 +41,18 @@ describe('CometChatLinkPopover', () => {
     expect(link).toHaveAttribute('href', 'https://example.com');
   });
 
+  // Review F71: in a right-to-left layout a URL ending in "/" showed as "/https://example.com".
+  it('keeps the URL left to right in a right-to-left layout, as the link dialog does', () => {
+    render(
+      <div dir="rtl">
+        <CometChatLinkPopover {...defaultProps} url="https://example.com/" />
+      </div>
+    );
+    const link = screen.getByRole('link');
+    expect(link).toHaveAttribute('dir', 'ltr');
+    expect(link).toHaveTextContent('https://example.com/');
+  });
+
   it('URL link has target="_blank" and rel="noopener noreferrer"', () => {
     render(<CometChatLinkPopover {...defaultProps} />);
     const link = screen.getByRole('link');

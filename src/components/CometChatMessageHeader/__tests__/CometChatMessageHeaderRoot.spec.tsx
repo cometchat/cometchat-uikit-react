@@ -5,6 +5,8 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { CometChatMessageHeaderRoot } from '../CometChatMessageHeaderRoot';
 import { useCometChatMessageHeaderContext } from '../CometChatMessageHeader.context';
 import { covers } from '../../../testing/covers';
+import { setGlobalLayoutDirection } from '../../../utils/layoutDirection';
+import { useCometChatLayoutDirection } from '../../../context/LayoutDirectionContext';
 
 // Lets a test turn Pinned Messages on, which is otherwise off by default in this environment.
 const pinSaveFeatures = vi.hoisted(() => ({ pinMessage: false, saveMessage: false }));
@@ -20,14 +22,23 @@ vi.mock('../../../hooks/useLoggedInUser', () => ({
   }),
 }));
 
+// A test can switch to another language's strings and digits.
+const locale = vi.hoisted(() => ({
+  language: 'en-us',
+  dateLocaleLanguage: undefined as string | undefined,
+  strings: null as Record<string, string> | null,
+}));
 vi.mock('../../../context/locale/LocaleContext', () => ({
   useLocale: () => ({
     getLocalizedString: (key: string) => {
+      if (locale.strings) return locale.strings[key] ?? key;
       const translations: Record<string, string> = {
         message_header_online: 'Online',
         message_header_offline: 'Offline',
         message_header_members: 'Members',
         message_header_member: 'Member',
+        group_member_count_one: '{{count}} Member',
+        group_member_count_other: '{{count}} Members',
         message_header_typing: 'typing...',
         accessibility_back: 'Go back',
         accessibility_voice_call: 'Voice call',
@@ -42,7 +53,8 @@ vi.mock('../../../context/locale/LocaleContext', () => ({
       };
       return translations[key] ?? key;
     },
-    language: 'en-us',
+    language: locale.language,
+    dateLocaleLanguage: locale.dateLocaleLanguage,
   }),
 }));
 
@@ -247,6 +259,56 @@ describe('CometChatMessageHeaderRoot', () => {
     expect(root.className).toContain('my-custom-class');
   });
 
+  it('marks the back arrow to mirror in RTL (RE2.1)', () => {
+    const { container } = render(<CometChatMessageHeaderRoot user={createMockUser()} />);
+    expect(container.querySelector('.cometchat-message-header__back-button-icon')).toHaveClass(
+      'cometchat-icon--mirror'
+    );
+  });
+
+  describe('layoutDirection', () => {
+    afterEach(() => setGlobalLayoutDirection('auto'));
+
+    it('writes no dir by default, so it follows the app', () => {
+      covers('CometChatMessageHeader.layoutDirection', 'default');
+      render(<CometChatMessageHeaderRoot user={createMockUser()} />);
+      expect(screen.getByRole('banner')).not.toHaveAttribute('dir');
+    });
+
+    it('writes the layoutDirection prop as dir on the root', () => {
+      covers('CometChatMessageHeader.layoutDirection', 'ltr', 'rtl');
+      const { unmount } = render(<CometChatMessageHeaderRoot user={createMockUser()} layoutDirection="ltr" />);
+      expect(screen.getByRole('banner')).toHaveAttribute('dir', 'ltr');
+      unmount();
+
+      render(<CometChatMessageHeaderRoot user={createMockUser()} layoutDirection="rtl" />);
+      expect(screen.getByRole('banner')).toHaveAttribute('dir', 'rtl');
+    });
+
+    it('applies the global setting, and the prop overrides it', () => {
+      setGlobalLayoutDirection('rtl');
+      const { unmount } = render(<CometChatMessageHeaderRoot user={createMockUser()} />);
+      expect(screen.getByRole('banner')).toHaveAttribute('dir', 'rtl');
+      unmount();
+
+      render(<CometChatMessageHeaderRoot user={createMockUser()} layoutDirection="ltr" />);
+      expect(screen.getByRole('banner')).toHaveAttribute('dir', 'ltr');
+    });
+
+    it('passes its direction to kit components nested inside it', () => {
+      setGlobalLayoutDirection('rtl');
+      function NestedKitComponent() {
+        return <span data-testid="nested" dir={useCometChatLayoutDirection()} />;
+      }
+      render(
+        <CometChatMessageHeaderRoot user={createMockUser()} layoutDirection="ltr">
+          <NestedKitComponent />
+        </CometChatMessageHeaderRoot>
+      );
+      expect(screen.getByTestId('nested')).toHaveAttribute('dir', 'ltr');
+    });
+  });
+
   it('has role="banner"', () => {
     render(<CometChatMessageHeaderRoot user={createMockUser()} />);
     expect(screen.getByRole('banner')).toBeInTheDocument();
@@ -267,6 +329,22 @@ describe('CometChatMessageHeaderRoot', () => {
     expect(label).toContain('Design Team');
     expect(label).toContain('12');
     expect(label).toContain('Members');
+  });
+
+  // Review F12: the screen showed "١٢ عضوًا" while the aria-label said "12 عضوًا".
+  it("writes the aria-label's member count in the UI language's digits, as the subtitle does", async () => {
+    const ar = (await import('../../../resources/CometChatLocalize/resources/ar/translation.json'))
+      .default as Record<string, string>;
+    Object.assign(locale, { language: 'ar', dateLocaleLanguage: 'ar-u-nu-arab', strings: ar });
+    try {
+      render(<CometChatMessageHeaderRoot group={createMockGroup()} />);
+      const label = screen.getByRole('banner').getAttribute('aria-label') ?? '';
+      const subtitle = document.querySelector('.cometchat-message-header__subtitle--members');
+      expect(subtitle?.textContent).toBe('١٢ عضوًا');
+      expect(label).toBe('Design Team, ١٢ عضوًا');
+    } finally {
+      Object.assign(locale, { language: 'en-us', dateLocaleLanguage: undefined, strings: null });
+    }
   });
 
   it('falls back to a generic aria-label when neither a user nor a group is given', () => {

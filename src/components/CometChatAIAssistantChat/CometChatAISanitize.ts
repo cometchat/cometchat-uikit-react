@@ -7,6 +7,7 @@
  */
 
 import DOMPurify from 'dompurify';
+import { firstStrongDirection } from '../../utils/layoutDirection';
 
 /** Tags allowed in AI-generated HTML content. */
 export const AI_ALLOWED_TAGS = [
@@ -61,11 +62,26 @@ export const AI_ALLOWED_ATTR = [
 /**
  * Sanitize HTML produced by AI markdown rendering.
  * Uses DOMPurify with an AI-specific allowlist of tags and attributes.
+ *
+ * Each list also gets the direction of its first letter (`dir`), as a list in a text bubble or the
+ * composer does: an English list in an Arabic UI reads "1. Wash the fruits" with its markers on
+ * the left, not ".1" on the right (RTL). Paragraphs and headings take their own direction from the
+ * stylesheet (`unicode-bidi: plaintext`), but a list item can't: its marker follows the list's
+ * direction. A list with no letter (only numbers) gets no `dir` and follows the layout.
  */
 export function sanitizeAIHtml(html: string): string {
   if (!html) return '';
-  return DOMPurify.sanitize(html, {
-    ALLOWED_TAGS: AI_ALLOWED_TAGS,
-    ALLOWED_ATTR: AI_ALLOWED_ATTR,
-  });
+  const config = { ALLOWED_TAGS: AI_ALLOWED_TAGS, ALLOWED_ATTR: AI_ALLOWED_ATTR };
+  if (!DOMPurify.isSupported || !/<(?:ul|ol)\b/i.test(html)) {
+    return DOMPurify.sanitize(html, config);
+  }
+  // The sanitized nodes, so the attribute is set on what was kept and serialized once.
+  const fragment = DOMPurify.sanitize(html, { ...config, RETURN_DOM_FRAGMENT: true });
+  for (const list of Array.from(fragment.querySelectorAll('ul, ol'))) {
+    const direction = firstStrongDirection(list.innerHTML);
+    if (direction) list.setAttribute('dir', direction);
+  }
+  const container = fragment.ownerDocument.createElement('div');
+  container.appendChild(fragment);
+  return container.innerHTML;
 }

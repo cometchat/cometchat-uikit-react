@@ -2,6 +2,7 @@ import React, { useCallback, useRef, useState } from 'react';
 import type { CometChatEmojiKeyboardEmojiGridProps } from './CometChatEmojiKeyboard.types';
 import { useCometChatEmojiKeyboardContext } from './CometChatEmojiKeyboard.context';
 import './CometChatEmojiKeyboard.css';
+import { logicalArrowKey } from '../../../utils/layoutDirection';
 
 const GRID_COLUMNS = 8;
 
@@ -26,7 +27,8 @@ export const CometChatEmojiKeyboardEmojiGrid: React.FC<CometChatEmojiKeyboardEmo
 
       let newIndex = -1;
 
-      switch (e.key) {
+      // In a right-to-left layout the grid's columns run right to left.
+      switch (logicalArrowKey(e.key, e.currentTarget)) {
         case 'ArrowRight':
           e.preventDefault();
           e.stopPropagation();

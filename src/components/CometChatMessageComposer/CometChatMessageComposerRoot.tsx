@@ -35,8 +35,14 @@ import { useCometChatMentions } from './useCometChatMentions';
 import { useLocale } from '../../context/locale/LocaleContext';
 import sendFillIcon from '../../assets/send_fill.svg';
 import uploadIcon from '../../assets/upload-icon.svg';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatMessageComposer.css';
 import { fillTemplate } from '../../utils/fillTemplate';
+import { MIRROR_ICON_CLASS } from '../../utils/mirroredIcons';
+import { isRtlElement } from '../../utils/layoutDirection';
 
 /**
  * ComposerValidationError — inline error banner for file validation errors.
@@ -98,7 +104,7 @@ const RecordingSendButton: React.FC = () => {
         width={24}
         height={24}
         draggable={false}
-        className={'cometchat-message-composer__send-button-icon'}
+        className={`cometchat-message-composer__send-button-icon ${MIRROR_ICON_CLASS}`}
       />
     </button>
   );
@@ -169,7 +175,9 @@ export const CometChatMessageComposerRoot: React.FC<CometChatMessageComposerRoot
   onMentionSelected,
   children,
   className,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   // Ref for mentions functions — set after useCometChatMentions is called.
   // The hook reads these at send time (not at initialization).
   const { getLocalizedString: getLocalizedStringComposer } = useLocale();
@@ -266,16 +274,19 @@ export const CometChatMessageComposerRoot: React.FC<CometChatMessageComposerRoot
 
   // Use a ref for the editor link click callback to break the circular dependency
   // (handleEditorLinkClick needs richText, but richText needs handleEditorLinkClick)
-  const editorLinkClickRef = useRef<(url: string, text: string, x: number, y: number) => void>(
-    () => {
-      /* noop until richText is initialized */
-    }
-  );
+  const editorLinkClickRef = useRef<
+    (url: string, text: string, x: number, y: number, right?: number) => void
+  >(() => {
+    /* noop until richText is initialized */
+  });
 
   // handleEditorLinkClick must be declared before useRichTextEditor (passed as onLinkClick)
-  const handleEditorLinkClick = useCallback((url: string, text: string, x: number, y: number) => {
-    editorLinkClickRef.current(url, text, x, y);
-  }, []);
+  const handleEditorLinkClick = useCallback(
+    (url: string, text: string, x: number, y: number, right?: number) => {
+      editorLinkClickRef.current(url, text, x, y, right);
+    },
+    []
+  );
 
   // Rich text editor — managed at Root level so the toolbar and input share the same instance
   const handleEnterPress = useCallback(() => {
@@ -451,17 +462,36 @@ export const CometChatMessageComposerRoot: React.FC<CometChatMessageComposerRoot
 
   // Update the editor link click ref now that richText is available
   // This breaks the circular dependency: handleEditorLinkClick → richText → handleEditorLinkClick
-  editorLinkClickRef.current = (url: string, text: string, x: number, y: number) => {
+  editorLinkClickRef.current = (
+    url: string,
+    text: string,
+    x: number,
+    y: number,
+    right: number = x
+  ) => {
     savedLinkSelectionRef.current = richText.saveSelection();
-    // Calculate position relative to the composer container
-    // Position popover so its bottom edge sits just above the link
-    const composerEl = richText.editorRef.current?.closest('[class*="cometchat-message-composer"]');
+    // Position relative to the composer root, the popover's positioned container (not the
+    // editor, which sits inset inside it). Its bottom edge sits just above the link.
+    const composerEl = richText.editorRef.current?.closest('.cometchat-message-composer');
     const composerRect = composerEl?.getBoundingClientRect();
-    const left = x - (composerRect?.left ?? 0);
-    // Use bottom positioning: distance from composer bottom to the link top
+    const composerLeft = composerRect?.left ?? 0;
     const composerBottom = composerRect?.bottom ?? 0;
     const bottom = composerBottom - y + 24; // gap above the link
-    setLinkPopoverState({ open: true, url, text, position: { top: bottom, left: left + 16 } });
+    // Opens from the link's start edge, 16px in, and extends towards the end of the line:
+    // rightwards in LTR, leftwards in RTL. Kept on screen at both edges (RE1.2). The card is
+    // 320px wide, capped at 90vw (CometChatLinkPopover.css).
+    const view = composerEl?.ownerDocument.defaultView;
+    const viewportWidth = view?.innerWidth ?? 0;
+    const cardWidth = Math.min(320, viewportWidth * 0.9);
+    const isRtl = isRtlElement(composerEl);
+    let popoverLeft = isRtl ? right - 16 - cardWidth - composerLeft : x + 16 - composerLeft;
+    if (viewportWidth > cardWidth + 16) {
+      popoverLeft = Math.max(
+        8 - composerLeft,
+        Math.min(popoverLeft, viewportWidth - composerLeft - cardWidth - 8)
+      );
+    }
+    setLinkPopoverState({ open: true, url, text, position: { top: bottom, left: popoverLeft } });
   };
 
   // Clear the rich text editor (and deactivate armed formats) when the
@@ -1545,13 +1575,17 @@ export const CometChatMessageComposerRoot: React.FC<CometChatMessageComposerRoot
               }}
             >
               <CometChatMediaRecorder.ErrorView />
-              <CometChatMediaRecorder.Controls />
-              <CometChatMediaRecorder.RecordingView>
-                <CometChatMediaRecorder.Timer />
-              </CometChatMediaRecorder.RecordingView>
-              <CometChatMediaRecorder.PreviewView>
-                <CometChatMediaRecorder.Timer />
-              </CometChatMediaRecorder.PreviewView>
+              {/* The strip reads left to right in every layout direction; the send button stays
+                  at the layout's end (design: Media Recorder in RTL; RE4.1). */}
+              <CometChatMediaRecorder.Strip>
+                <CometChatMediaRecorder.Controls />
+                <CometChatMediaRecorder.RecordingView>
+                  <CometChatMediaRecorder.Timer />
+                </CometChatMediaRecorder.RecordingView>
+                <CometChatMediaRecorder.PreviewView>
+                  <CometChatMediaRecorder.Timer />
+                </CometChatMediaRecorder.PreviewView>
+              </CometChatMediaRecorder.Strip>
               <RecordingSendButton />
             </CometChatMediaRecorder.Root>
           </div>
@@ -1661,74 +1695,77 @@ export const CometChatMessageComposerRoot: React.FC<CometChatMessageComposerRoot
 
   return (
     <CometChatMessageComposerContext.Provider value={contextValue}>
-      <div
-        className={rootClass}
-        onPaste={handleComposerPaste}
-        onDragEnter={handleComposerDragEnter}
-        onDragOver={handleComposerDragOver}
-        onDragLeave={handleComposerDragLeave}
-        onDrop={handleComposerDrop}
-      >
-        {/* Validation error toast — positioned above the composer */}
-        {hook.state.showValidationError && !hideError && (
-          <ComposerValidationError
-            textKey={hook.state.validationErrorText}
-            maxCount={hook.mediaUploadManager.maxAttachmentCount}
-            onDismiss={hook.dismissValidationError}
-          />
-        )}
-        {children ? (
-          <div className={'cometchat-message-composer__body'}>{children}</div>
-        ) : (
-          defaultChildren
-        )}
-        {/* Drag & drop overlay — shown only while dragging files over the composer. */}
-        {!disableDragAndDrop && hook.state.isDraggingOver && (
-          <div className={'cometchat-message-composer__drop-overlay'} aria-hidden="true">
-            <img
-              src={uploadIcon}
-              alt=""
-              className={'cometchat-message-composer__drop-overlay-icon'}
-              draggable={false}
+      <CometChatLayoutDirectionScope direction={dir}>
+        <div
+          className={rootClass}
+          onPaste={handleComposerPaste}
+          onDragEnter={handleComposerDragEnter}
+          onDragOver={handleComposerDragOver}
+          onDragLeave={handleComposerDragLeave}
+          onDrop={handleComposerDrop}
+          dir={dir}
+        >
+          {/* Validation error toast — positioned above the composer */}
+          {hook.state.showValidationError && !hideError && (
+            <ComposerValidationError
+              textKey={hook.state.validationErrorText}
+              maxCount={hook.mediaUploadManager.maxAttachmentCount}
+              onDismiss={hook.dismissValidationError}
             />
-            <span className={'cometchat-message-composer__drop-overlay-text'}>
-              {getLocalizedStringComposer('message_composer_drop_files_here')}
-            </span>
-          </div>
-        )}
-        {/* Link Popover — inside the composer div for correct absolute positioning */}
-        {linkPopoverState.open && (
-          <CometChatLinkPopover
-            url={linkPopoverState.url}
-            text={linkPopoverState.text}
-            position={linkPopoverState.position}
-            onEdit={handleLinkPopoverEdit}
-            onRemove={handleLinkPopoverRemove}
-            onClose={handleLinkPopoverClose}
-          />
-        )}
-      </div>
-      {/*
-        Link Dialog — portalled out of the composer's stacking context, but into the app root
-        rather than the document. `useOverlayContainer()` resolves the nearest `.cometchat`
-        through context; a `document.querySelector('.cometchat')` returns the *first* match in
-        document order, which is the wrong root as soon as a page hosts more than one..
-      */}
-      {linkDialogState.open &&
-        overlayContainer &&
-        createPortal(
-          <div className={'cometchat-message-composer__link-dialog-overlay'}>
-            <CometChatLinkDialog
-              mode={linkDialogState.mode}
-              initialText={linkDialogState.initialText}
-              initialUrl={linkDialogState.initialUrl}
-              selectedText={linkDialogState.selectedText}
-              onSave={handleLinkDialogSave}
-              onCancel={handleLinkDialogCancel}
+          )}
+          {children ? (
+            <div className={'cometchat-message-composer__body'}>{children}</div>
+          ) : (
+            defaultChildren
+          )}
+          {/* Drag & drop overlay — shown only while dragging files over the composer. */}
+          {!disableDragAndDrop && hook.state.isDraggingOver && (
+            <div className={'cometchat-message-composer__drop-overlay'} aria-hidden="true">
+              <img
+                src={uploadIcon}
+                alt=""
+                className={'cometchat-message-composer__drop-overlay-icon'}
+                draggable={false}
+              />
+              <span className={'cometchat-message-composer__drop-overlay-text'}>
+                {getLocalizedStringComposer('message_composer_drop_files_here')}
+              </span>
+            </div>
+          )}
+          {/* Link Popover — inside the composer div for correct absolute positioning */}
+          {linkPopoverState.open && (
+            <CometChatLinkPopover
+              url={linkPopoverState.url}
+              text={linkPopoverState.text}
+              position={linkPopoverState.position}
+              onEdit={handleLinkPopoverEdit}
+              onRemove={handleLinkPopoverRemove}
+              onClose={handleLinkPopoverClose}
             />
-          </div>,
-          overlayContainer
-        )}
+          )}
+        </div>
+        {/*
+          Link Dialog — portalled out of the composer's stacking context, but into the app root
+          rather than the document. `useOverlayContainer()` resolves the nearest `.cometchat`
+          through context; a `document.querySelector('.cometchat')` returns the *first* match in
+          document order, which is the wrong root as soon as a page hosts more than one..
+        */}
+        {linkDialogState.open &&
+          overlayContainer &&
+          createPortal(
+            <div className={'cometchat-message-composer__link-dialog-overlay'} dir={dir}>
+              <CometChatLinkDialog
+                mode={linkDialogState.mode}
+                initialText={linkDialogState.initialText}
+                initialUrl={linkDialogState.initialUrl}
+                selectedText={linkDialogState.selectedText}
+                onSave={handleLinkDialogSave}
+                onCancel={handleLinkDialogCancel}
+              />
+            </div>,
+            overlayContainer
+          )}
+      </CometChatLayoutDirectionScope>
     </CometChatMessageComposerContext.Provider>
   );
 };

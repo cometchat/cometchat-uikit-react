@@ -181,3 +181,27 @@ describe('CometChatImagesBubble props', () => {
     expect(caption(container)).toHaveTextContent('More at https://example.com/trip');
   });
 });
+
+describe('layoutDirection', () => {
+  const bubble = (container: HTMLElement) => container.querySelector('.cometchat-images-bubble');
+
+  it('writes dir on the root element when layoutDirection is set', () => {
+    covers('CometChatImagesBubble.layoutDirection', 'ltr', 'rtl');
+    const { container } = render(
+      <CometChatImagesBubble message={photos()} alignment="left" layoutDirection="rtl" />
+    );
+    expect(bubble(container)).toHaveAttribute('dir', 'rtl');
+
+    const { container: ltr } = render(
+      <CometChatImagesBubble message={photos()} alignment="left" layoutDirection="ltr" />
+    );
+    expect(bubble(ltr)).toHaveAttribute('dir', 'ltr');
+  });
+
+  it('writes no dir when layoutDirection is not set', () => {
+    covers('CometChatImagesBubble.layoutDirection', 'default');
+    const { container } = render(<CometChatImagesBubble message={photos()} alignment="left" />);
+    expect(bubble(container)).toBeInTheDocument();
+    expect(bubble(container)).not.toHaveAttribute('dir');
+  });
+});

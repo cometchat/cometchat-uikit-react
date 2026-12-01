@@ -1,7 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { createElement } from 'react';
+import type { ReactNode } from 'react';
 import { renderHook, act } from '@testing-library/react';
 import { CometChat } from '@cometchat/chat-sdk-javascript';
 import { useCometChatMessageHeader } from '../useCometChatMessageHeader';
+import { LocaleContext } from '../../../context/locale/LocaleContext';
+import { arabicLocaleContext } from '../../../testing/locale';
 
 // --- SDK Mock ---
 
@@ -330,6 +334,67 @@ describe('useCometChatMessageHeader', () => {
 
       expect(result.current.isTyping).toBe(false);
       expect(result.current.typingText).toBe('');
+    });
+
+    // RTL QA: with an Arabic UI the header read the English "typing" while the conversation list
+    // beside it read Arabic. The header now uses the typing indicator's translated strings.
+    describe('in the UI language (Arabic)', () => {
+      const arabic = ({ children }: { children: ReactNode }) =>
+        createElement(LocaleContext.Provider, { value: arabicLocaleContext }, children);
+      const FSI = '\u2068';
+      const PDI = '\u2069';
+
+      function typeIn(group: CometChat.Group, typers: { senderUid: string; senderName: string }[]) {
+        const { result } = renderHook(() => useCometChatMessageHeader({ group }), {
+          wrapper: arabic,
+        });
+        for (const typer of typers) {
+          act(() => {
+            getListenerCallbacks(mockAddMessageListener).onTypingStarted!(
+              createMockTypingIndicator({ receiverId: 'group-1', receiverType: 'group', ...typer })
+            );
+          });
+        }
+        return result.current.typingText;
+      }
+
+      it('one typer: "{name} يكتب", the English name isolated', () => {
+        expect(typeIn(createMockGroup(), [{ senderUid: 'u1', senderName: 'George Alan' }])).toBe(
+          `${FSI}George Alan${PDI} يكتب`
+        );
+      });
+
+      it('two typers: "{first} و{second} يكتبان"', () => {
+        expect(
+          typeIn(createMockGroup(), [
+            { senderUid: 'u1', senderName: 'Alice' },
+            { senderUid: 'u2', senderName: 'ليلى' },
+          ])
+        ).toBe(`${FSI}Alice${PDI} و${FSI}ليلى${PDI} يكتبان`);
+      });
+
+      it('three typers: "{name} و{count} آخرون يكتبون", the count in Arabic digits', () => {
+        expect(
+          typeIn(createMockGroup(), [
+            { senderUid: 'u1', senderName: 'Alice' },
+            { senderUid: 'u2', senderName: 'Bob' },
+            { senderUid: 'u3', senderName: 'Charlie' },
+          ])
+        ).toBe(`${FSI}Alice${PDI} و${FSI}٢${PDI} آخرون يكتبون`);
+      });
+
+      it('a 1:1 chat reads the translated "typing"', () => {
+        const user = createMockUser();
+        const { result } = renderHook(() => useCometChatMessageHeader({ user }), {
+          wrapper: arabic,
+        });
+        act(() => {
+          getListenerCallbacks(mockAddMessageListener).onTypingStarted!(
+            createMockTypingIndicator({ senderUid: 'user-1' })
+          );
+        });
+        expect(result.current.typingText).toBe('جارٍ الكتابة');
+      });
     });
 
     it('clears typing on onTypingEnded', () => {

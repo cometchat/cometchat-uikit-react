@@ -11,6 +11,10 @@ import type {
   CometChatGroupsRootProps,
   CometChatGroupsContextValue,
 } from './CometChatGroups.types';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatGroups.css';
 import { useLocale } from '../../context/locale/LocaleContext';
 
@@ -35,7 +39,9 @@ export const CometChatGroupsRoot: React.FC<CometChatGroupsRootProps> = ({
   onError,
   onEmpty,
   children,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const { getLocalizedString } = useLocale();
   const hookReturn = useCometChatGroups({
     groupsRequestBuilder,
@@ -69,21 +75,24 @@ export const CometChatGroupsRoot: React.FC<CometChatGroupsRootProps> = ({
         className={'cometchat-groups'}
         role="region"
         aria-label={getLocalizedString('group_title')}
+        dir={dir}
       >
-        {hasChildren ? (
-          children
-        ) : (
-          <>
-            <CometChatGroupsHeader />
-            {!hideSearch && <CometChatGroupsSearchBar />}
-            {hookReturn.fetchState === 'loading' && <CometChatGroupsLoadingState />}
-            {hookReturn.fetchState === 'error' && <CometChatGroupsErrorState />}
-            {hookReturn.fetchState === 'empty' && <CometChatGroupsEmptyState />}
-            {(hookReturn.fetchState === 'loaded' || hookReturn.groups.length > 0) && (
-              <CometChatGroupsList />
-            )}
-          </>
-        )}
+        <CometChatLayoutDirectionScope direction={dir}>
+          {hasChildren ? (
+            children
+          ) : (
+            <>
+              <CometChatGroupsHeader />
+              {!hideSearch && <CometChatGroupsSearchBar />}
+              {hookReturn.fetchState === 'loading' && <CometChatGroupsLoadingState />}
+              {hookReturn.fetchState === 'error' && <CometChatGroupsErrorState />}
+              {hookReturn.fetchState === 'empty' && <CometChatGroupsEmptyState />}
+              {(hookReturn.fetchState === 'loaded' || hookReturn.groups.length > 0) && (
+                <CometChatGroupsList />
+              )}
+            </>
+          )}
+        </CometChatLayoutDirectionScope>
       </div>
     </CometChatGroupsContext.Provider>
   );

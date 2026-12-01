@@ -27,12 +27,13 @@ export function fixturePath(file: string): string {
  * tray + upload to finish, then click send. The message list then renders the
  * batch-aware plural bubbles (ImagesBubble/VideosBubble/AudiosBubble/FilesBubble).
  *
- * `name` uploads the option's fixture under another file name.
+ * `name` uploads the option's fixture under another file name. `title` is the option's title as
+ * shown, when the app isn't in English (the option is found by its title).
  */
 export async function stageAndSendAttachment(
   page: Page,
   optionLabel: AttachmentOption,
-  { filePath, name }: { filePath?: string; name?: string } = {}
+  { filePath, name, title = optionLabel }: { filePath?: string; name?: string; title?: string } = {}
 ) {
   const attachBtn = page.locator('.cometchat-message-composer__attachment-button').first();
   await expect(attachBtn).toBeVisible({ timeout: 5_000 });
@@ -44,7 +45,7 @@ export async function stageAndSendAttachment(
   const option = optionsList
     .locator('.cometchat-message-composer__attachment-option')
     .filter({
-      has: page.locator(`.cometchat-message-composer__attachment-option-title:has-text("${optionLabel}")`),
+      has: page.locator(`.cometchat-message-composer__attachment-option-title:has-text("${title}")`),
     })
     .first();
   await expect(option).toBeVisible({ timeout: 3_000 });

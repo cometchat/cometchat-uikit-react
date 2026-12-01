@@ -1,6 +1,7 @@
 import React, { forwardRef, useId, useCallback } from 'react';
 import type { ChangeEvent } from 'react';
 import type { CometChatRadioButtonProps } from './CometChatRadioButton.types';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatRadioButton.css';
 
 /**
@@ -38,6 +39,7 @@ export const CometChatRadioButton = forwardRef<HTMLInputElement, CometChatRadioB
     },
     ref
   ) => {
+    const dir = useCometChatBaseLayoutDirection();
     const generatedId = useId();
     const id = idProp ?? generatedId;
     const isControlled = checked !== undefined;
@@ -65,7 +67,7 @@ export const CometChatRadioButton = forwardRef<HTMLInputElement, CometChatRadioB
     const inputProps = isControlled ? { checked } : { defaultChecked };
 
     return (
-      <div className={rootClass}>
+      <div dir={dir} className={rootClass}>
         <label className={'cometchat-radio-button__label'} htmlFor={id}>
           <input
             ref={ref}

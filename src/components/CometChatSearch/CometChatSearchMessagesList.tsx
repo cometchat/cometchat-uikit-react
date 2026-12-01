@@ -4,6 +4,7 @@ import { useCometChatSearchContext } from './CometChatSearch.context';
 import { useCometChatSearchMessages } from './useCometChatSearchMessages';
 import { CometChatSearchOfflineContext, searchOfflineKind } from './searchOffline';
 import { CometChatLocalize } from '../../resources/CometChatLocalize/CometChatLocalize';
+import { formatLocaleNumber } from '../../resources/CometChatLocalize/dateFormat.utils';
 import { CometChatUIKit } from '../../CometChatUIKit/CometChatUIKit';
 import type { CometChatSearchMessagesListProps } from './CometChatSearch.types';
 import { sanitizeHtml } from '../../utils/sanitizeHtml';
@@ -15,6 +16,8 @@ import { useListKeyboardNavigation } from '../../hooks/useListKeyboardNavigation
 // File type icons
 import fileIcon from '../../assets/document-file-icon.svg';
 import './CometChatSearch.css';
+import { MIRROR_ICON_CLASS } from '../../utils/mirroredIcons';
+import { firstStrongDirection } from '../../utils/layoutDirection';
 
 function getLocalizedString(key: string): string {
   const instance = CometChatLocalize.getSharedInstance();
@@ -94,6 +97,12 @@ function formatMonthYear(sentAt: number): string {
   } catch {
     return date.toLocaleDateString();
   }
+}
+
+/** A thumbnail's "+N", in the locale's digits ("+٢" in Arabic), like the dates. */
+function formatOverflowCount(count: number): string {
+  const locale = CometChatLocalize.getSharedInstance()?.getDateLocaleLanguage();
+  return `+${formatLocaleNumber(count, locale)}`;
 }
 
 function formatDate(sentAt: number): string {
@@ -326,7 +335,7 @@ export const CometChatSearchMessagesList: React.FC<CometChatSearchMessagesListPr
                 {/* Date separator */}
                 {shouldShowDateSeparator(messages, index) && (
                   <div className={'cometchat-search__messages-date-separator'}>
-                    {formatMonthYear(message.getSentAt())}
+                    <bdi>{formatMonthYear(message.getSentAt())}</bdi>
                   </div>
                 )}
 
@@ -443,12 +452,14 @@ export const CometChatSearchMessagesList: React.FC<CometChatSearchMessagesListPr
                                 <>
                                   {hasThread && (
                                     <span
-                                      className={'cometchat-search__messages-subtitle-icon-thread'}
+                                      className={`cometchat-search__messages-subtitle-icon-thread ${MIRROR_ICON_CLASS}`}
                                       aria-label={getLocalizedString('thread_reply')}
                                     />
                                   )}
                                   <span
                                     className="cometchat-search__messages-list-item-subtitle-content"
+                                    // With no letters ("123 + 456 = 579") it reads left to right, as the message does.
+                                    dir={firstStrongDirection(subtitleHtml) ?? 'ltr'}
                                     dangerouslySetInnerHTML={{ __html: subtitleHtml }}
                                   />
                                 </>
@@ -481,9 +492,10 @@ export const CometChatSearchMessagesList: React.FC<CometChatSearchMessagesListPr
                                     decoding="async"
                                   />
                                 )}
+                                {/* dir="ltr": "+2" keeps the plus in front in a right-to-left layout (RTL). */}
                                 {overflow > 0 && (
-                                  <div className={'cometchat-search__messages-trailing-overlay'}>
-                                    +{overflow}
+                                  <div className={'cometchat-search__messages-trailing-overlay'} dir="ltr">
+                                    {formatOverflowCount(overflow)}
                                   </div>
                                 )}
                               </div>
@@ -524,9 +536,10 @@ export const CometChatSearchMessagesList: React.FC<CometChatSearchMessagesListPr
                                 {thumbnail ? (
                                   <img src={thumbnail} alt="" loading="lazy" decoding="async" />
                                 ) : null}
+                                {/* dir="ltr": "+2" keeps the plus in front in a right-to-left layout (RTL). */}
                                 {overflow > 0 ? (
-                                  <div className={'cometchat-search__messages-trailing-overlay'}>
-                                    +{overflow}
+                                  <div className={'cometchat-search__messages-trailing-overlay'} dir="ltr">
+                                    {formatOverflowCount(overflow)}
                                   </div>
                                 ) : (
                                   <div className={'cometchat-search__messages-video-play-button'} />
@@ -536,7 +549,7 @@ export const CometChatSearchMessagesList: React.FC<CometChatSearchMessagesListPr
                           }
                           return (
                             <div className={'cometchat-search__messages-trailing-view--date'}>
-                              {formatDate(message.getSentAt())}
+                              <bdi>{formatDate(message.getSentAt())}</bdi>
                             </div>
                           );
                         })()}

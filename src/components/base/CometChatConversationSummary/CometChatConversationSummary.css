@@ -57,7 +57,7 @@
   color: var(--cometchat-text-color-primary, #141414);
   font: var(--cometchat-font-body-regular, 400 14px Roboto);
   font-style: normal;
-  text-align: left;
+  text-align: start;
 }
 
 .cometchat-conversation-summary__body p {

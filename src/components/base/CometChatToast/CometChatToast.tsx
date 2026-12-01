@@ -1,6 +1,7 @@
 import React, { forwardRef, useEffect, useRef, useCallback } from 'react';
 import type { CometChatToastProps } from './CometChatToast.types';
 import { useCometChatFrameContext } from '../../../context/CometChatFrameContext';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatToast.css';
 import { useLocale } from '../../../context/locale/LocaleContext';
 
@@ -36,6 +37,7 @@ export const CometChatToast = forwardRef<HTMLDivElement, CometChatToastProps>(
     },
     ref
   ) => {
+    const dir = useCometChatBaseLayoutDirection();
     const { getLocalizedString } = useLocale();
     const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     // Guard against double-fire: once onClose is called, skip subsequent calls
@@ -108,6 +110,7 @@ export const CometChatToast = forwardRef<HTMLDivElement, CometChatToastProps>(
         role="status"
         aria-live="polite"
         aria-label={text}
+        dir={dir}
         {...rest}
       >
         <div className={'cometchat-toast__content'}>

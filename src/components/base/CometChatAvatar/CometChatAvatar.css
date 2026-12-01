@@ -62,7 +62,7 @@
 .cometchat-avatar__status-indicator {
   position: absolute;
   bottom: 0;
-  right: 0;
+  inset-inline-end: 0;
   border-radius: var(--cometchat-radius-max, 1000px);
   border: 2px solid var(--cometchat-background-color-01, #fff);
 }

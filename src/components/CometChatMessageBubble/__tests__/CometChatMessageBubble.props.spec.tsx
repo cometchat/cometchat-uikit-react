@@ -100,13 +100,42 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('the bubble names its message type for screen readers', () => {
+  // The same localized names the conversation list uses, never the SDK's own type key.
+  const typed = (type: string, category: string, conversationText = '') =>
+    Object.assign(message(), {
+      getType: () => type,
+      getCategory: () => category,
+      getConversationText: () => conversationText,
+    });
+
+  it.each([
+    ['image', 'message', 'Bob, Image'],
+    ['file', 'message', 'Bob, File'],
+    ['extension_poll', 'custom', 'Bob, Poll'],
+    ['extension_whiteboard', 'custom', 'Bob, Collaborative Whiteboard'],
+    ['video', 'call', 'Bob, Video call'],
+    ['audio', 'call', 'Bob, Voice call'],
+    ['groupMember', 'action', 'Bob, Message'],
+    ['app_specific', 'custom', 'Bob, Message'],
+  ])('%s (%s) is read as "%s"', (type, category, name) => {
+    show({ message: typed(type, category) });
+    expect(screen.getByRole('article', { name })).toBeInTheDocument();
+  });
+
+  it("an app's own custom type is read by its conversation text", () => {
+    show({ message: typed('app_specific', 'custom', 'Shared a location') });
+    expect(screen.getByRole('article', { name: 'Bob, Shared a location' })).toBeInTheDocument();
+  });
+});
+
 describe('CometChatMessageBubble props', () => {
   describe('message and layout', () => {
     it('message is what the bubble describes: sender, type, time, receipt, edit and replies', () => {
       covers('CometChatMessageBubble.message', 'set');
       const sent = message({ sentAt: tenDaysAgo, readAt: tenDaysAgo, editedAt: tenDaysAgo, replyCount: 1 });
       const { container } = show({ alignment: 'right', message: sent });
-      expect(screen.getByRole('article', { name: 'Bob, text message' })).toBeInTheDocument();
+      expect(screen.getByRole('article', { name: 'Bob, Text message' })).toBeInTheDocument();
       expect(body(container)).toHaveClass('cometchat-message-bubble__text-message');
       expect(container.querySelector('time')).toHaveAttribute('datetime', new Date(tenDaysAgo * 1000).toISOString());
       expect(screen.getByRole('img', { name: 'Read' })).toBeInTheDocument();

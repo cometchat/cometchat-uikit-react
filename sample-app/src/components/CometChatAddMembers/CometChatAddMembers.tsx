@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { CometChat } from '@cometchat/chat-sdk-javascript';
 import { CometChatUsers, usePublishEvent, CometChatUIKitUtility, useLocale } from '@cometchat/chat-uikit-react';
 import './CometChatAddMembers.css';
+import { localizeCount } from '../../utils/localizeCount';
 
 interface CometChatAddMembersProps {
   group: CometChat.Group;
@@ -14,7 +15,7 @@ export const CometChatAddMembers = ({
   showBackButton = true,
   onBack,
 }: CometChatAddMembersProps) => {
-  const { getLocalizedString } = useLocale();
+  const { getLocalizedString, language } = useLocale();
   const [isLoading, setIsLoading] = useState(false);
   const [isDisabled, setIsDisabled] = useState(true);
   const [isError, setIsError] = useState(false);
@@ -129,7 +130,7 @@ export const CometChatAddMembers = ({
   const getButtonText = () => {
     if (membersCount === 0) return getLocalizedString('add_members');
     if (membersCount === 1) return getLocalizedString('add_member');
-    return getLocalizedString('add_n_members').replace('{n}', String(membersCount));
+    return localizeCount(getLocalizedString, language, 'add_member_count', membersCount);
   };
 
   return (

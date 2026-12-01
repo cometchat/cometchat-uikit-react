@@ -261,7 +261,7 @@ describe('CometChatMessageHeader props', () => {
           </LocaleProvider>
         );
         await waitFor(() => {
-          expect(container.querySelector('.cometchat-message-header__subtitle--last-active > span:last-child')).toHaveTextContent(/^Dün$/);
+          expect(container.querySelector('.cometchat-message-header__subtitle--last-active > bdi:last-child')).toHaveTextContent(/^Dün$/);
         });
       } finally {
         vi.useRealTimers();

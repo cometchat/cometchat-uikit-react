@@ -3,6 +3,7 @@ import { useCometChatNotificationFeedContext } from './CometChatNotificationFeed
 import { useLocale } from '../../context/locale/LocaleContext';
 import type { CometChatNotificationFeedHeaderProps } from './CometChatNotificationFeed.types';
 import './CometChatNotificationFeed.css';
+import { MIRROR_ICON_CLASS } from '../../utils/mirroredIcons';
 
 /**
  * CometChatNotificationFeedHeader — Header with title, back button, and mark-all-read.
@@ -28,7 +29,7 @@ export const CometChatNotificationFeedHeader: React.FC<CometChatNotificationFeed
           <div className="cometchat-notification-feed__header-left">
             {showBack && (
               <div
-                className="cometchat-notification-feed__header-back"
+                className={`cometchat-notification-feed__header-back ${MIRROR_ICON_CLASS}`}
                 onClick={handleBackPress}
                 role="button"
                 tabIndex={0}

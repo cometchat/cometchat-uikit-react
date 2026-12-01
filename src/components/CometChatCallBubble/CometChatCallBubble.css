@@ -78,7 +78,7 @@
 
 /* Body content */
 .cometchat-call-bubble__body-content {
-  text-align: left;
+  text-align: start;
   min-width: 0;
   flex: 1;
 }

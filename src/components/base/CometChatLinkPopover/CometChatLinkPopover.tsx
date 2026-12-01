@@ -2,6 +2,7 @@ import React, { forwardRef, useCallback, useEffect, useRef } from 'react';
 import type { CometChatLinkPopoverProps } from './CometChatLinkPopover.types';
 import { CometChatButton } from '../CometChatButton';
 import { useCometChatFrameContext } from '../../../context/CometChatFrameContext';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatLinkPopover.css';
 import { useLocale } from '../../../context/locale/LocaleContext';
 
@@ -26,6 +27,7 @@ import { useLocale } from '../../../context/locale/LocaleContext';
  */
 export const CometChatLinkPopover = forwardRef<HTMLDivElement, CometChatLinkPopoverProps>(
   ({ text, url, position, onEdit, onRemove, onClose, className, ...rest }, ref) => {
+    const dir = useCometChatBaseLayoutDirection();
     const { getLocalizedString } = useLocale();
     const popoverRef = useRef<HTMLDivElement>(null);
     const IframeContext = useCometChatFrameContext();
@@ -102,6 +104,7 @@ export const CometChatLinkPopover = forwardRef<HTMLDivElement, CometChatLinkPopo
         ref={setRef}
         className={rootClass}
         style={{ bottom: position.top, left: position.left }}
+        dir={dir}
         {...rest}
       >
         <div className={'cometchat-link-popover__content'}>
@@ -118,9 +121,11 @@ export const CometChatLinkPopover = forwardRef<HTMLDivElement, CometChatLinkPopo
           {/* Link title */}
           <div className={'cometchat-link-popover__title'}>{text}</div>
 
-          {/* Link URL */}
+          {/* Link URL: reads left to right in any layout, like the link dialog's URL field; in a
+              right-to-left one "https://example.com/" would otherwise show as "/https://example.com". */}
           <a
             className={'cometchat-link-popover__url'}
+            dir="ltr"
             href={url}
             target="_blank"
             rel="noopener noreferrer"

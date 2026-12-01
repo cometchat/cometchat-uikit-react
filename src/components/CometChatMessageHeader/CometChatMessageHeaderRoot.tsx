@@ -21,7 +21,13 @@ import { CometChatMessageHeaderSummaryButton } from './CometChatMessageHeaderSum
 import { CometChatMessageHeaderOverflowMenu } from './CometChatMessageHeaderOverflowMenu';
 import { CometChatMessageHeaderAuxiliaryButtons } from './CometChatMessageHeaderAuxiliaryButtons';
 import { useLocale } from '../../context/locale/LocaleContext';
+import { localizeCount } from '../../resources/CometChatLocalize/localizeCount';
+import { formatLocaleNumber } from '../../resources/CometChatLocalize/dateFormat.utils';
 import { useGlobalConfig } from '../../context/GlobalConfigContext';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import { usePresenceSuppressed } from '../../utils/offline/presence';
 import './CometChatMessageHeader.css';
 
@@ -57,8 +63,10 @@ export const CometChatMessageHeaderRoot: React.FC<CometChatMessageHeaderRootProp
   onVideoCallClick,
   onError,
   className,
+  layoutDirection,
   children,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const globalConfig = useGlobalConfig();
   const hideUserStatus = hideUserStatusProp ?? globalConfig.hideUserStatus ?? false;
   const hookResult = useCometChatMessageHeader({
@@ -68,7 +76,7 @@ export const CometChatMessageHeaderRoot: React.FC<CometChatMessageHeaderRootProp
     ...(onError !== undefined && { onError }),
   });
 
-  const { getLocalizedString } = useLocale();
+  const { getLocalizedString, language, dateLocaleLanguage } = useLocale();
   const presenceHidden = usePresenceSuppressed();
   // The flat API's view props; empty when Root is used directly.
   const views = useContext(CometChatMessageHeaderViewsContext);
@@ -149,11 +157,15 @@ export const CometChatMessageHeaderRoot: React.FC<CometChatMessageHeaderRootProp
       return `${displayName}, ${statusText}`;
     }
     if (group) {
-      const memberText =
-        hookResult.groupMemberCount === 1
-          ? getLocalizedString('message_header_member')
-          : getLocalizedString('message_header_members');
-      return `${displayName}, ${String(hookResult.groupMemberCount)} ${memberText}`;
+      const memberText = localizeCount(
+        getLocalizedString,
+        language,
+        'group_member_count',
+        hookResult.groupMemberCount,
+        // In the locale's digits, as the visible subtitle shows it.
+        formatLocaleNumber(hookResult.groupMemberCount, dateLocaleLanguage)
+      );
+      return `${displayName}, ${memberText}`;
     }
     return getLocalizedString('accessibility_message_header');
   }, [
@@ -164,6 +176,8 @@ export const CometChatMessageHeaderRoot: React.FC<CometChatMessageHeaderRootProp
     hookResult.groupMemberCount,
     presenceHidden,
     getLocalizedString,
+    language,
+    dateLocaleLanguage,
   ]);
 
   // Build context value (no longer includes call state/actions)
@@ -253,61 +267,63 @@ export const CometChatMessageHeaderRoot: React.FC<CometChatMessageHeaderRootProp
 
   return (
     <CometChatMessageHeaderContext.Provider value={contextValue}>
-      <div className={rootClasses} role="banner" aria-label={ariaLabel}>
-        {children ?? (
-          <>
-            {/* Back Button */}
-            {!hideBackButton && <CometChatMessageHeaderBackButton />}
+      <div className={rootClasses} role="banner" aria-label={ariaLabel} dir={dir}>
+        <CometChatLayoutDirectionScope direction={dir}>
+          {children ?? (
+            <>
+              {/* Back Button */}
+              {!hideBackButton && <CometChatMessageHeaderBackButton />}
 
-            {/* Main Content (clickable) */}
-            <div
-              className={'cometchat-message-header__content'}
-              role="button"
-              tabIndex={0}
-              aria-label={`${displayName}. ${getLocalizedString('accessibility_click_for_details')}`}
-              onClick={handleItemClick}
-              onKeyDown={handleItemKeyDown}
-            >
-              {/* Leading: Avatar + Status */}
-              {views.leadingView !== undefined ? views.leadingView : <CometChatMessageHeaderAvatar />}
+              {/* Main Content (clickable) */}
+              <div
+                className={'cometchat-message-header__content'}
+                role="button"
+                tabIndex={0}
+                aria-label={`${displayName}. ${getLocalizedString('accessibility_click_for_details')}`}
+                onClick={handleItemClick}
+                onKeyDown={handleItemKeyDown}
+              >
+                {/* Leading: Avatar + Status */}
+                {views.leadingView !== undefined ? views.leadingView : <CometChatMessageHeaderAvatar />}
 
-              {/* Body: Title + Subtitle */}
-              <div className={'cometchat-message-header__body'}>
-                {views.titleView !== undefined ? views.titleView : <CometChatMessageHeaderTitle />}
-                {views.subtitleView !== undefined ? (
-                  views.subtitleView
+                {/* Body: Title + Subtitle */}
+                <div className={'cometchat-message-header__body'}>
+                  {views.titleView !== undefined ? views.titleView : <CometChatMessageHeaderTitle />}
+                  {views.subtitleView !== undefined ? (
+                    views.subtitleView
+                  ) : (
+                    <CometChatMessageHeaderSubtitle />
+                  )}
+                </div>
+              </div>
+
+              {/* Trailing: Call Buttons + Menu, then the app's buttons (as in v6); or the app's own */}
+              <div className={'cometchat-message-header__trailing'}>
+                {views.trailingView !== undefined ? (
+                  views.trailingView
                 ) : (
-                  <CometChatMessageHeaderSubtitle />
+                  <>
+                    {/* Hidden when calling is off or both buttons are hidden. */}
+                    <CometChatMessageHeaderCallButtons />
+
+                    {/* Menu Section */}
+                    <div className={'cometchat-message-header__menu-buttons'}>
+                      {showOverflowMenu && <CometChatMessageHeaderOverflowMenu />}
+                      {showSearchOnly && <CometChatMessageHeaderSearchButton />}
+                      {showSummaryOnly && <CometChatMessageHeaderSummaryButton />}
+                    </div>
+
+                    {views.auxiliaryButtonView !== undefined && (
+                      <CometChatMessageHeaderAuxiliaryButtons>
+                        {views.auxiliaryButtonView}
+                      </CometChatMessageHeaderAuxiliaryButtons>
+                    )}
+                  </>
                 )}
               </div>
-            </div>
-
-            {/* Trailing: Call Buttons + Menu, then the app's buttons (as in v6); or the app's own */}
-            <div className={'cometchat-message-header__trailing'}>
-              {views.trailingView !== undefined ? (
-                views.trailingView
-              ) : (
-                <>
-                  {/* Hidden when calling is off or both buttons are hidden. */}
-                  <CometChatMessageHeaderCallButtons />
-
-                  {/* Menu Section */}
-                  <div className={'cometchat-message-header__menu-buttons'}>
-                    {showOverflowMenu && <CometChatMessageHeaderOverflowMenu />}
-                    {showSearchOnly && <CometChatMessageHeaderSearchButton />}
-                    {showSummaryOnly && <CometChatMessageHeaderSummaryButton />}
-                  </div>
-
-                  {views.auxiliaryButtonView !== undefined && (
-                    <CometChatMessageHeaderAuxiliaryButtons>
-                      {views.auxiliaryButtonView}
-                    </CometChatMessageHeaderAuxiliaryButtons>
-                  )}
-                </>
-              )}
-            </div>
-          </>
-        )}
+            </>
+          )}
+        </CometChatLayoutDirectionScope>
       </div>
     </CometChatMessageHeaderContext.Provider>
   );

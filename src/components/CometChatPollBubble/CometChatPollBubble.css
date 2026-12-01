@@ -31,7 +31,7 @@
 .cometchat-poll-bubble__question {
   font: var(--cometchat-font-heading4-bold);
   font-style: normal;
-  text-align: left;
+  text-align: start;
   width: 100%;
   text-overflow: ellipsis;
   word-wrap: break-word;
@@ -148,7 +148,7 @@
 .cometchat-poll-bubble__option-text {
   font: var(--cometchat-font-body-regular);
   font-style: normal;
-  text-align: left;
+  text-align: start;
   word-wrap: break-word;
   width: 100%;
   overflow: hidden;
@@ -185,14 +185,14 @@
   position: relative;
   width: 20px;
   height: 20px;
-  margin-right: -8px;
+  margin-inline-end: -8px;
   border-radius: var(--cometchat-radius-max, 1000px);
   overflow: hidden;
   flex-shrink: 0;
 }
 
 .cometchat-poll-bubble__option-avatar--last {
-  margin-right: 0;
+  margin-inline-end: 0;
 }
 
 .cometchat-poll-bubble__option-avatar img {
@@ -231,7 +231,7 @@
   font: var(--cometchat-font-body-regular);
   font-style: normal;
   min-width: 5px;
-  text-align: right;
+  text-align: end;
 }
 
 .cometchat-poll-bubble--incoming .cometchat-poll-bubble__option-count {

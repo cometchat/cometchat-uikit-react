@@ -1,6 +1,8 @@
 import React, { useMemo } from 'react';
 import type { CometChatFormattingToolbarProps } from './CometChatFormattingToolbar.types';
 import { useLocale } from '../../../context/locale/LocaleContext';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
+import { MIRROR_ICON_CLASS } from '../../../utils/mirroredIcons';
 import './CometChatFormattingToolbar.css';
 
 interface ToolbarButton {
@@ -11,6 +13,8 @@ interface ToolbarButton {
   isActive: boolean;
   isDisabled: boolean;
   onClick: () => void;
+  /** Mirrored in RTL, like the content it makes (bullets and the quote bar on the right). */
+  mirror?: boolean;
 }
 
 /**
@@ -38,6 +42,7 @@ export const CometChatFormattingToolbar: React.FC<CometChatFormattingToolbarProp
   trailingContent,
   className,
 }) => {
+  const dir = useCometChatBaseLayoutDirection();
   const { getLocalizedString } = useLocale();
 
   const buttons: (ToolbarButton | 'separator')[] = useMemo(
@@ -100,6 +105,7 @@ export const CometChatFormattingToolbar: React.FC<CometChatFormattingToolbarProp
       {
         id: 'bullet-list',
         iconClass: 'cometchat-formatting-toolbar__icon--bullet-list',
+        mirror: true,
         labelKey: 'formatting_toolbar_bulleted_list',
         fallbackLabel: 'Bulleted List',
         isActive: formatState.bulletList,
@@ -110,6 +116,7 @@ export const CometChatFormattingToolbar: React.FC<CometChatFormattingToolbarProp
       {
         id: 'blockquote',
         iconClass: 'cometchat-formatting-toolbar__icon--blockquote',
+        mirror: true,
         labelKey: 'formatting_toolbar_blockquote',
         fallbackLabel: 'Blockquote',
         isActive: formatState.blockquote,
@@ -163,6 +170,7 @@ export const CometChatFormattingToolbar: React.FC<CometChatFormattingToolbarProp
       role="toolbar"
       aria-label={getLocalizedString('accessibility_text_formatting')}
       onMouseDown={handleMouseDown}
+      dir={dir}
     >
       {buttons.map((item, index) => {
         if (item === 'separator') {
@@ -189,7 +197,11 @@ export const CometChatFormattingToolbar: React.FC<CometChatFormattingToolbarProp
           .filter(Boolean)
           .join(' ');
 
-        const iconClass = ['cometchat-formatting-toolbar__icon', btn.iconClass]
+        const iconClass = [
+          'cometchat-formatting-toolbar__icon',
+          btn.iconClass,
+          btn.mirror ? MIRROR_ICON_CLASS : '',
+        ]
           .filter(Boolean)
           .join(' ');
 

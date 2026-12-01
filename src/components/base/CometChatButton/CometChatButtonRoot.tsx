@@ -4,6 +4,7 @@ import type {
   CometChatButtonContextValue,
 } from './CometChatButton.types';
 import { CometChatButtonContext } from './CometChatButton.context';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatButton.css';
 
 /**
@@ -27,6 +28,7 @@ export const CometChatButtonRoot = forwardRef<HTMLButtonElement, CometChatButton
     },
     ref
   ) => {
+    const dir = useCometChatBaseLayoutDirection();
     const isDisabled = disabled || isLoading;
     const resolvedTitle = hoverText ?? title;
 
@@ -56,6 +58,7 @@ export const CometChatButtonRoot = forwardRef<HTMLButtonElement, CometChatButton
           aria-disabled={isDisabled || undefined}
           aria-busy={isLoading || undefined}
           aria-label={isLoading ? loadingLabel : undefined}
+          dir={dir}
           {...rest}
         >
           {isLoading ? (

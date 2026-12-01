@@ -6,7 +6,11 @@ import type {
 } from './CometChatPopover.types';
 import { CometChatPopoverContext } from './CometChatPopover.context';
 import { useCometChatFrameContext } from '../../../context/CometChatFrameContext';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatPopover.css';
+import { isRtlElement } from '../../../utils/layoutDirection';
+import { getPopoverBoundary, getStackingAncestor } from './popoverBoundary';
+import type { PopoverBoundary } from './popoverBoundary';
 
 /** Margin (px) between the popover and the viewport edge. */
 const VIEWPORT_MARGIN = 10;
@@ -76,7 +80,9 @@ function computePosition(
   contentHeight: number,
   placement: CometChatPopoverPlacement,
   showArrow: boolean,
-  currentWindow: Window
+  currentWindow: Window,
+  isRtl: boolean,
+  boundary: PopoverBoundary
 ): React.CSSProperties {
   const gap = showArrow ? ARROW_GAP : TRIGGER_GAP;
   const viewportWidth = currentWindow.innerWidth;
@@ -88,10 +94,17 @@ function computePosition(
       placement === 'top' ? triggerRect.top - contentHeight - gap : triggerRect.bottom + gap;
     style.top = `${String(topVal)}px`;
 
-    let left = triggerRect.left;
+    // Align with the trigger's start edge: its left in LTR, its right in RTL (RE1.2).
+    let left = isRtl ? triggerRect.right - contentWidth : triggerRect.left;
+    // Kept inside the box it is painted in (the app's message pane, say), so a neighbouring panel
+    // can't paint over it; when that box is too narrow to hold it, inside the window.
+    const box =
+      boundary.right - boundary.left >= contentWidth + 2 * VIEWPORT_MARGIN
+        ? boundary
+        : { left: 0, right: viewportWidth };
     left = Math.max(
-      VIEWPORT_MARGIN,
-      Math.min(left, viewportWidth - contentWidth - VIEWPORT_MARGIN)
+      box.left + VIEWPORT_MARGIN,
+      Math.min(left, box.right - contentWidth - VIEWPORT_MARGIN)
     );
     style.left = `${String(left)}px`;
   } else {
@@ -131,6 +144,7 @@ export const CometChatPopoverRoot: React.FC<CometChatPopoverRootProps> = ({
   children,
   className,
 }) => {
+  const dir = useCometChatBaseLayoutDirection();
   const triggerRef = useRef<HTMLDivElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -193,8 +207,23 @@ export const CometChatPopoverRoot: React.FC<CometChatPopoverRootProps> = ({
 
   // --- Positioning ---
 
+  // The trigger's direction and the ancestor the popover is painted in (popoverBoundary.ts), read
+  // once per open: repositioning runs on every scroll and resize.
+  const isRtlRef = useRef<boolean | null>(null);
+  const stackingAncestorRef = useRef<Element | null | undefined>(undefined);
+  useEffect(() => {
+    if (!isOpen) {
+      isRtlRef.current = null;
+      stackingAncestorRef.current = undefined;
+    }
+  }, [isOpen]);
+
   const updatePosition = useCallback(() => {
     if (!triggerRef.current || !popoverRef.current) return;
+    isRtlRef.current ??= isRtlElement(triggerRef.current);
+    if (stackingAncestorRef.current === undefined) {
+      stackingAncestorRef.current = getStackingAncestor(triggerRef.current);
+    }
 
     const triggerRect = triggerRef.current.getBoundingClientRect();
     const contentEl = popoverRef.current;
@@ -202,7 +231,8 @@ export const CometChatPopoverRoot: React.FC<CometChatPopoverRootProps> = ({
     // Temporarily make visible for measurement
     contentEl.style.visibility = 'hidden';
     contentEl.style.display = 'block';
-    const contentWidth = contentEl.scrollWidth || contentEl.offsetWidth;
+    const boxWidth = contentEl.offsetWidth;
+    const contentWidth = contentEl.scrollWidth || boxWidth;
     const contentHeight = contentEl.scrollHeight || contentEl.offsetHeight;
     contentEl.style.visibility = '';
     contentEl.style.display = '';
@@ -220,8 +250,16 @@ export const CometChatPopoverRoot: React.FC<CometChatPopoverRootProps> = ({
       contentHeight,
       resolved,
       showArrow,
-      getCurrentWindow()
+      getCurrentWindow(),
+      isRtlRef.current,
+      getPopoverBoundary(stackingAncestorRef.current, getCurrentWindow())
     );
+    // Content wider than the box (its max-width) overflows past the box's end edge: to the
+    // right in LTR, to the left in RTL. The position above is for the content, so in RTL move
+    // the box over by the overflow to keep the content where it was placed, on screen.
+    if (isRtlRef.current && boxWidth > 0 && contentWidth > boxWidth && typeof style.left === 'string') {
+      style.left = `${String(parseFloat(style.left) + contentWidth - boxWidth)}px`;
+    }
 
     setComputedPlacement(resolved);
     setPositionStyle(style);
@@ -416,7 +454,9 @@ export const CometChatPopoverRoot: React.FC<CometChatPopoverRootProps> = ({
 
   return (
     <CometChatPopoverContext.Provider value={ctxValue}>
-      <div className={rootClass}>{children}</div>
+      <div dir={dir} className={rootClass}>
+        {children}
+      </div>
     </CometChatPopoverContext.Provider>
   );
 };

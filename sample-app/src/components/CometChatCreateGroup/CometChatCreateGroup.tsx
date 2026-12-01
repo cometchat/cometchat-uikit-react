@@ -69,7 +69,7 @@ export const CometChatCreateGroup = ({
           onClick={onClose}
           role="button"
           tabIndex={0}
-          aria-label="Close"
+          aria-label={getLocalizedString('close')}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               onClose();
@@ -82,7 +82,7 @@ export const CometChatCreateGroup = ({
         <div className="cometchat-create-group__content">
           <div className="cometchat-create-group__type-wrapper">
             <span className="cometchat-create-group__type-text">{getLocalizedString('sample_type')}</span>
-            <div className="cometchat-create-group__type-content" role="radiogroup" aria-label="Group type">
+            <div className="cometchat-create-group__type-content" role="radiogroup" aria-label={getLocalizedString('group_type')}>
               <div
                 className={`cometchat-create-group__type ${groupType === 'public' ? 'cometchat-create-group__type--selected' : ''}`}
                 onClick={() => setGroupType('public')}

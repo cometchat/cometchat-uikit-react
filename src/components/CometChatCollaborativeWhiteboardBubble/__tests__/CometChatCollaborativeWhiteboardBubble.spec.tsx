@@ -2,6 +2,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import type { CometChat } from '@cometchat/chat-sdk-javascript';
 import { CometChatCollaborativeWhiteboardBubble } from '../CometChatCollaborativeWhiteboardBubble';
+import { covers } from '../../../testing/covers';
 
 vi.mock('../../../hooks/useLocale', () => ({
   useLocale: () => ({ getLocalizedString: (k: string) => k }),
@@ -60,5 +61,30 @@ describe('CometChatCollaborativeWhiteboardBubble', () => {
   it('respects the disabled prop', () => {
     render(<CometChatCollaborativeWhiteboardBubble message={boardMessage()} disabled />);
     expect(screen.getByRole('button')).toBeDisabled();
+  });
+});
+
+describe('layoutDirection', () => {
+  it('writes dir on the root element when layoutDirection is set', () => {
+    covers('CometChatCollaborativeWhiteboardBubble.layoutDirection', 'ltr', 'rtl');
+    const { container } = render(
+      <CometChatCollaborativeWhiteboardBubble message={boardMessage()} layoutDirection="rtl" />
+    );
+    const root = container.querySelector('.cometchat-collaborative-bubble');
+    expect(root).toHaveAttribute('dir', 'rtl');
+
+    const { container: ltr } = render(
+      <CometChatCollaborativeWhiteboardBubble message={boardMessage()} layoutDirection="ltr" />
+    );
+    expect(ltr.querySelector('.cometchat-collaborative-bubble')).toHaveAttribute('dir', 'ltr');
+  });
+
+  it('writes no dir when layoutDirection is not set', () => {
+    covers('CometChatCollaborativeWhiteboardBubble.layoutDirection', 'default');
+    const { container } = render(
+      <CometChatCollaborativeWhiteboardBubble message={boardMessage()} />
+    );
+    expect(container.querySelector('.cometchat-collaborative-bubble')).toBeInTheDocument();
+    expect(container.querySelector('.cometchat-collaborative-bubble')).not.toHaveAttribute('dir');
   });
 });

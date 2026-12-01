@@ -36,6 +36,7 @@ vi.mock('../../../CometChatUIKit/CometChatUIKit', () => ({
 import { CometChatSearchMessagesList } from '../CometChatSearchMessagesList';
 import { CometChatSearchContext } from '../CometChatSearch.context';
 import type { CometChatSearchContextValue } from '../CometChatSearch.types';
+import { CometChatLocalize } from '../../../resources/CometChatLocalize/CometChatLocalize';
 
 interface MsgOptions {
   id: number;
@@ -266,7 +267,24 @@ describe('CometChatSearchMessagesList', () => {
       expect(item(2).querySelector('.cometchat-search__messages-trailing-view--video img')?.getAttribute('src')).toBe('https://x.test/t.jpg');
       expect(item(2).querySelector('.cometchat-search__messages-video-play-button')).not.toBeNull();
       expect(item(3).querySelector('.cometchat-search__messages-trailing-overlay')?.textContent).toBe('+1');
+      // RTL: the counts are left to right, so they read "+2", not "2+", in a right-to-left list.
+      for (const n of [1, 3]) {
+        expect(item(n).querySelector('.cometchat-search__messages-trailing-overlay')).toHaveAttribute('dir', 'ltr');
+      }
       expect(item(4).querySelector('.cometchat-search__messages-trailing-view--date')?.textContent).toMatch(/2026/);
+    });
+
+    // RTL QA: counts stayed in Latin digits in the Arabic UI.
+    it("writes a thumbnail's overflow count in the UI language's digits", () => {
+      const previous = CometChatLocalize.getSharedInstance();
+      CometChatLocalize.setSharedInstance(new CometChatLocalize({ language: 'ar' }));
+      try {
+        loaded([msg({ id: 1, type: 'image', attachments: ['https://x.test/a.png', 'b', 'c'] })]);
+        renderList();
+        expect(item(1).querySelector('.cometchat-search__messages-trailing-overlay')?.textContent).toBe('+٢');
+      } finally {
+        CometChatLocalize.setSharedInstance(previous!);
+      }
     });
 
     it('custom views replace the defaults', () => {

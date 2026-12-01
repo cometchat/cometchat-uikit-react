@@ -18,7 +18,7 @@
    --cometchat-list-item-title-color
    --cometchat-list-item-title-height
    --cometchat-list-item-title-line-height
-   --cometchat-list-item-title-margin-right
+   --cometchat-list-item-title-margin-right  (the title's inline-end margin: right in LTR, left in RTL)
    --cometchat-list-item-title-container-gap
    --cometchat-list-item-trailing-view-width
    --cometchat-list-item-trailing-view-height
@@ -146,7 +146,7 @@
   flex: 1 0 0;
   overflow: hidden;
   width: 100%;
-  text-align: left;
+  text-align: start;
 }
 
 .cometchat-list-item__title {
@@ -160,7 +160,7 @@
     var(--cometchat-font-heading4-medium, 500 16px Roboto)
   );
   line-height: var(--cometchat-list-item-title-line-height, 120%);
-  margin-right: var(--cometchat-list-item-title-margin-right, var(--cometchat-margin-1, 4px));
+  margin-inline-end: var(--cometchat-list-item-title-margin-right, var(--cometchat-margin-1, 4px));
   width: 100%;
 }
 
@@ -172,6 +172,43 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Plain-text title and subtitle (a name, "Hey, are you free?"): content, so they take their
+   direction from their own text and a long English one in a right-to-left list keeps its start
+   and is cut at its end with "…". They stay on the layout's start side (index.css), not their own
+   text's. The subtitle is a block for this, so the ellipsis applies.
+   Direction and side are right-to-left only, and with zero specificity: in a left-to-right layout
+   an app's own text-align on the list or its container still reaches them, and an app's rule on
+   these classes always wins (RTL). Two rules below apply in a left-to-right layout too
+   (CHANGELOG): the plain-text subtitle is a block instead of a flex box, so a long one ends with
+   "…", and a custom subtitle element that is only text is cut with "…" the same way. */
+:where(
+    .cometchat-list-item__title--text:dir(rtl),
+    .cometchat-list-item__subtitle--text:dir(rtl)
+  ) {
+  unicode-bidi: plaintext;
+  text-align: var(--cometchat-layout-start, start);
+}
+
+.cometchat-list-item__subtitle--text {
+  display: block;
+}
+
+/* The same for a custom subtitle that is only text in an element (<span style=…>Hey, are you
+   free?</span>): it may shrink, so it is cut at its end instead of spilling out of the row on its
+   start side. An element holding other elements (icons, a row) keeps its own layout. Zero
+   specificity, so the app's own styles for it win. This applies in a left-to-right layout too;
+   only its direction and side are right-to-left only, as for the title above (RTL). */
+:where(.cometchat-list-item__subtitle) > :where(:not(:empty):not(:has(*))) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:where(.cometchat-list-item__subtitle:dir(rtl)) > :where(:not(:empty):not(:has(*))) {
+  unicode-bidi: plaintext;
+  text-align: var(--cometchat-layout-start, start);
 }
 
 .cometchat-list-item__trailing-view,

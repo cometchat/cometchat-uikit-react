@@ -2,6 +2,7 @@ import type { CometChatAvatarRootProps } from './CometChatAvatar.types';
 import { CometChatAvatarContext } from './CometChatAvatar.context';
 import { useCometChatAvatar } from './useCometChatAvatar';
 import { useLocale } from '../../../context/locale/LocaleContext';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatAvatar.css';
 
 export function CometChatAvatarRoot({
@@ -11,6 +12,7 @@ export function CometChatAvatarRoot({
   className,
   children,
 }: CometChatAvatarRootProps) {
+  const dir = useCometChatBaseLayoutDirection();
   const { imageLoaded, imageError } = useCometChatAvatar({ image });
   const { getLocalizedString } = useLocale();
 
@@ -23,6 +25,7 @@ export function CometChatAvatarRoot({
         data-size={size}
         role="img"
         aria-label={name || getLocalizedString('accessibility_avatar')}
+        dir={dir}
       >
         {children}
       </div>

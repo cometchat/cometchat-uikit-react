@@ -64,6 +64,11 @@ export interface CometChatGroupMembersRootProps {
   hideHeader?: boolean;
   /** Show the native scrollbar on the list. Default: false (scrollbar hidden). */
   showScrollbar?: boolean;
+  /**
+   * Layout direction for this component and the components inside it. Overrides the global
+   * setting (`UIKitSettingsBuilder.setLayoutDirection()`). Unset: inherit.
+   */
+  layoutDirection?: 'ltr' | 'rtl';
   /** Children (compound sub-components). If omitted, renders default layout. */
   children?: ReactNode;
 }

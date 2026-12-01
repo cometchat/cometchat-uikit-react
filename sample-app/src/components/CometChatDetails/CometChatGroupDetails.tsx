@@ -13,10 +13,13 @@ import { useSettings } from '../../config/SettingsContext';
 import { useFeatureProps } from '../../config/useFeatureProps';
 import './CometChatDetails.css';
 import { assetUrl } from '../../utils/assetUrl';
+import { localizeCount } from '../../utils/localizeCount';
 
 const addMembersIcon = assetUrl(addMembersIconAsset);
 const deleteIcon = assetUrl(deleteIconAsset);
 const leaveGroupIcon = assetUrl(leaveGroupIconAsset);
+/** Actions whose icon points along the reading direction (an exit arrow), mirrored in RTL. */
+const MIRRORED_ACTION_IDS: ReadonlySet<string> = new Set(['leave_group']);
 
 interface CometChatGroupDetailsProps {
   group: CometChat.Group;
@@ -48,7 +51,7 @@ export const CometChatGroupDetails = ({
   const publish = usePublishEvent();
   const [groupTab, setGroupTab] = useState<'view' | 'banned'>('view');
   const groupListenerRef = useRef('GroupDetails_' + Date.now());
-  const { getLocalizedString } = useLocale();
+  const { getLocalizedString, language } = useLocale();
   const overlayContainer = useOverlayContainer();
   const { chatFeatures } = useSettings();
   const groupManagement = chatFeatures.groupManagement;
@@ -250,7 +253,7 @@ export const CometChatGroupDetails = ({
           <div className="side-component-content__title__wrapper">
             <div className="side-component-content__title">{group.getName()}</div>
             <div className="side-component-content__description">
-              {memberCount} {getLocalizedString('members')}
+              {localizeCount(getLocalizedString, language, 'group_member_count', memberCount)}
             </div>
           </div>
         </div>
@@ -267,7 +270,7 @@ export const CometChatGroupDetails = ({
                 <img
                   src={item.icon}
                   alt=""
-                  className={item.type === 'alert' ? 'side-component-content__action-item-icon' : 'side-component-content__action-item-icon--default'}
+                  className={`${item.type === 'alert' ? 'side-component-content__action-item-icon' : 'side-component-content__action-item-icon--default'}${MIRRORED_ACTION_IDS.has(item.id) ? ' side-component-content__action-item-icon--mirror' : ''}`}
                 />
                 <div className={item.type === 'alert' ? 'side-component-content__action-item-text' : 'side-component-content__action-item-text--default'}>
                   {item.name}

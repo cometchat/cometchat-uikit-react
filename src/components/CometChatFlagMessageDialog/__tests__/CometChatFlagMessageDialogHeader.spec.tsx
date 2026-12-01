@@ -5,6 +5,7 @@ import { CometChatFlagMessageDialog } from '../CometChatFlagMessageDialog';
 import { TITLE_ID, SUBTITLE_ID } from '../CometChatFlagMessageDialogRoot';
 import { buildTextMessage } from '../../../testing/mock-builders';
 import type { CometChat } from '@cometchat/chat-sdk-javascript';
+import { covers } from '../../../testing/covers';
 
 vi.mock('../../../context/locale/LocaleContext', () => ({
   useLocale: () => ({
@@ -117,5 +118,43 @@ describe('CometChatFlagMessageDialogHeader', () => {
 
   it('has correct displayName', () => {
     expect(CometChatFlagMessageDialog.Header.displayName).toBe('CometChatFlagMessageDialogHeader');
+  });
+});
+
+describe('CometChatFlagMessageDialog layoutDirection', () => {
+  it('writes the prop as dir on the portalled backdrop, and no dir when unset', () => {
+    covers('CometChatFlagMessageDialog.layoutDirection', 'ltr', 'rtl', 'default');
+    const { unmount } = render(
+      <CometChatFlagMessageDialog.Root
+        message={mockMessage}
+        isOpen={true}
+        onClose={vi.fn()}
+        layoutDirection="rtl"
+      />
+    );
+    expect(document.querySelector('.cometchat-flag-message-dialog__backdrop')).toHaveAttribute(
+      'dir',
+      'rtl'
+    );
+    unmount();
+
+    const { unmount: unmountLtr } = render(
+      <CometChatFlagMessageDialog.Root
+        message={mockMessage}
+        isOpen={true}
+        onClose={vi.fn()}
+        layoutDirection="ltr"
+      />
+    );
+    expect(document.querySelector('.cometchat-flag-message-dialog__backdrop')).toHaveAttribute(
+      'dir',
+      'ltr'
+    );
+    unmountLtr();
+
+    renderHeader();
+    expect(document.querySelector('.cometchat-flag-message-dialog__backdrop')).not.toHaveAttribute(
+      'dir'
+    );
   });
 });

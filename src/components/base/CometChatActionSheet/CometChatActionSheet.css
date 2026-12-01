@@ -125,7 +125,7 @@
   border: none;
   background: transparent;
   cursor: pointer;
-  text-align: left;
+  text-align: start;
   font: inherit;
   color: inherit;
 }
@@ -195,7 +195,7 @@
   text-overflow: ellipsis;
   font: var(--cometchat-font-heading4-regular, 400 16px Roboto);
   line-height: 120%;
-  text-align: left;
+  text-align: start;
 }
 
 .cometchat-action-sheet__item-subtitle {

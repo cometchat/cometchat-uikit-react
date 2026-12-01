@@ -780,3 +780,24 @@ describe('CometChatGroupMembers props', () => {
     });
   });
 });
+
+describe('CometChatGroupMembers layoutDirection', () => {
+  it('writes the prop as dir on the root, and no dir when unset', () => {
+    covers('CometChatGroupMembers.layoutDirection', 'ltr', 'rtl', 'default');
+    mockFetchNext.mockResolvedValue([]);
+    const { unmount } = render(
+      <CometChatGroupMembers group={createMockGroup()} layoutDirection="rtl" />
+    );
+    expect(document.querySelector('.cometchat-group-members')).toHaveAttribute('dir', 'rtl');
+    unmount();
+
+    const { unmount: unmountLtr } = render(
+      <CometChatGroupMembers group={createMockGroup()} layoutDirection="ltr" />
+    );
+    expect(document.querySelector('.cometchat-group-members')).toHaveAttribute('dir', 'ltr');
+    unmountLtr();
+
+    render(<CometChatGroupMembers group={createMockGroup()} />);
+    expect(document.querySelector('.cometchat-group-members')).not.toHaveAttribute('dir');
+  });
+});

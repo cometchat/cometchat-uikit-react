@@ -117,8 +117,9 @@
 
 .cometchat-message-composer__edit-preview-subtitle blockquote {
   margin: 0;
-  padding: 0 0 0 8px;
-  border-left: 3px solid var(--cometchat-neutral-color-300, #b0b0b0);
+  padding: 0;
+  padding-inline-start: 8px;
+  border-inline-start: 3px solid var(--cometchat-neutral-color-300, #b0b0b0);
   display: inline;
 }
 
@@ -138,7 +139,7 @@
 .cometchat-message-composer__edit-preview-close {
   position: absolute;
   top: var(--cometchat-padding-2, 8px);
-  right: var(--cometchat-padding-2, 8px);
+  inset-inline-end: var(--cometchat-padding-2, 8px);
   height: 20px;
   width: 20px;
   display: flex;
@@ -226,7 +227,7 @@
   gap: var(--cometchat-spacing-1, 4px);
   position: relative;
   background-color: var(--cometchat-background-color-03, #f5f5f5);
-  border-left: 3px solid var(--cometchat-primary-color, #6852d6);
+  border-inline-start: 3px solid var(--cometchat-primary-color, #6852d6);
   overflow: hidden;
   box-sizing: border-box;
 }
@@ -254,6 +255,16 @@
   white-space: nowrap;
 }
 
+/* The name takes its direction from its own text and is cut at its end, on the layout's start
+   side (index.css).
+   Right-to-left only, and with zero specificity: in a left-to-right layout the name is as it
+   was before RTL support, so an app's own text-align on the list or its container still
+   reaches it, and an app's rule on this class always wins (RTL). */
+:where(.cometchat-message-composer__reply-preview-sender:dir(rtl)) {
+  unicode-bidi: plaintext;
+  text-align: var(--cometchat-layout-start, start);
+}
+
 .cometchat-message-composer__reply-preview-subtitle {
   font: var(--cometchat-font-caption1-regular, 400 12px Roboto);
   color: var(--cometchat-text-color-secondary, #727272);
@@ -268,10 +279,28 @@
   width: 100%;
 }
 
+/* The quoted text takes its direction from its own text, as the message it quotes does, so an
+   English quote in a right-to-left composer keeps its full stop at the end ("Hello Alice.", not
+   ".Hello Alice") and is cut at its end. It stays on the layout's start side (index.css). The
+   same for the message being edited and a media message's caption.
+   Right-to-left only, and with zero specificity: in a left-to-right layout the text is as it
+   was before RTL support, so an app's own text-align on the list or its container still
+   reaches it, and an app's rule on this class always wins (RTL). */
+:where(
+    .cometchat-message-composer__reply-preview-subtitle:dir(rtl),
+    .cometchat-message-composer__edit-preview-subtitle:dir(rtl),
+    .cometchat-message-composer__reply-preview-caption:dir(rtl),
+    .cometchat-message-composer__edit-preview-caption:dir(rtl)
+  ) {
+  unicode-bidi: plaintext;
+  text-align: var(--cometchat-layout-start, start);
+}
+
 .cometchat-message-composer__reply-preview-subtitle blockquote {
   margin: 0;
-  padding: 0 0 0 8px;
-  border-left: 3px solid var(--cometchat-neutral-color-300, #b0b0b0);
+  padding: 0;
+  padding-inline-start: 8px;
+  border-inline-start: 3px solid var(--cometchat-neutral-color-300, #b0b0b0);
   display: inline;
 }
 
@@ -291,7 +320,7 @@
 .cometchat-message-composer__reply-preview-close {
   position: absolute;
   top: var(--cometchat-padding-2, 8px);
-  right: var(--cometchat-padding-2, 8px);
+  inset-inline-end: var(--cometchat-padding-2, 8px);
   height: 20px;
   width: 20px;
   display: flex;
@@ -435,6 +464,40 @@
   background: transparent;
 }
 
+/* Each line takes its direction from its own text, as in the message bubble: English typed in
+   a right-to-left layout runs left to right, and the caret stays after the last letter instead
+   of jumping to the far side. An empty line keeps the layout's direction, so the caret starts
+   next to the placeholder. Lines the editor adds are <div>s or <p>s. List items keep the list's
+   direction: their bullet or number is drawn in the text and would lose its spacing. */
+.cometchat-message-composer__input,
+.cometchat-message-composer__input :is(div, p, blockquote) {
+  unicode-bidi: plaintext;
+}
+
+/* A quote's text stays against its bar, which is on the layout's start side. */
+/* Zero specificity (:where), so a customer's text-align on quotes still wins. */
+:where(.cometchat-message-composer__input blockquote:dir(ltr)) {
+  text-align: left;
+}
+
+:where(.cometchat-message-composer__input blockquote:dir(rtl)) {
+  text-align: right;
+}
+
+@supports not selector(:dir(rtl)) {
+  :where([dir='rtl'] .cometchat-message-composer__input blockquote) {
+    text-align: right;
+  }
+}
+
+/* Code blocks read left to right in every language, as they do once sent. */
+.cometchat-message-composer__input pre,
+.cometchat-message-composer__input pre :is(div, p) {
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: left;
+}
+
 /* ==================== Rich Text Formatting (inside input) ==================== */
 
 /* Hide scrollbar for webkit browsers */
@@ -451,8 +514,8 @@
 .cometchat-message-composer__input blockquote {
   margin: 0;
   padding: 0;
-  padding-left: var(--cometchat-padding-3, 12px);
-  border-left: 4px solid var(--cometchat-neutral-color-300, #b0b0b0);
+  padding-inline-start: var(--cometchat-padding-3, 12px);
+  border-inline-start: 4px solid var(--cometchat-neutral-color-300, #b0b0b0);
   color: var(--cometchat-text-color-primary);
 }
 
@@ -544,7 +607,7 @@
 /* List items */
 .cometchat-message-composer__input li {
   display: list-item;
-  padding-left: 0;
+  padding-inline-start: 0;
 }
 
 /* Nested lists inside list items */
@@ -787,9 +850,9 @@
   display: none;
 }
 
-/* In multiline, push send button to the right */
+/* In multiline, push the send button to the end (right in LTR, left in RTL) */
 .cometchat-message-composer--multiline .cometchat-message-composer__send-button-wrapper {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 /* ==================== Icon Rendering ==================== */
@@ -880,7 +943,7 @@
   background: transparent;
   cursor: pointer;
   width: 100%;
-  text-align: left;
+  text-align: start;
   font: var(--cometchat-font-body-regular, 400 14px Roboto);
   color: var(--cometchat-text-color-primary, #141414);
 }
@@ -1259,7 +1322,7 @@
   background: transparent;
   cursor: pointer;
   width: 100%;
-  text-align: left;
+  text-align: start;
   font: var(--cometchat-font-body-regular, 400 14px Roboto);
   color: var(--cometchat-text-color-primary, #141414);
 }

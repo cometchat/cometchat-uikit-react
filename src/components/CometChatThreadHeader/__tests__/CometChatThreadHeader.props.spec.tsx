@@ -370,3 +370,19 @@ describe('CometChatThreadHeader props', () => {
     });
   });
 });
+
+describe('layoutDirection', () => {
+  it('writes the prop as dir on the root, and no dir when unset', () => {
+    covers('CometChatThreadHeader.layoutDirection', 'ltr', 'rtl', 'default');
+    const view = show({ layoutDirection: 'rtl' });
+    expect(document.querySelector('.cometchat-thread-header')).toHaveAttribute('dir', 'rtl');
+    view.unmount();
+
+    const ltr = show({ layoutDirection: 'ltr' });
+    expect(document.querySelector('.cometchat-thread-header')).toHaveAttribute('dir', 'ltr');
+    ltr.unmount();
+
+    show();
+    expect(document.querySelector('.cometchat-thread-header')).not.toHaveAttribute('dir');
+  });
+});

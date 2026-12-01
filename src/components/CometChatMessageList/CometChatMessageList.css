@@ -126,7 +126,7 @@
 .cometchat-message-list__scroll-to-bottom {
   position: absolute;
   bottom: 8px;
-  right: 12px;
+  inset-inline-end: 12px;
   z-index: 10;
   display: flex;
   padding: var(--cometchat-padding-2, 8px);
@@ -491,6 +491,7 @@
 .cometchat-message-list__offline-jump-to-latest {
   position: absolute;
   bottom: var(--cometchat-spacing-4, 16px);
+  /* Centred, so the same in both directions: stays physical (logical properties baseline). */
   left: 50%;
   transform: translateX(-50%);
   z-index: 2;

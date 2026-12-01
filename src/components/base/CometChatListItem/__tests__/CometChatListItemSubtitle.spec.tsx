@@ -19,6 +19,25 @@ function renderSubtitle(
 }
 
 describe('CometChatListItemSubtitle', () => {
+  // RTL: a plain-text subtitle takes its own direction on the layout's start side and is cut at
+  // its end; the modifier makes it a block so the ellipsis applies (rules checked in
+  // styles/__tests__/textDirection.spec.ts). A custom node keeps the flex row.
+  it('marks a plain-text subtitle as text', () => {
+    renderSubtitle({ className: 'mine' }, 'Hey, are you free for a quick call?');
+    expect(screen.getByText('Hey, are you free for a quick call?')).toHaveClass(
+      'cometchat-list-item__subtitle',
+      'cometchat-list-item__subtitle--text',
+      'mine'
+    );
+  });
+
+  it('leaves a custom subtitle node unmarked', () => {
+    renderSubtitle({}, <span>Typing...</span>);
+    const subtitle = screen.getByText('Typing...').parentElement;
+    expect(subtitle).toHaveClass('cometchat-list-item__subtitle');
+    expect(subtitle).not.toHaveClass('cometchat-list-item__subtitle--text');
+  });
+
   it('renders text children', () => {
     renderSubtitle({}, 'Online');
     expect(screen.getByText('Online')).toBeInTheDocument();

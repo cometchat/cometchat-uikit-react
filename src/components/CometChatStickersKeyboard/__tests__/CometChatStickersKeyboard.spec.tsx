@@ -89,6 +89,24 @@ describe('CometChatStickersKeyboard', () => {
     });
   });
 
+  describe('mouse wheel over the category tabs', () => {
+    // Scrolling down moves towards the last tab: scrollLeft grows in LTR and goes negative in RTL.
+    it.each([
+      ['ltr', 50],
+      ['rtl', -50],
+    ])('scrolling down in %s moves towards the end', (direction, expected) => {
+      render(<CometChatStickersKeyboard stickerData={mockData} onStickerClick={() => {}} />);
+      const tablist = screen.getByRole('tablist');
+      tablist.style.direction = direction;
+      const scrollTo = vi.fn();
+      tablist.scrollTo = scrollTo as unknown as typeof tablist.scrollTo;
+
+      fireEvent.wheel(tablist, { deltaY: 100 });
+
+      expect(scrollTo).toHaveBeenCalledWith({ left: expected, behavior: 'auto' });
+    });
+  });
+
   describe('keyboard selection of a category tab', () => {
     it.each(['Enter', ' '])('"%s" on a tab selects that category', key => {
       render(<CometChatStickersKeyboard stickerData={mockData} onStickerClick={() => {}} />);

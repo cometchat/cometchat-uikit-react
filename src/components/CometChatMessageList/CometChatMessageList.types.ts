@@ -739,6 +739,11 @@ export interface CometChatUseMessageListReturn {
  * composition. When children are omitted, Root renders the default layout.
  */
 export interface CometChatMessageListRootProps extends CometChatUseMessageListOptions {
+  /**
+   * Layout direction for this component and the components inside it. Overrides the global
+   * setting (`UIKitSettingsBuilder.setLayoutDirection()`). Unset: inherit.
+   */
+  layoutDirection?: 'ltr' | 'rtl';
   /** Children for compound composition. When omitted, renders default layout. */
   children?: ReactNode;
   /** Optional custom className appended to the root container. */

@@ -19,6 +19,10 @@ import { CometChat } from '@cometchat/chat-sdk-javascript';
 import type { CometChatCreatePollProps, CometChatPollOption } from './CometChatCreatePoll.types';
 import { useCometChatFrameContext } from '../../context/CometChatFrameContext';
 import { POLLS_CONSTANTS } from '../../constants/CometChatExtensionConstants';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatCreatePoll.css';
 import { useLocale } from '../../context/locale/LocaleContext';
 import { useOverlayContainer } from '../../context/OverlayContainerContext';
@@ -42,7 +46,9 @@ export const CometChatCreatePoll: React.FC<CometChatCreatePollProps> = ({
   answerHelpText,
   addAnswerText,
   createPollButtonText,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const { getLocalizedString } = useLocale();
   const effectiveTitle = title ?? getLocalizedString('polls_title');
   const effectiveQuestionPlaceholder =
@@ -191,124 +197,126 @@ export const CometChatCreatePoll: React.FC<CometChatCreatePollProps> = ({
 
   /** Portalled so the backdrop covers the app, not whichever positioned ancestor opened it. */
   return createPortal(
-    <div className={'cometchat-create-poll__backdrop'}>
-      <div
-        ref={modalRef}
-        className={'cometchat-create-poll'}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-      >
-        {/* Header */}
-        <div className={'cometchat-create-poll__header'}>
-          <h2 id={titleId} className={'cometchat-create-poll__header-title'}>
-            {effectiveTitle}
-          </h2>
-          <button
-            type="button"
-            className={'cometchat-create-poll__header-close'}
-            onClick={onClose}
-            aria-label={getLocalizedString('accessibility_close')}
-          />
-        </div>
-
-        {/* Body */}
-        <div className={'cometchat-create-poll__body'}>
-          {/* Question */}
-          <div className={'cometchat-create-poll__question'}>
-            <label className={'cometchat-create-poll__question-label'}>
-              {getLocalizedString('polls_question')}
-            </label>
-            <input
-              type="text"
-              className={'cometchat-create-poll__question-input'}
-              placeholder={effectiveQuestionPlaceholder}
-              value={question}
-              onChange={e => {
-                setQuestion(e.target.value);
-                if (errorMessage) setErrorMessage('');
-              }}
-              aria-required="true"
+    <CometChatLayoutDirectionScope direction={dir}>
+      <div dir={dir} className={'cometchat-create-poll__backdrop'}>
+        <div
+          ref={modalRef}
+          className={'cometchat-create-poll'}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+        >
+          {/* Header */}
+          <div className={'cometchat-create-poll__header'}>
+            <h2 id={titleId} className={'cometchat-create-poll__header-title'}>
+              {effectiveTitle}
+            </h2>
+            <button
+              type="button"
+              className={'cometchat-create-poll__header-close'}
+              onClick={onClose}
+              aria-label={getLocalizedString('accessibility_close')}
             />
           </div>
 
-          {/* Options */}
-          <div className={'cometchat-create-poll__options-wrapper'}>
-            <label className={'cometchat-create-poll__options-label'}>
-              {effectiveAnswerHelpText}
-            </label>
-            <div className={'cometchat-create-poll__options'}>
-              {options.map((option, i) => (
-                <div key={option.id} className={'cometchat-create-poll__option'}>
-                  <input
-                    type="text"
-                    className={'cometchat-create-poll__option-input'}
-                    placeholder={effectiveAnswerPlaceholder}
-                    value={option.value}
-                    onChange={e => {
-                      updateOption(i, e.target.value);
-                    }}
-                    ref={i === options.length - 1 ? lastInputRef : null}
-                    aria-required="true"
-                  />
-                  {options.length > 2 && (
-                    <button
-                      type="button"
-                      className={'cometchat-create-poll__option-remove'}
-                      onClick={() => {
-                        removeOption(i);
-                      }}
-                      aria-label={getLocalizedString('accessibility_remove_poll_option').replace(
-                        '{number}',
-                        String(i + 1)
-                      )}
-                    />
-                  )}
-                </div>
-              ))}
+          {/* Body */}
+          <div className={'cometchat-create-poll__body'}>
+            {/* Question */}
+            <div className={'cometchat-create-poll__question'}>
+              <label className={'cometchat-create-poll__question-label'}>
+                {getLocalizedString('polls_question')}
+              </label>
+              <input
+                type="text"
+                className={'cometchat-create-poll__question-input'}
+                placeholder={effectiveQuestionPlaceholder}
+                value={question}
+                onChange={e => {
+                  setQuestion(e.target.value);
+                  if (errorMessage) setErrorMessage('');
+                }}
+                aria-required="true"
+              />
             </div>
+
+            {/* Options */}
+            <div className={'cometchat-create-poll__options-wrapper'}>
+              <label className={'cometchat-create-poll__options-label'}>
+                {effectiveAnswerHelpText}
+              </label>
+              <div className={'cometchat-create-poll__options'}>
+                {options.map((option, i) => (
+                  <div key={option.id} className={'cometchat-create-poll__option'}>
+                    <input
+                      type="text"
+                      className={'cometchat-create-poll__option-input'}
+                      placeholder={effectiveAnswerPlaceholder}
+                      value={option.value}
+                      onChange={e => {
+                        updateOption(i, e.target.value);
+                      }}
+                      ref={i === options.length - 1 ? lastInputRef : null}
+                      aria-required="true"
+                    />
+                    {options.length > 2 && (
+                      <button
+                        type="button"
+                        className={'cometchat-create-poll__option-remove'}
+                        onClick={() => {
+                          removeOption(i);
+                        }}
+                        aria-label={getLocalizedString('accessibility_remove_poll_option').replace(
+                          '{number}',
+                          String(i + 1)
+                        )}
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                className={[
+                  'cometchat-create-poll__add-button',
+                  isAddDisabled ? 'cometchat-create-poll__add-button--disabled' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                disabled={isAddDisabled}
+                onClick={addOption}
+              >
+                + {effectiveAddAnswerText}
+              </button>
+            </div>
+          </div>
+
+          {/* Footer */}
+          <div className={'cometchat-create-poll__footer'}>
+            {errorMessage && (
+              <div className={'cometchat-create-poll__error'} role="alert" aria-live="assertive">
+                <span className={'cometchat-create-poll__error-icon'} aria-hidden="true" />
+                <span className={'cometchat-create-poll__error-text'}>{errorMessage}</span>
+              </div>
+            )}
             <button
               type="button"
               className={[
-                'cometchat-create-poll__add-button',
-                isAddDisabled ? 'cometchat-create-poll__add-button--disabled' : '',
+                'cometchat-create-poll__create-button',
+                !canCreate ? 'cometchat-create-poll__create-button--disabled' : '',
               ]
                 .filter(Boolean)
                 .join(' ')}
-              disabled={isAddDisabled}
-              onClick={addOption}
+              disabled={!canCreate}
+              onClick={() => {
+                void handleCreate();
+              }}
             >
-              + {effectiveAddAnswerText}
+              {isLoading ? 'Creating...' : effectiveCreateButtonText}
             </button>
           </div>
         </div>
-
-        {/* Footer */}
-        <div className={'cometchat-create-poll__footer'}>
-          {errorMessage && (
-            <div className={'cometchat-create-poll__error'} role="alert" aria-live="assertive">
-              <span className={'cometchat-create-poll__error-icon'} aria-hidden="true" />
-              <span className={'cometchat-create-poll__error-text'}>{errorMessage}</span>
-            </div>
-          )}
-          <button
-            type="button"
-            className={[
-              'cometchat-create-poll__create-button',
-              !canCreate ? 'cometchat-create-poll__create-button--disabled' : '',
-            ]
-              .filter(Boolean)
-              .join(' ')}
-            disabled={!canCreate}
-            onClick={() => {
-              void handleCreate();
-            }}
-          >
-            {isLoading ? 'Creating...' : effectiveCreateButtonText}
-          </button>
-        </div>
       </div>
-    </div>,
+    </CometChatLayoutDirectionScope>,
     overlayContainer
   );
 };

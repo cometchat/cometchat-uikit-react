@@ -46,7 +46,8 @@
   min-width: var(--cometchat-audio-bubble-card-min-width, 280px);
   height: 76px;
   box-sizing: border-box;
-  padding: 0 14px 0 8px;
+  padding-block: 0;
+  padding-inline: 8px 14px;
   border-radius: var(--cometchat-radius-2, 8px);
   background: transparent;
 }
@@ -240,7 +241,7 @@
 /* Chevron icon inside toggle */
 .cometchat-audios-bubble__toggle-icon {
   flex-shrink: 0;
-  margin-left: 4px;
+  margin-inline-start: 4px;
   transition: transform 0.2s ease;
 }
 

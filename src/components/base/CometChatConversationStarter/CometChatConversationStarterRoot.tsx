@@ -7,8 +7,10 @@ import type {
 import { CometChatConversationStarterContext } from './CometChatConversationStarter.context';
 import { CometChatConversationStarterItem } from './CometChatConversationStarterItem';
 import { useCometChatFrameContext } from '../../../context/CometChatFrameContext';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatConversationStarter.css';
 import { useLocale } from '../../../context/locale/LocaleContext';
+import { logicalArrowKey } from '../../../utils/layoutDirection';
 
 /**
  * Root container for conversation starters.
@@ -20,6 +22,7 @@ export const CometChatConversationStarterRoot: React.FC<CometChatConversationSta
   className,
   children,
 }) => {
+  const dir = useCometChatBaseLayoutDirection();
   const { getLocalizedString } = useLocale();
   const [state, setState] = useState<CometChatConversationStarterState>('loading');
   const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -78,9 +81,11 @@ export const CometChatConversationStarterRoot: React.FC<CometChatConversationSta
         const currentIndex = buttons.indexOf(getCurrentDocument().activeElement as HTMLElement);
         let nextIndex: number;
 
-        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        // In a right-to-left layout the next button is to the left.
+        const key = logicalArrowKey(e.key, root);
+        if (key === 'ArrowRight' || key === 'ArrowDown') {
           nextIndex = currentIndex < buttons.length - 1 ? currentIndex + 1 : 0;
-        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        } else if (key === 'ArrowLeft' || key === 'ArrowUp') {
           nextIndex = currentIndex > 0 ? currentIndex - 1 : buttons.length - 1;
         } else if (e.key === 'Home') {
           nextIndex = 0;
@@ -115,6 +120,7 @@ export const CometChatConversationStarterRoot: React.FC<CometChatConversationSta
         aria-live="polite"
         aria-busy={state === 'loading'}
         onKeyDown={handleKeyDown}
+        dir={dir}
       >
         {hasCustomChildren && children}
         {state === 'loaded' &&

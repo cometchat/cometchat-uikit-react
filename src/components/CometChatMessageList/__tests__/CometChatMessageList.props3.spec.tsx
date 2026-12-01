@@ -265,3 +265,32 @@ describe('CometChatMessageList props: the report dialog', () => {
     expect(within(await report(view.container)).getByRole('textbox')).toBeInTheDocument();
   });
 });
+
+describe('layoutDirection', () => {
+  it('writes the prop as dir on the root, and no dir when unset', () => {
+    covers('CometChatMessageList.layoutDirection', 'ltr', 'rtl', 'default');
+    showChat();
+    const view = render(
+      <Kit>
+        <CometChatMessageList user={asUser(bob)} layoutDirection="rtl" />
+      </Kit>
+    );
+    expect(document.querySelector('.cometchat-message-list')).toHaveAttribute('dir', 'rtl');
+    view.unmount();
+
+    const ltr = render(
+      <Kit>
+        <CometChatMessageList user={asUser(bob)} layoutDirection="ltr" />
+      </Kit>
+    );
+    expect(document.querySelector('.cometchat-message-list')).toHaveAttribute('dir', 'ltr');
+    ltr.unmount();
+
+    render(
+      <Kit>
+        <CometChatMessageList user={asUser(bob)} />
+      </Kit>
+    );
+    expect(document.querySelector('.cometchat-message-list')).not.toHaveAttribute('dir');
+  });
+});

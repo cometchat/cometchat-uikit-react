@@ -1,6 +1,7 @@
 import React, { useCallback } from 'react';
 import { useCometChatMessageListContext } from './CometChatMessageList.context';
 import { useLocale } from '../../context/locale/LocaleContext';
+import { formatLocaleNumber } from '../../resources/CometChatLocalize/dateFormat.utils';
 import './CometChatMessageList.css';
 
 export interface CometChatMessageListScrollToBottomProps {
@@ -16,7 +17,7 @@ export const CometChatMessageListScrollToBottom: React.FC<
 > = ({ scrollContainerRef }) => {
   const { isAtBottom, newMessageCount, unreadCount, isLoading, hasReachedLatest, scrollToBottom } =
     useCometChatMessageListContext();
-  const { getLocalizedString } = useLocale();
+  const { getLocalizedString, dateLocaleLanguage } = useLocale();
 
   // Show the higher of newMessageCount (real-time) or unreadCount (from conversation/mark-as-unread)
   const badgeCount = Math.max(newMessageCount, unreadCount);
@@ -63,7 +64,10 @@ export const CometChatMessageListScrollToBottom: React.FC<
       <div className={'cometchat-message-list__scroll-to-bottom-icon'} />
       {badgeCount > 0 && (
         <span className={'cometchat-message-list__scroll-to-bottom-badge'}>
-          {badgeCount > 999 ? '999+' : String(badgeCount)}
+          {/* In the locale's digits ("٥" in Arabic), like the dates. */}
+          {badgeCount > 999
+            ? `${formatLocaleNumber(999, dateLocaleLanguage)}+`
+            : formatLocaleNumber(badgeCount, dateLocaleLanguage)}
         </span>
       )}
     </div>

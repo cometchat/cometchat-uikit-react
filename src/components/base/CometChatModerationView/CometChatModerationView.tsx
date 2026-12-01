@@ -1,6 +1,7 @@
 import React from 'react';
 import type { CometChatModerationViewProps } from './CometChatModerationView.types';
 import { useLocale } from '../../../context/locale/LocaleContext';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatModerationView.css';
 
 /**
@@ -15,13 +16,14 @@ export const CometChatModerationView: React.FC<CometChatModerationViewProps> = (
   message,
   className,
 }) => {
+  const dir = useCometChatBaseLayoutDirection();
   const { getLocalizedString } = useLocale();
   const text = message ?? getLocalizedString('moderation_block_message');
 
   const classes = ['cometchat-moderation-view', className].filter(Boolean).join(' ');
 
   return (
-    <div className={classes} role="status" aria-live="polite">
+    <div dir={dir} className={classes} role="status" aria-live="polite">
       <span className={'cometchat-moderation-view__icon'} aria-hidden="true" />
       <p className={'cometchat-moderation-view__message'}>{text}</p>
     </div>

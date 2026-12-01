@@ -635,6 +635,16 @@ describe('CometChatAIAssistantChat', () => {
       expect(m.composerCtx.sendMessage).toHaveBeenCalledTimes(3);
     });
 
+    it('mirrors the send arrow in RTL, but not the stop square shown while streaming', () => {
+      renderChat();
+      const icon = () => sendButton().querySelector('.cometchat-ai-assistant-chat__send-button-icon');
+      expect(icon()).toHaveClass('cometchat-icon--mirror');
+      act(() => {
+        startStreamingMessage(AGENT_UID, 1);
+      });
+      expect(icon()).not.toHaveClass('cometchat-icon--mirror');
+    });
+
     it('is not highlighted when there is nothing to send', () => {
       m.composerCtx.canSend = false;
       renderChat();

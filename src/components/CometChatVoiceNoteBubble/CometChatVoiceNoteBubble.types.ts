@@ -15,4 +15,9 @@ export interface CometChatVoiceNoteBubbleProps {
   textFormatters?: CometChatTextFormatter[];
   /** Optional custom className. */
   className?: string;
+  /**
+   * Layout direction for this component and the components inside it. Overrides the global
+   * setting (`UIKitSettingsBuilder.setLayoutDirection()`). Unset: inherit.
+   */
+  layoutDirection?: 'ltr' | 'rtl';
 }

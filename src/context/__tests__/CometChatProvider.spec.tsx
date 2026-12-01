@@ -64,6 +64,19 @@ vi.mock('../locale/LocaleProvider', () => ({
     </div>
   ),
 }));
+vi.mock('../LayoutDirectionContext', () => ({
+  CometChatLayoutDirectionProvider: ({
+    layoutDirection,
+    children,
+  }: {
+    layoutDirection: unknown;
+    children: React.ReactNode;
+  }) => (
+    <div data-testid="layout-direction" data-layout-direction={String(layoutDirection)}>
+      {children}
+    </div>
+  ),
+}));
 vi.mock('../CometChatEventsProvider', () => ({
   CometChatEventsProvider: ({ children }: { children: React.ReactNode }) => (
     <div data-testid="events-provider">{children}</div>
@@ -137,6 +150,29 @@ describe('CometChatProvider', () => {
     );
     expect(screen.getByTestId('theme')).toHaveAttribute('data-theme', 'dark');
     expect(screen.getByTestId('locale')).toHaveAttribute('data-locale', 'fr');
+  });
+
+  it('passes layoutDirection through, and leaves it unset when not given', () => {
+    const { rerender } = render(
+      <CometChatProvider layoutDirection="rtl">
+        <span>c</span>
+      </CometChatProvider>
+    );
+    expect(screen.getByTestId('layout-direction')).toHaveAttribute(
+      'data-layout-direction',
+      'rtl'
+    );
+
+    rerender(
+      <CometChatProvider>
+        <span>c</span>
+      </CometChatProvider>
+    );
+    // Unset, so the init setting (UIKitSettingsBuilder.setLayoutDirection) still applies.
+    expect(screen.getByTestId('layout-direction')).toHaveAttribute(
+      'data-layout-direction',
+      'undefined'
+    );
   });
 
   it('wraps children in CometChatEventsProvider only when the UIKit is initialized', () => {

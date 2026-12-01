@@ -47,7 +47,7 @@ export async function waitForChatOpen(
  * whatever runs next.
  */
 export async function selectGroupByName(page: Page, name: string): Promise<void> {
-  const groupsTab = page.locator('.cometchat-tab-component__tab:has-text("Groups")').first();
+  const groupsTab = page.locator('.cometchat-tab-component__tab[data-tab-id="groups"]').first();
   await groupsTab.click();
   await page.waitForSelector('.cometchat-groups__item', { timeout: 30_000 });
 
@@ -81,7 +81,7 @@ export async function selectGroupByName(page: Page, name: string): Promise<void>
 
 /** Open Bob Smith's 1:1 chat via Users tab */
 export async function openBobChat(page: Page): Promise<void> {
-  const usersTab = page.locator('.cometchat-tab-component__tab:has-text("Users")').first();
+  const usersTab = page.locator('.cometchat-tab-component__tab[data-tab-id="users"]').first();
   await usersTab.click();
   await page.waitForSelector('.cometchat-users__item', { timeout: 30_000 });
 
@@ -119,7 +119,7 @@ export async function openStrategyChat(page: Page): Promise<void> {
 
 /** Open Strategy group chat via Conversations tab (should be at top after seed) */
 export async function openStrategyChatFromConversations(page: Page): Promise<void> {
-  const chatsTab = page.locator('.cometchat-tab-component__tab:has-text("Chats")').first();
+  const chatsTab = page.locator('.cometchat-tab-component__tab[data-tab-id="chats"]').first();
   await chatsTab.click();
   await page.waitForSelector('.cometchat-conversations__item', { timeout: 30_000 });
 
@@ -146,7 +146,7 @@ export async function openCICDChat(page: Page): Promise<void> {
 
 /** Open AI Agent chat from conversations (skip-safe — returns false if not found) */
 export async function openAIAgentChat(page: Page): Promise<boolean> {
-  const chatsTab = page.locator('.cometchat-tab-component__tab:has-text("Chats")').first();
+  const chatsTab = page.locator('.cometchat-tab-component__tab[data-tab-id="chats"]').first();
   await chatsTab.click();
   await page.waitForSelector('.cometchat-conversations__item', { timeout: 30_000 });
 

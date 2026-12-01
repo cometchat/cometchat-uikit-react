@@ -45,7 +45,7 @@ export const CometChatUsersEmptyState: React.FC<CometChatUsersEmptyStateProps> =
               {getLocalizedString('user_empty_title')}
             </div>
             <div className={'cometchat-users__empty-state-subtitle'}>
-              There are no users available at the moment.
+              {getLocalizedString('user_empty_state_subtitle')}
             </div>
           </>
         ))}

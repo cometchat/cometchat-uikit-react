@@ -1,7 +1,10 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
+import { CometChatLayoutDirectionScope } from '../../../../context/LayoutDirectionContext';
 import { CometChatFullScreenViewer } from '../CometChatFullScreenViewer';
 import type { CometChatMediaAttachment } from '../CometChatFullScreenViewer.types';
+import { LocaleContext } from '../../../../context/locale/LocaleContext';
+import { arabicLocaleContext } from '../../../../testing/locale';
 
 function renderViewer(props: Partial<Parameters<typeof CometChatFullScreenViewer.Root>[0]> = {}) {
   const defaultProps = {
@@ -126,6 +129,24 @@ describe('CometChatFullScreenViewer', () => {
   it('gallery mode: displays index counter', () => {
     renderViewer({ attachments: galleryAttachments, startIndex: 1, url: undefined });
     expect(screen.getByText('2 of 3')).toBeInTheDocument();
+  });
+
+  // RTL QA: the counter read "of 5 1" in the Arabic UI (hard-coded English, laid out right to
+  // left). It is translated, with the numbers in the UI language's digits, isolated.
+  it('gallery mode: the index counter is in the UI language, in its digits', () => {
+    const { container } = render(
+      <LocaleContext.Provider value={arabicLocaleContext}>
+        <CometChatFullScreenViewer.Root
+          onClose={vi.fn()}
+          mediaType="image"
+          attachments={galleryAttachments}
+          startIndex={0}
+        />
+      </LocaleContext.Provider>
+    );
+    expect(container.ownerDocument.querySelector('.cometchat-fullscreen-viewer__index-display')?.textContent).toBe(
+      '\u2068١\u2069 من \u2068٣\u2069'
+    );
   });
 
   it('gallery mode: calls onIndexChange when navigating', () => {
@@ -253,5 +274,48 @@ describe('CometChatFullScreenViewer', () => {
       restore(video, 'videoWidth', saved.videoWidth);
       restore(video, 'videoHeight', saved.videoHeight);
     }
+  });
+});
+
+describe('players stay left-to-right (RTL plan RE4.1, QA row 31)', () => {
+  const inRtl = (mediaType: 'video' | 'audio', url: string) =>
+    render(
+      <CometChatLayoutDirectionScope direction="rtl">
+        <CometChatFullScreenViewer.Root onClose={vi.fn()} url={url} mediaType={mediaType} />
+      </CometChatLayoutDirectionScope>
+    );
+
+  it('the viewer follows the opener, but its video player stays LTR', () => {
+    inRtl('video', 'https://example.com/video.mp4');
+    expect(screen.getByRole('dialog')).toHaveAttribute('dir', 'rtl');
+    expect(document.querySelector('video')).toHaveAttribute('dir', 'ltr');
+  });
+
+  it('the viewer follows the opener, but its audio player stays LTR', () => {
+    inRtl('audio', 'https://example.com/audio.mp3');
+    expect(document.querySelector('audio')).toHaveAttribute('dir', 'ltr');
+  });
+
+  it('the players are LTR with nothing set too (QA row 32)', () => {
+    renderViewer({ url: 'https://example.com/video.mp4', mediaType: 'video' });
+    expect(document.querySelector('video')).toHaveAttribute('dir', 'ltr');
+  });
+});
+
+describe('gallery arrows in RTL (RE2.1)', () => {
+  it('marks the prev and next arrows to mirror', () => {
+    renderViewer({
+      url: undefined,
+      attachments: [
+        { url: 'https://example.com/a.jpg', type: 'image', name: 'a.jpg' },
+        { url: 'https://example.com/b.jpg', type: 'image', name: 'b.jpg' },
+      ],
+    });
+    expect(document.querySelector('.cometchat-fullscreen-viewer__nav-icon-prev')).toHaveClass(
+      'cometchat-icon--mirror'
+    );
+    expect(document.querySelector('.cometchat-fullscreen-viewer__nav-icon-next')).toHaveClass(
+      'cometchat-icon--mirror'
+    );
   });
 });

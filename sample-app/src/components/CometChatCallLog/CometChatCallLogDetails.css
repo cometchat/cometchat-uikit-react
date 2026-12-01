@@ -217,3 +217,8 @@
   width: 100%;
   overflow: hidden;
 }
+
+/* A back arrow points the other way in a right-to-left layout. */
+.cometchat-call-log-details__header-back:dir(rtl) {
+  transform: scaleX(-1);
+}

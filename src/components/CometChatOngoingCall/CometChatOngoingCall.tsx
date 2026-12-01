@@ -7,6 +7,7 @@ import { useGlobalConfig } from '../../context/GlobalConfigContext';
 import { useLocale } from '../../context/locale/LocaleContext';
 import { useCometChatEvents } from '../../hooks/useCometChatEvents';
 import { useOverlayContainer } from '../../context/OverlayContainerContext';
+import { useCometChatLayoutDirection } from '../../context/LayoutDirectionContext';
 import './CometChatOngoingCall.css';
 
 /**
@@ -28,7 +29,9 @@ export const CometChatOngoingCall: React.FC<CometChatOngoingCallProps> = ({
   onCallEnded,
   onError,
   className,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const { getLocalizedString } = useLocale();
   const overlayContainer = useOverlayContainer();
   const callScreenFrameRef = useRef<HTMLDivElement | null>(null);
@@ -200,8 +203,11 @@ export const CometChatOngoingCall: React.FC<CometChatOngoingCallProps> = ({
   const rootClass = ['cometchat-ongoing-call', className].filter(Boolean).join(' ');
 
   return createPortal(
-    <div className="cometchat-call-overlay cometchat-call-overlay--ongoing">
+    <div dir={dir} className="cometchat-call-overlay cometchat-call-overlay--ongoing">
+      {/* The call screen is the Calls SDK's own UI: always left to right, never mirrored by the
+          kit's direction or the page's. */}
       <div
+        dir="ltr"
         className={rootClass}
         ref={callScreenFrameRef}
         style={{

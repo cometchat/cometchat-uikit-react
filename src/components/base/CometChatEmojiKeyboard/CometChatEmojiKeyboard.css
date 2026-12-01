@@ -153,7 +153,7 @@
     var(--cometchat-font-body-regular, 400 14px Roboto)
   );
   line-height: 120%;
-  text-align: left;
+  text-align: start;
   padding: var(--cometchat-padding-1, 4px) 0;
 }
 

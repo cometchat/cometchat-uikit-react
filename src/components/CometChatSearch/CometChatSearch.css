@@ -443,7 +443,7 @@
   background: none;
   border: none;
   cursor: pointer;
-  text-align: left;
+  text-align: start;
 }
 
 .cometchat-search__conversations-see-more:hover {
@@ -534,6 +534,17 @@
   white-space: nowrap;
 }
 
+/* The name takes its direction from its own text, so a long English name in a right-to-left list
+   keeps its start and is cut at its end with "…", as in the conversation results above it; it
+   stays on the layout's start side (index.css), not its own text's.
+   Right-to-left only, and with zero specificity: in a left-to-right layout the name is as it
+   was before RTL support, so an app's own text-align on the list or its container still
+   reaches it, and an app's rule on this class always wins (RTL). */
+:where(.cometchat-search__messages-list-item-title:dir(rtl)) {
+  unicode-bidi: plaintext;
+  text-align: var(--cometchat-layout-start, start);
+}
+
 .cometchat-search__messages-list-item-subtitle {
   font: var(--cometchat-font-body-regular);
   color: var(--cometchat-text-color-secondary, #727272);
@@ -545,10 +556,15 @@
   gap: 4px;
 }
 
+/* Carries the message's own dir (RE3.2), so a long English text in a right-to-left list keeps its
+   start ("You:", the type icon) and is cut at its end with "…". Only the text shrinks
+   (min-width: 0): it never spills out of the row on its start side, and a short one sits on the
+   list's start side, where the row places it (RTL). Inline, not flex, so the ellipsis applies. */
 .cometchat-search__messages-list-item-subtitle-content {
-  display: flex;
-  align-items: center;
-  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Thread icon in search message subtitle */
@@ -566,12 +582,15 @@
   mask-size: contain;
 }
 
-/* Media type icons in search subtitle */
+/* Media type icons in search subtitle. Inline in the text: centred on it and 2px before the
+   text that follows, as they were as flex items. */
 .cometchat-search__messages-subtitle-icon {
   height: 16px;
   width: 16px;
   display: inline-flex;
   flex-shrink: 0;
+  vertical-align: text-bottom;
+  margin-inline-end: 2px;
   background: var(--cometchat-icon-color-secondary, #a1a1a1);
   -webkit-mask-size: contain;
   mask-size: contain;
@@ -597,6 +616,42 @@
   mask: url('../../assets/conversations_file-message.svg') center center no-repeat;
 }
 
+/* The icon sits in the message's own-direction text, so its own :dir() is the text's (ltr for an
+   English message). A directional one (the videocam) mirrors with the list's direction instead
+   (RE2.1). */
+.cometchat-search__messages-list-item-subtitle:dir(rtl)
+  .cometchat-search__messages-subtitle-icon.cometchat-icon--mirror {
+  transform: scaleX(-1);
+}
+
+.cometchat-search__messages-list-item-subtitle:dir(ltr)
+  .cometchat-search__messages-subtitle-icon.cometchat-icon--mirror {
+  transform: none;
+}
+
+/* Browsers without :dir() (Chrome < 120, Safari < 16.4): only a [dir] above the subtitle (the
+   list's) counts. The message text's own dir="rtl" is below it, so without the first rule the
+   index.css fallback would mirror the icon of an Arabic message in a left-to-right list. */
+@supports not selector(:dir(rtl)) {
+  .cometchat-search__messages-list-item-subtitle
+    .cometchat-search__messages-subtitle-icon.cometchat-icon--mirror {
+    transform: none;
+  }
+
+  [dir='rtl']
+    .cometchat-search__messages-list-item-subtitle
+    .cometchat-search__messages-subtitle-icon.cometchat-icon--mirror {
+    transform: scaleX(-1);
+  }
+
+  [dir='rtl']
+    [dir='ltr']
+    .cometchat-search__messages-list-item-subtitle
+    .cometchat-search__messages-subtitle-icon.cometchat-icon--mirror {
+    transform: none;
+  }
+}
+
 .cometchat-search__messages-see-more {
   padding: var(--cometchat-padding-3, 12px) var(--cometchat-padding-4, 16px);
   display: flex;
@@ -606,7 +661,7 @@
   background: none;
   border: none;
   cursor: pointer;
-  text-align: left;
+  text-align: start;
 }
 
 .cometchat-search__messages-see-more:hover {

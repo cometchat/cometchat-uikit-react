@@ -2,12 +2,15 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { CometChat } from '@cometchat/chat-sdk-javascript';
 import { CometChatPollBubble } from '../CometChatPollBubble';
+import { covers } from '../../../testing/covers';
 
-// Localization — return the raw key so assertions stay stable.
+// Localization — return the raw key so assertions stay stable. A test can switch the digits' locale.
+const locale = vi.hoisted(() => ({ dateLocaleLanguage: 'en-us' }));
 vi.mock('../../../hooks/useLocale', () => ({
   useLocale: () => ({
     getLocalizedString: (key: string) => key,
     language: 'en-us',
+    dateLocaleLanguage: locale.dateLocaleLanguage,
   }),
 }));
 
@@ -89,6 +92,19 @@ describe('CometChatPollBubble', () => {
     expect(screen.getByText('1')).toBeInTheDocument();
   });
 
+  // RTL QA: poll vote counts stayed in Latin digits in the Arabic UI.
+  it("writes the vote counts in the UI language's digits", () => {
+    locale.dateLocaleLanguage = 'ar-u-nu-arab';
+    try {
+      const { container } = render(<CometChatPollBubble message={mockMsg()} />);
+      expect(
+        [...container.querySelectorAll('.cometchat-poll-bubble__option-count')].map(c => c.textContent)
+      ).toEqual(['٢', '١']);
+    } finally {
+      locale.dateLocaleLanguage = 'en-us';
+    }
+  });
+
   it('marks the option voted by the logged-in user as checked', () => {
     // Logged-in user u1 voted option "1" (React) in the mock results.
     mockLoggedInUser = { getUid: () => 'u1', getName: () => 'A', getAvatar: () => '' };
@@ -137,5 +153,36 @@ describe('CometChatPollBubble', () => {
       expect(live).toHaveTextContent('accessibility_vote_submitted');
     });
     callExtension.mockRestore();
+  });
+});
+
+describe('layoutDirection', () => {
+  it('writes dir on the root element when layoutDirection is set', () => {
+    covers('CometChatPollBubble.layoutDirection', 'ltr', 'rtl');
+    const ltr = render(<CometChatPollBubble message={mockMsg()} layoutDirection="ltr" />);
+    expect(ltr.container.querySelector('.cometchat-poll-bubble')).toHaveAttribute('dir', 'ltr');
+
+    const { container } = render(<CometChatPollBubble message={mockMsg()} layoutDirection="rtl" />);
+    expect(container.querySelector('.cometchat-poll-bubble')).toHaveAttribute('dir', 'rtl');
+  });
+
+  it('writes no dir when layoutDirection is not set', () => {
+    covers('CometChatPollBubble.layoutDirection', 'default');
+    const { container } = render(<CometChatPollBubble message={mockMsg()} />);
+    expect(container.querySelector('.cometchat-poll-bubble')).toBeInTheDocument();
+    expect(container.querySelector('.cometchat-poll-bubble')).not.toHaveAttribute('dir');
+  });
+
+  it('isolates the question and each option, so each keeps its own order in a right-to-left layout', () => {
+    const { container } = render(<CometChatPollBubble message={mockMsg()} layoutDirection="rtl" />);
+    const texts = [
+      container.querySelector('.cometchat-poll-bubble__question'),
+      ...Array.from(container.querySelectorAll('.cometchat-poll-bubble__option-text')),
+    ];
+    expect(texts.length).toBeGreaterThan(1);
+    texts.forEach(el => {
+      expect(el?.textContent).not.toBe('');
+      expect(el?.querySelector('bdi')).toHaveTextContent(el?.textContent ?? '');
+    });
   });
 });

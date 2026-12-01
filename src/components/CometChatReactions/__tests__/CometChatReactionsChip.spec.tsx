@@ -4,6 +4,8 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { CometChatReactionsChip } from '../CometChatReactionsChip';
 import { CometChatReactionsContext } from '../CometChatReactions.context';
 import type { CometChatReactionsContextValue } from '../CometChatReactions.types';
+import { LocaleContext } from '../../../context/locale/LocaleContext';
+import { arabicLocaleContext } from '../../../testing/locale';
 
 vi.mock('@cometchat/chat-sdk-javascript', () => ({
   CometChat: {
@@ -73,6 +75,18 @@ describe('CometChatReactionsChip', () => {
   it('renders the count', () => {
     renderChip(buildReactionCount('👍', 3));
     expect(screen.getByText('3')).toBeInTheDocument();
+  });
+
+  // RTL QA: reaction counts stayed in Latin digits in the Arabic UI.
+  it("writes the count in the UI language's digits", () => {
+    render(
+      <LocaleContext.Provider value={arabicLocaleContext}>
+        <CometChatReactionsContext.Provider value={createMockContext()}>
+          <CometChatReactionsChip reaction={buildReactionCount('👍', 12)} />
+        </CometChatReactionsContext.Provider>
+      </LocaleContext.Provider>
+    );
+    expect(screen.getByText('١٢')).toHaveClass('cometchat-reactions__chip-count');
   });
 
   it('renders as a button element', () => {

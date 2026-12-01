@@ -8,6 +8,7 @@ import { CometChatMarkdownFormatter } from '../../formatters/CometChatMarkdownFo
 import { CometChatUrlFormatter } from '../../formatters/CometChatUrlFormatter';
 import { applyDisplayFormatters } from '../../formatters/applyDisplayFormatters';
 import type { CometChatTextFormatter } from '../../formatters/CometChatTextFormatter';
+import { MIRROR_ICON_CLASS, isMirroredMessageIcon } from '../../utils/mirroredIcons';
 
 /**
  * Sanitizes HTML for safe rendering in the reply preview.
@@ -387,6 +388,7 @@ export const CometChatMessageReplyPreview: React.FC<CometChatMessageReplyPreview
             className={[
               'cometchat-message-reply-preview__subtitle-icon',
               `cometchat-message-reply-preview__subtitle-icon-${iconClass}`,
+              isMirroredMessageIcon(iconClass) ? MIRROR_ICON_CLASS : '',
             ]
               .filter(Boolean)
               .join(' ')}

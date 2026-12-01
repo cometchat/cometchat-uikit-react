@@ -10,7 +10,15 @@ import { downloadWithProgress } from '../../utils/downloadWithProgress';
 import { getBubbleAlignment } from '../../utils/getBubbleAlignment';
 import { useLoggedInUser } from '../../hooks/useLoggedInUser';
 import { useLocale } from '../../context/locale/LocaleContext';
+import {
+  formatLocaleDateTime,
+  formatLocaleNumber,
+} from '../../resources/CometChatLocalize/dateFormat.utils';
 import { extractImageAttachments, extractCaption } from './CometChatImageBubble.utils';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatImageBubble.css';
 import { fillTemplate } from '../../utils/fillTemplate';
 
@@ -136,8 +144,10 @@ export const CometChatImageBubble: React.FC<CometChatImageBubbleProps> = ({
   className,
   placeholderImage,
   onImageClicked,
+  layoutDirection,
 }) => {
-  const { getLocalizedString } = useLocale();
+  const dir = useCometChatLayoutDirection(layoutDirection);
+  const { getLocalizedString, dateLocaleLanguage, timezone } = useLocale();
   const [showGalleryViewer, setShowGalleryViewer] = useState(false);
   const [galleryStartIndex, setGalleryStartIndex] = useState(0);
 
@@ -285,8 +295,10 @@ export const CometChatImageBubble: React.FC<CometChatImageBubbleProps> = ({
         style={{ backgroundImage: `url(${fourthAttachment.url})` }}
       >
         <div className={'cometchat-image-bubble__overflow-overlay'}>
-          <span className={'cometchat-image-bubble__overflow-text'} aria-hidden="true">
-            +{overflowCount}
+          {/* dir="ltr": "+2" keeps the plus in front in a right-to-left layout (RTL); the number is
+              in the locale's digits ("+٢" in Arabic), like the dates. */}
+          <span className={'cometchat-image-bubble__overflow-text'} dir="ltr" aria-hidden="true">
+            +{formatLocaleNumber(overflowCount, dateLocaleLanguage)}
           </span>
         </div>
       </div>
@@ -356,37 +368,43 @@ export const CometChatImageBubble: React.FC<CometChatImageBubbleProps> = ({
   };
 
   return (
-    <div className={rootClasses}>
-      {renderContent()}
+    <CometChatLayoutDirectionScope direction={dir}>
+      <div dir={dir} className={rootClasses}>
+        {renderContent()}
 
-      {/* Caption rendered via CometChatTextBubble */}
-      {caption && (
-        <div className={'cometchat-image-bubble__caption'}>
-          <CometChatTextBubble
-            text={caption}
-            isSentByMe={isSentByMe}
-            textFormatters={textFormatters}
-            message={message}
-          />
-        </div>
-      )}
+        {/* Caption rendered via CometChatTextBubble */}
+        {caption && (
+          <div className={'cometchat-image-bubble__caption'}>
+            <CometChatTextBubble
+              text={caption}
+              isSentByMe={isSentByMe}
+              textFormatters={textFormatters}
+              message={message}
+            />
+          </div>
+        )}
 
-      {/* Fullscreen Gallery Viewer (lazy-loaded) */}
-      {showGalleryViewer && (
-        <Suspense fallback={null}>
-          <LazyCometChatFullScreenViewer
-            onClose={handleCloseViewer}
-            attachments={viewerAttachments}
-            startIndex={galleryStartIndex}
-            senderName={senderName}
-            senderAvatar={message.getSender().getAvatar() || undefined}
-            sentAt={new Date(message.getSentAt() * 1000).toLocaleString()}
-            onDownload={handleDownload}
-            mediaType="image"
-          />
-        </Suspense>
-      )}
-    </div>
+        {/* Fullscreen Gallery Viewer (lazy-loaded) */}
+        {showGalleryViewer && (
+          <Suspense fallback={null}>
+            <LazyCometChatFullScreenViewer
+              onClose={handleCloseViewer}
+              attachments={viewerAttachments}
+              startIndex={galleryStartIndex}
+              senderName={senderName}
+              senderAvatar={message.getSender().getAvatar() || undefined}
+              // In the kit's locale and timezone, like the kit's other dates (not the browser's).
+              sentAt={formatLocaleDateTime(message.getSentAt(), {
+                locale: dateLocaleLanguage,
+                timezone,
+              })}
+              onDownload={handleDownload}
+              mediaType="image"
+            />
+          </Suspense>
+        )}
+      </div>
+    </CometChatLayoutDirectionScope>
   );
 };
 

@@ -304,3 +304,20 @@ describe('CometChatAIAssistantBubble', () => {
     expect(screen.getByRole('button').getAttribute('title')).toBe('ai_copied');
   });
 });
+
+describe('layoutDirection', () => {
+  it('writes dir on the root element when layoutDirection is set', () => {
+    const { container } = render(
+      <CometChatAIAssistantBubble message={makeAssistantMessage('hi')} layoutDirection="rtl" />
+    );
+    expect(container.querySelector('.cometchat-ai-assistant-bubble')).toHaveAttribute('dir', 'rtl');
+  });
+
+  it('writes no dir when layoutDirection is not set', () => {
+    const { container } = render(
+      <CometChatAIAssistantBubble message={makeAssistantMessage('hi')} />
+    );
+    expect(container.querySelector('.cometchat-ai-assistant-bubble')).toBeInTheDocument();
+    expect(container.querySelector('.cometchat-ai-assistant-bubble')).not.toHaveAttribute('dir');
+  });
+});

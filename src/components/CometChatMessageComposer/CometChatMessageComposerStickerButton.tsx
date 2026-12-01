@@ -10,6 +10,7 @@ import { CometChatMessageStatus } from '../../context/CometChatEvents.types';
 import stickerIcon from '../../assets/sticker.svg';
 import stickerFillIcon from '../../assets/sticker_fill.svg';
 import './CometChatMessageComposer.css';
+import { MIRROR_ICON_CLASS } from '../../utils/mirroredIcons';
 import { isOfflineOn } from '../../utils/offline/gate';
 import { sendWithState } from '../../utils/offline/send';
 
@@ -185,7 +186,7 @@ export const CometChatMessageComposerStickerButton: React.FC<{ className?: strin
             width={24}
             height={24}
             draggable={false}
-            className={'cometchat-message-composer__button-icon'}
+            className={`cometchat-message-composer__button-icon ${MIRROR_ICON_CLASS}`}
           />
         </button>
       }

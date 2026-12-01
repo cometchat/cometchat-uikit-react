@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { CometChat } from '@cometchat/chat-sdk-javascript';
 import { CometChatAvatar, usePublishEvent, useLocale } from '@cometchat/chat-uikit-react';
 import './CometChatJoinGroup.css';
+import { localizeCount } from '../../utils/localizeCount';
 
 interface CometChatJoinGroupProps {
   group: CometChat.Group;
@@ -21,7 +22,7 @@ export const CometChatJoinGroup = ({
   const [isJoining, setIsJoining] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const publish = usePublishEvent();
-  const { getLocalizedString } = useLocale();
+  const { getLocalizedString, language } = useLocale();
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -89,7 +90,7 @@ export const CometChatJoinGroup = ({
             onClick={onClose}
             role="button"
             tabIndex={0}
-            aria-label="Close"
+            aria-label={getLocalizedString('close')}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 onClose();
@@ -106,7 +107,7 @@ export const CometChatJoinGroup = ({
               {group.getName()}
             </div>
             <div className="cometchat-join-group__members">
-              {`${group.getMembersCount()} ${getLocalizedString('members')}`}
+              {localizeCount(getLocalizedString, language, 'group_member_count', group.getMembersCount())}
             </div>
           </div>
         </div>

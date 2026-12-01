@@ -16,6 +16,7 @@ export type TDateTimeParser = (input?: TDateTimeParserInput) => Date;
 export type MissingKeyHandler = (key: string) => string | undefined;
 
 export type SupportedLanguage =
+  | 'ar'
   | 'en-us'
   | 'en-gb'
   | 'de'

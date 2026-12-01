@@ -194,6 +194,7 @@ vi.mock('../../base/CometChatMediaRecorder/CometChatMediaRecorder', () => {
       ErrorView: () => null,
       RecordingView: Pass,
       PreviewView: Pass,
+      Strip: Pass,
     },
   };
 });
@@ -1486,7 +1487,7 @@ describe('CometChatMessageComposerRoot behaviour', () => {
     });
 
     describe('link popover', () => {
-      function clickLinkInEditor() {
+      function clickLinkInEditor(linkRight?: number) {
         renderEditorWithText('see docs');
         const atLink = document.createRange();
         mocks.savedSelection = atLink;
@@ -1496,7 +1497,7 @@ describe('CometChatMessageComposerRoot behaviour', () => {
         const onLinkClick = rte().onLinkClick;
         if (!onLinkClick) throw new Error('link clicks are not wired');
         act(() => {
-          onLinkClick('https://docs.example.com', 'docs', 100, 250);
+          onLinkClick('https://docs.example.com', 'docs', 100, 250, linkRight);
         });
         return atLink;
       }
@@ -1509,6 +1510,38 @@ describe('CometChatMessageComposerRoot behaviour', () => {
         // left: 100 - 20 + 16; bottom offset: 300 - 250 + 24
         expect(popover).toHaveAttribute('data-left', '96');
         expect(popover).toHaveAttribute('data-top', '74');
+      });
+
+      it('in RTL opens towards the start of the line and stays on screen (RE1.2)', () => {
+        const real = window.getComputedStyle.bind(window);
+        vi.spyOn(window, 'getComputedStyle').mockImplementation((el: Element) => {
+          const style = real(el);
+          return new Proxy(style, {
+            get: (target, prop) =>
+              prop === 'direction' ? 'rtl' : (Reflect.get(target, prop) as unknown),
+          });
+        });
+        clickLinkInEditor();
+
+        // 100 - 20 - 16 - 320 would start off screen; it is kept 8px inside the window's left
+        // edge, which is 8 - 20 relative to the composer.
+        expect(screen.getByTestId('link-popover')).toHaveAttribute('data-left', '-12');
+      });
+
+      it("in RTL opens from the link's right edge, its start (RE1.2)", () => {
+        const real = window.getComputedStyle.bind(window);
+        vi.spyOn(window, 'getComputedStyle').mockImplementation((el: Element) => {
+          const style = real(el);
+          return new Proxy(style, {
+            get: (target, prop) =>
+              prop === 'direction' ? 'rtl' : (Reflect.get(target, prop) as unknown),
+          });
+        });
+        // Link from x 100 to 700: the card's right edge sits 16px inside the link's right edge.
+        clickLinkInEditor(700);
+
+        // 700 - 16 - 320 - 20 (composer left)
+        expect(screen.getByTestId('link-popover')).toHaveAttribute('data-left', '344');
       });
 
       it('edits the link through the dialog at the clicked position', () => {

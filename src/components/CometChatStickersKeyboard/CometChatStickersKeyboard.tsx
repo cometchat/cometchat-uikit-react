@@ -28,6 +28,8 @@ import { useCometChatFrameContext } from '../../context/CometChatFrameContext';
 import { STICKERS_CONSTANTS } from '../../constants/CometChatExtensionConstants';
 import './CometChatStickersKeyboard.css';
 import { fillTemplate } from '../../utils/fillTemplate';
+import { isRtlElement, logicalArrowKey } from '../../utils/layoutDirection';
+import { MIRROR_ICON_CLASS } from '../../utils/mirroredIcons';
 
 const GRID_COLUMNS = 4;
 
@@ -181,12 +183,14 @@ export const CometChatStickersKeyboard: React.FC<CometChatStickersKeyboardProps>
 
   const handleTabKeyDown = useCallback(
     (e: React.KeyboardEvent, index: number) => {
-      if (e.key === 'ArrowRight') {
+      // In a right-to-left layout the next tab is to the left.
+      const key = logicalArrowKey(e.key, e.currentTarget);
+      if (key === 'ArrowRight') {
         e.preventDefault();
         const next = index < categoryNames.length - 1 ? index + 1 : 0;
         const tabs = tabsRef.current?.querySelectorAll('[role="tab"]');
         (tabs?.[next] as HTMLElement)?.focus();
-      } else if (e.key === 'ArrowLeft') {
+      } else if (key === 'ArrowLeft') {
         e.preventDefault();
         const prev = index > 0 ? index - 1 : categoryNames.length - 1;
         const tabs = tabsRef.current?.querySelectorAll('[role="tab"]');
@@ -216,7 +220,8 @@ export const CometChatStickersKeyboard: React.FC<CometChatStickersKeyboardProps>
       const totalRows = Math.ceil(total / GRID_COLUMNS);
       let newIndex = index;
 
-      switch (e.key) {
+      // In a right-to-left layout the grid's columns run right to left.
+      switch (logicalArrowKey(e.key, e.currentTarget)) {
         case 'ArrowLeft':
           newIndex =
             col === 0 ? Math.min(row * GRID_COLUMNS + GRID_COLUMNS - 1, total - 1) : index - 1;
@@ -248,7 +253,10 @@ export const CometChatStickersKeyboard: React.FC<CometChatStickersKeyboardProps>
     const container = tabsRef.current;
     if (container) {
       const amount = Math.abs(e.deltaY) > 100 ? e.deltaY * 0.2 : e.deltaY * 0.5;
-      container.scrollTo({ left: container.scrollLeft + amount, behavior: 'auto' });
+      // Scrolling down moves along the tabs, towards the end: leftwards in RTL, where scrollLeft
+      // runs from 0 down to negative values.
+      const forward = isRtlElement(container) ? -amount : amount;
+      container.scrollTo({ left: container.scrollLeft + forward, behavior: 'auto' });
     }
   }, []);
 
@@ -319,7 +327,10 @@ export const CometChatStickersKeyboard: React.FC<CometChatStickersKeyboardProps>
       >
         <div className={'cometchat-stickers-keyboard__empty'} role="status" aria-live="polite">
           <div className={'cometchat-stickers-keyboard__empty-icon'}>
-            <span className={'cometchat-stickers-keyboard__empty-icon-mask'} aria-hidden="true" />
+            <span
+              className={`cometchat-stickers-keyboard__empty-icon-mask ${MIRROR_ICON_CLASS}`}
+              aria-hidden="true"
+            />
           </div>
           <span className={'cometchat-stickers-keyboard__empty-text'}>
             {effectiveEmptyStateText}

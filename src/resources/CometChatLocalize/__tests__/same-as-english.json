@@ -7,6 +7,10 @@
     "conversation_subtitle_audio",
     "conversation_subtitle_sticker",
     "conversation_subtitle_video",
+    "file_size_b",
+    "file_size_gb",
+    "file_size_kb",
+    "file_size_mb",
     "flag_message_remark_optional",
     "formatting_toolbar_code",
     "formatting_toolbar_link",
@@ -45,6 +49,10 @@
     "conversation_subtitle_audio",
     "conversation_subtitle_sticker",
     "conversation_subtitle_video",
+    "file_size_b",
+    "file_size_gb",
+    "file_size_kb",
+    "file_size_mb",
     "media_edit_preview_video_plural",
     "message_bubble_error",
     "message_composer_emoji_icon_hover",
@@ -71,6 +79,10 @@
     "ai_tool_call_arguments",
     "conversation_subtitle_audio",
     "conversation_subtitle_image",
+    "file_size_b",
+    "file_size_gb",
+    "file_size_kb",
+    "file_size_mb",
     "formatting_toolbar_code",
     "media_edit_preview_image_plural",
     "member_scope_participant",
@@ -95,6 +107,10 @@
   ],
   "hu": [
     "EMOJI",
+    "file_size_b",
+    "file_size_gb",
+    "file_size_kb",
+    "file_size_mb",
     "message_composer_emoji_icon_hover",
     "sample_app_id"
   ],
@@ -106,6 +122,10 @@
     "conversation_subtitle_file",
     "conversation_subtitle_sticker",
     "conversation_subtitle_video",
+    "file_size_b",
+    "file_size_gb",
+    "file_size_kb",
+    "file_size_mb",
     "message_composer_emoji_icon_hover",
     "message_composer_sticker_hover",
     "message_header_offline",
@@ -127,6 +147,10 @@
     "EMOJI",
     "conversation_subtitle_audio",
     "conversation_subtitle_video",
+    "file_size_b",
+    "file_size_gb",
+    "file_size_kb",
+    "file_size_mb",
     "group_members_moderator",
     "link_popover_edit",
     "member_scope_moderator",
@@ -153,6 +177,10 @@
     "conversation_subtitle_audio",
     "conversation_subtitle_sticker",
     "conversation_subtitle_video",
+    "file_size_b",
+    "file_size_gb",
+    "file_size_kb",
+    "file_size_mb",
     "formatting_toolbar_code",
     "formatting_toolbar_link",
     "group_members_moderator",
@@ -190,6 +218,10 @@
     "EMOJI",
     "accessibility_offline",
     "accessibility_online",
+    "file_size_b",
+    "file_size_gb",
+    "file_size_kb",
+    "file_size_mb",
     "formatting_toolbar_link",
     "link_dialog_link",
     "message_composer_emoji_icon_hover",
@@ -211,6 +243,10 @@
     "accessibility_offline",
     "accessibility_online",
     "conversation_subtitle_video",
+    "file_size_b",
+    "file_size_gb",
+    "file_size_kb",
+    "file_size_mb",
     "group_members_moderator",
     "link_dialog_text",
     "member_scope_moderator",
@@ -242,8 +278,54 @@
   "tr": [
     "EMOJI",
     "conversation_subtitle_video",
+    "file_size_b",
+    "file_size_gb",
+    "file_size_kb",
+    "file_size_mb",
     "message_composer_emoji_icon_hover",
     "month_march_short",
     "month_may_short"
+  ],
+  "hi": [
+    "file_size_b",
+    "file_size_gb",
+    "file_size_kb",
+    "file_size_mb"
+  ],
+  "ja": [
+    "file_size_b",
+    "file_size_gb",
+    "file_size_kb",
+    "file_size_mb"
+  ],
+  "ko": [
+    "file_size_b",
+    "file_size_gb",
+    "file_size_kb",
+    "file_size_mb"
+  ],
+  "lt": [
+    "file_size_b",
+    "file_size_gb",
+    "file_size_kb",
+    "file_size_mb"
+  ],
+  "ru": [
+    "file_size_b",
+    "file_size_gb",
+    "file_size_kb",
+    "file_size_mb"
+  ],
+  "zh": [
+    "file_size_b",
+    "file_size_gb",
+    "file_size_kb",
+    "file_size_mb"
+  ],
+  "zh-tw": [
+    "file_size_b",
+    "file_size_gb",
+    "file_size_kb",
+    "file_size_mb"
   ]
 }

@@ -3,6 +3,7 @@ import type { CometChatFullScreenViewerNavigationProps } from './CometChatFullSc
 import { useCometChatFullScreenViewerContext } from './CometChatFullScreenViewer.context';
 import './CometChatFullScreenViewer.css';
 import { useLocale } from '../../../context/locale/LocaleContext';
+import { MIRROR_ICON_CLASS } from '../../../utils/mirroredIcons';
 
 /**
  * Gallery navigation buttons (prev/next). Only renders in gallery mode.
@@ -42,7 +43,10 @@ export const CometChatFullScreenViewerNavigation: React.FC<
         aria-label={getLocalizedString('full_screen_viewer_previous')}
         onClick={navigatePrev}
       >
-        <div className={'cometchat-fullscreen-viewer__nav-icon-prev'} aria-hidden="true" />
+        <div
+          className={`cometchat-fullscreen-viewer__nav-icon-prev ${MIRROR_ICON_CLASS}`}
+          aria-hidden="true"
+        />
       </button>
       <button
         type="button"
@@ -52,7 +56,10 @@ export const CometChatFullScreenViewerNavigation: React.FC<
         aria-label={getLocalizedString('full_screen_viewer_next')}
         onClick={navigateNext}
       >
-        <div className={'cometchat-fullscreen-viewer__nav-icon-next'} aria-hidden="true" />
+        <div
+          className={`cometchat-fullscreen-viewer__nav-icon-next ${MIRROR_ICON_CLASS}`}
+          aria-hidden="true"
+        />
       </button>
     </>
   );

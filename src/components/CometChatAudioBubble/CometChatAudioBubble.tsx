@@ -10,11 +10,16 @@ import { downloadWithProgress } from '../../utils/downloadWithProgress';
 import { getBubbleAlignment } from '../../utils/getBubbleAlignment';
 import { useLoggedInUser } from '../../hooks/useLoggedInUser';
 import { useLocale } from '../../hooks/useLocale';
+import { localizeDigits } from '../../resources/CometChatLocalize/dateFormat.utils';
 import {
   startExclusivePlayback,
   stopExclusivePlayback,
   type AudioPlaybackHandle,
 } from '../../utils/audioPlaybackController';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatAudioBubble.css';
 import { useCachedMedia } from '../../utils/offline/media';
 import { OfflineMediaUnavailable } from '../../utils/offline/OfflineMediaUnavailable';
@@ -36,7 +41,7 @@ interface AudioItemProps {
 }
 
 const AudioItem: React.FC<AudioItemProps> = ({ attachment, variant }) => {
-  const { getLocalizedString } = useLocale();
+  const { getLocalizedString, dateLocaleLanguage } = useLocale();
   const waveformRef = useRef<HTMLDivElement>(null);
   const wsRef = useRef<WaveSurfer | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -223,8 +228,10 @@ const AudioItem: React.FC<AudioItemProps> = ({ attachment, variant }) => {
     setDownloadProgress(0);
   }, []);
 
+  // The player row stays left-to-right in every layout direction (RTL plan, RE4.1).
   return (
     <div
+      dir="ltr"
       className={[
         'cometchat-audio-bubble__audio-item',
         isLoading ? 'cometchat-audio-bubble__audio-item--loading' : '',
@@ -270,7 +277,10 @@ const AudioItem: React.FC<AudioItemProps> = ({ attachment, variant }) => {
                 .join(' ')}
             />
             <div className={'cometchat-audio-bubble__time'} aria-hidden="true">
-              {isLoading ? 'Loading...' : `${formatTime(currentTime)} / ${formatTime(duration)}`}
+              {/* In the UI language's digits ("١:٠٥" in Arabic); the player stays left to right. */}
+              {isLoading
+                ? getLocalizedString('audio_bubble_loading')
+                : localizeDigits(`${formatTime(currentTime)} / ${formatTime(duration)}`, dateLocaleLanguage)}
             </div>
           </>
         )}
@@ -327,7 +337,9 @@ export const CometChatAudioBubble: React.FC<CometChatAudioBubbleProps> = ({
   alignment,
   textFormatters = [],
   className,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const loggedInUser = useLoggedInUser();
 
   const variant: 'incoming' | 'outgoing' =
@@ -352,27 +364,29 @@ export const CometChatAudioBubble: React.FC<CometChatAudioBubbleProps> = ({
     .join(' ');
 
   return (
-    <div className={rootClasses}>
-      {/* Offline support: "Available when online" while offline with no cached copy. */}
-      {media.unavailable && <OfflineMediaUnavailable onDownload={media.download} />}
-      <div className={'cometchat-audio-bubble__container'}>
-        {/* Keyed by its source: when the cached copy replaces the URL, the player starts fresh,
-            even if the remote load already failed (offline, it fails before the cache answers). */}
-        {attachment && <AudioItem key={attachment.url} attachment={attachment} variant={variant} />}
-      </div>
-
-      {/* Caption */}
-      {caption && (
-        <div className={'cometchat-audio-bubble__caption'}>
-          <CometChatTextBubble
-            text={caption}
-            message={message}
-            textFormatters={textFormatters}
-            isSentByMe={isSentByMe}
-          />
+    <CometChatLayoutDirectionScope direction={dir}>
+      <div dir={dir} className={rootClasses}>
+        {/* Offline support: "Available when online" while offline with no cached copy. */}
+        {media.unavailable && <OfflineMediaUnavailable onDownload={media.download} />}
+        <div className={'cometchat-audio-bubble__container'}>
+          {/* Keyed by its source: when the cached copy replaces the URL, the player starts fresh,
+              even if the remote load already failed (offline, it fails before the cache answers). */}
+          {attachment && <AudioItem key={attachment.url} attachment={attachment} variant={variant} />}
         </div>
-      )}
-    </div>
+
+        {/* Caption */}
+        {caption && (
+          <div className={'cometchat-audio-bubble__caption'}>
+            <CometChatTextBubble
+              text={caption}
+              message={message}
+              textFormatters={textFormatters}
+              isSentByMe={isSentByMe}
+            />
+          </div>
+        )}
+      </div>
+    </CometChatLayoutDirectionScope>
   );
 };
 

@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
 import { CometChatActionBubble } from '../CometChatActionBubble';
+import { MIRROR_ICON_CLASS } from '../../../../utils/mirroredIcons';
 
 describe('CometChatActionBubble', () => {
   it('renders the message text', () => {
@@ -88,5 +89,33 @@ describe('CometChatActionBubble', () => {
   it('always includes the base class', () => {
     const { container } = render(<CometChatActionBubble messageText="Test" />);
     expect(container.firstChild).toHaveClass('cometchat-action-bubble');
+  });
+
+  // RTL (RE2.1): a call icon (handset or videocam + direction arrow) mirrors however the bubble is
+  // used, not only through CometChatCallActionBubble.
+  describe('call icons in RTL', () => {
+    const icon = (iconClassName: string) =>
+      render(<CometChatActionBubble messageText="Call" iconClassName={iconClassName} />).container.querySelector(
+        '.cometchat-action-bubble__icon'
+      );
+
+    it.each([
+      'cometchat-action-bubble__icon--missed-video',
+      'cometchat-action-bubble__icon--missed-audio',
+      'cometchat-action-bubble__icon--outgoing-audio',
+      'cometchat-action-bubble__icon--incoming-video',
+    ])('mirrors %s', cls => {
+      expect(icon(cls)).toHaveClass(cls, MIRROR_ICON_CLASS);
+    });
+
+    it.each(['cometchat-action-bubble__icon--call-ended', 'my-icon-class'])('leaves %s as drawn', cls => {
+      expect(icon(cls)).not.toHaveClass(MIRROR_ICON_CLASS);
+    });
+
+    it('finds the call icon among other classes, and adds the mirror class once', () => {
+      const el = icon(`my-icon cometchat-action-bubble__icon--outgoing-video ${MIRROR_ICON_CLASS}`);
+      expect(el?.className.split(' ').filter(c => c === MIRROR_ICON_CLASS)).toHaveLength(1);
+      expect(icon('my-icon cometchat-action-bubble__icon--outgoing-video')).toHaveClass(MIRROR_ICON_CLASS);
+    });
   });
 });

@@ -115,7 +115,8 @@
 .cometchat-message-header__status-indicator {
   position: absolute;
   bottom: 2px;
-  right: 4px;
+  /* As before, a quarter of the dot past the avatar's end edge; in RTL the X shift flips (below). */
+  inset-inline-end: 4px;
   transform: translate(25%, 25%);
   width: var(--cometchat-message-header-status-indicator-width, 14px);
   height: var(--cometchat-message-header-status-indicator-height, 14px);
@@ -123,6 +124,19 @@
   border: 2px solid var(--cometchat-background-color-01, #fff);
   background-color: var(--cometchat-neutral-color-400, #999);
   z-index: 2;
+}
+
+/* RTL: the avatar's end edge is its left, so the quarter that sticks out goes left. The direction
+   is in :where(), so this has the class's own specificity: it beats the rule above by coming
+   after it, and an app's rule on the class still wins. */
+.cometchat-message-header__status-indicator:where(:dir(rtl)) {
+  transform: translate(-25%, 25%);
+}
+
+@supports not selector(:dir(rtl)) {
+  :where([dir='rtl']) .cometchat-message-header__status-indicator {
+    transform: translate(-25%, 25%);
+  }
 }
 
 .cometchat-message-header__status-indicator--online {
@@ -154,6 +168,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 100%;
+}
+
+/* The name takes its direction from its own text, so a long English name in a right-to-left
+   header keeps its start and is cut at its end with "…" when the header is narrow; it stays on
+   the layout's start side (index.css), not its own text's.
+   Right-to-left only, and with zero specificity: in a left-to-right layout the name is as it
+   was before RTL support, so an app's own text-align on the list or its container still
+   reaches it, and an app's rule on this class always wins (RTL). */
+:where(.cometchat-message-header__title:dir(rtl)) {
+  unicode-bidi: plaintext;
+  text-align: var(--cometchat-layout-start, start);
 }
 
 .cometchat-message-header__subtitle-wrapper {
@@ -321,7 +346,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-right: 8px;
+  margin-inline-end: 8px;
 }
 
 .cometchat-message-header__menu-button {

@@ -4,6 +4,7 @@ import { useCometChatReactionsContext } from './CometChatReactions.context';
 import { useLocale } from '../../context/locale/LocaleContext';
 import './CometChatReactions.css';
 import { fillTemplate } from '../../utils/fillTemplate';
+import { formatLocaleNumber } from '../../resources/CometChatLocalize/dateFormat.utils';
 
 /**
  * CometChatReactionsChip — a single reaction chip button.
@@ -14,7 +15,7 @@ import { fillTemplate } from '../../utils/fillTemplate';
 export const CometChatReactionsChip = React.memo<CometChatReactionsChipProps>(
   function CometChatReactionsChip({ reaction, className }) {
     const { onReactionClick } = useCometChatReactionsContext();
-    const { getLocalizedString } = useLocale();
+    const { getLocalizedString, dateLocaleLanguage } = useLocale();
     const emoji = reaction.getReaction();
     const count = reaction.getCount();
     const reactedByMe = reaction.getReactedByMe();
@@ -40,7 +41,10 @@ export const CometChatReactionsChip = React.memo<CometChatReactionsChipProps>(
         aria-pressed={reactedByMe}
       >
         <span className={'cometchat-reactions__chip-emoji'}>{emoji}</span>
-        <span className={'cometchat-reactions__chip-count'}>{count}</span>
+        {/* In the locale's digits ("٣" in Arabic), like the dates. */}
+        <span className={'cometchat-reactions__chip-count'}>
+          {formatLocaleNumber(count, dateLocaleLanguage)}
+        </span>
       </button>
     );
   },

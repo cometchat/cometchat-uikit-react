@@ -10,6 +10,10 @@ import { CometChatMessageInformationMessagePreview } from './CometChatMessageInf
 import { CometChatMessageInformationReceiptList } from './CometChatMessageInformationReceiptList';
 import { useCometChatFrameContext } from '../../context/CometChatFrameContext';
 import { useLocale } from '../../context/locale/LocaleContext';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatMessageInformation.css';
 
 const DEFAULT_DATE_FORMAT = {
@@ -36,7 +40,9 @@ export const CometChatMessageInformationRoot: React.FC<CometChatMessageInformati
   hideReceipts,
   children,
   className,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const panelRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const IframeContext = useCometChatFrameContext();
@@ -167,22 +173,25 @@ export const CometChatMessageInformationRoot: React.FC<CometChatMessageInformati
         aria-modal="true"
         aria-labelledby="cometchat-message-info-title"
         onKeyDown={handleKeyDown}
+        dir={dir}
       >
-        {children ?? (
-          <>
-            {views.headerView !== undefined ? (
-              views.headerView
-            ) : (
-              <CometChatMessageInformationHeader />
-            )}
-            <CometChatMessageInformationMessagePreview />
-            {views.receiptListView !== undefined ? (
-              views.receiptListView
-            ) : (
-              <CometChatMessageInformationReceiptList />
-            )}
-          </>
-        )}
+        <CometChatLayoutDirectionScope direction={dir}>
+          {children ?? (
+            <>
+              {views.headerView !== undefined ? (
+                views.headerView
+              ) : (
+                <CometChatMessageInformationHeader />
+              )}
+              <CometChatMessageInformationMessagePreview />
+              {views.receiptListView !== undefined ? (
+                views.receiptListView
+              ) : (
+                <CometChatMessageInformationReceiptList />
+              )}
+            </>
+          )}
+        </CometChatLayoutDirectionScope>
       </div>
     </CometChatMessageInformationContext.Provider>
   );

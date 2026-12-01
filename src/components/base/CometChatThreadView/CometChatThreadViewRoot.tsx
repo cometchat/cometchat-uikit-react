@@ -8,6 +8,7 @@ import { CometChatThreadViewReplyCount } from './CometChatThreadViewReplyCount';
 import { CometChatThreadViewIcon } from './CometChatThreadViewIcon';
 import { CometChatThreadViewUnreadIndicator } from './CometChatThreadViewUnreadIndicator';
 import { useLocale } from '../../../context/locale/LocaleContext';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatThreadView.css';
 import { fillTemplate } from '../../../utils/fillTemplate';
 
@@ -31,6 +32,7 @@ export const CometChatThreadViewRoot: React.FC<CometChatThreadViewRootProps> = (
   className,
   children,
 }) => {
+  const dir = useCometChatBaseLayoutDirection();
   const { getLocalizedString } = useLocale();
   const ctxValue = useMemo<CometChatThreadViewContextValue>(
     () => ({ replyCount, unreadReplyCount, onClick, alignment }),
@@ -59,7 +61,7 @@ export const CometChatThreadViewRoot: React.FC<CometChatThreadViewRootProps> = (
 
   return (
     <CometChatThreadViewContext.Provider value={ctxValue}>
-      <button type="button" className={rootClass} aria-label={label} onClick={onClick}>
+      <button dir={dir} type="button" className={rootClass} aria-label={label} onClick={onClick}>
         {hasChildren ? (
           children
         ) : (

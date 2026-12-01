@@ -8,6 +8,10 @@ import { useLoggedInUser } from '../../hooks/useLoggedInUser';
 import { useCometChatFrameContext } from '../../context/CometChatFrameContext';
 import bannerLight from '../../assets/Collaborative_Document_Light.png';
 import bannerDark from '../../assets/Collaborative_Document_Dark.png';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatCollaborativeBubble.css';
 
 const EXTENSION_KEY = 'document';
@@ -23,7 +27,15 @@ const URL_KEY = 'document_url';
  */
 export const CometChatCollaborativeDocumentBubble: React.FC<
   CometChatCollaborativeDocumentBubbleProps
-> = ({ message, alignment, onButtonClick, disabled = false, className }) => {
+> = ({
+  message,
+  alignment,
+  onButtonClick,
+  disabled = false,
+  className,
+  layoutDirection,
+}) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const { getLocalizedString } = useLocale();
   const { theme } = useTheme();
   const loggedInUser = useLoggedInUser();
@@ -67,38 +79,40 @@ export const CometChatCollaborativeDocumentBubble: React.FC<
     .join(' ');
 
   return (
-    <div className={rootClasses}>
-      {bannerImageUrl && !bannerError && (
-        <div className={'cometchat-collaborative-bubble__banner-image'}>
-          <img src={bannerImageUrl} alt="" onError={handleBannerError} />
-        </div>
-      )}
-
-      <div className={'cometchat-collaborative-bubble__body'}>
-        <div className={'cometchat-collaborative-bubble__body-icon'} aria-hidden="true" />
-        <div className={'cometchat-collaborative-bubble__body-content'}>
-          <div className={'cometchat-collaborative-bubble__body-content-name'}>
-            <label title={title}>{title}</label>
+    <CometChatLayoutDirectionScope direction={dir}>
+      <div dir={dir} className={rootClasses}>
+        {bannerImageUrl && !bannerError && (
+          <div className={'cometchat-collaborative-bubble__banner-image'}>
+            <img src={bannerImageUrl} alt="" onError={handleBannerError} />
           </div>
-          {subtitle.trim().length > 0 && (
-            <div className={'cometchat-collaborative-bubble__body-content-description'}>
-              <label title={subtitle}>{subtitle}</label>
-            </div>
-          )}
-        </div>
-      </div>
+        )}
 
-      <button
-        type="button"
-        className={'cometchat-collaborative-bubble__button'}
-        title={buttonText}
-        disabled={isButtonDisabled}
-        aria-label={buttonText}
-        onClick={handleButtonClick}
-      >
-        {buttonText}
-      </button>
-    </div>
+        <div className={'cometchat-collaborative-bubble__body'}>
+          <div className={'cometchat-collaborative-bubble__body-icon'} aria-hidden="true" />
+          <div className={'cometchat-collaborative-bubble__body-content'}>
+            <div className={'cometchat-collaborative-bubble__body-content-name'}>
+              <label title={title}>{title}</label>
+            </div>
+            {subtitle.trim().length > 0 && (
+              <div className={'cometchat-collaborative-bubble__body-content-description'}>
+                <label title={subtitle}>{subtitle}</label>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className={'cometchat-collaborative-bubble__button'}
+          title={buttonText}
+          disabled={isButtonDisabled}
+          aria-label={buttonText}
+          onClick={handleButtonClick}
+        >
+          {buttonText}
+        </button>
+      </div>
+    </CometChatLayoutDirectionScope>
   );
 };
 

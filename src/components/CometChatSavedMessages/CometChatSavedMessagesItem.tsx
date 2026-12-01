@@ -13,6 +13,9 @@ import type { CometChatTextFormatter } from '../../formatters/CometChatTextForma
 import threadIcon from '../../assets/conversations_thread.svg';
 import { localizeWithFallback } from '../../utils/localizeWithFallback';
 import { dateLiteral } from '../../resources/CometChatLocalize/dateFormat.utils';
+import { MIRROR_ICON_CLASS } from '../../utils/mirroredIcons';
+import { firstStrongDirection } from '../../utils/layoutDirection';
+import { isolateForBidi } from '../../utils/fillTemplate';
 
 export interface CometChatSavedMessagesItemProps {
   message: CometChat.BaseMessage;
@@ -140,7 +143,7 @@ export const CometChatSavedMessagesItem: React.FC<CometChatSavedMessagesItemProp
         <span className={'cometchat-saved-messages__item-subtitle'}>
           {isThreadReply(message) && (
             <img
-              className={'cometchat-saved-messages__item-thread-icon'}
+              className={`cometchat-saved-messages__item-thread-icon ${MIRROR_ICON_CLASS}`}
               src={threadIcon}
               alt=""
               aria-hidden="true"
@@ -148,9 +151,15 @@ export const CometChatSavedMessagesItem: React.FC<CometChatSavedMessagesItemProp
               height={12}
             />
           )}
-          <span className={'cometchat-saved-messages__item-sender'}>{senderLabel}:</span>
+          {/* The name is isolated when right-to-left text is involved, so the colon stays after it
+              in either direction (RE3.2). */}
+          <span className={'cometchat-saved-messages__item-sender'}>
+            {isolateForBidi(senderLabel, previewHtml)}:
+          </span>
           <span
             className={'cometchat-saved-messages__item-preview'}
+            // With no letters ("123 + 456 = 579") it reads left to right, as the message does.
+            dir={firstStrongDirection(previewHtml) ?? 'ltr'}
             dangerouslySetInnerHTML={{ __html: previewHtml }}
           />
         </span>

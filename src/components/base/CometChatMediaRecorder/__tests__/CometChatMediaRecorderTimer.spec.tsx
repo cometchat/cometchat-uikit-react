@@ -8,6 +8,8 @@ import type { CometChatMediaRecorderContextValue } from '../CometChatMediaRecord
 
 // ── Locale mock ────────────────────────────────────────────────────
 
+const localeState = vi.hoisted(() => ({ dateLocaleLanguage: 'en-us' }));
+
 vi.mock('../../../../context/locale/LocaleContext', async () => {
   const enUs = (await import('../../../../resources/CometChatLocalize/resources/en-us/translation.json'))
     .default as Record<string, string>;
@@ -16,6 +18,7 @@ vi.mock('../../../../context/locale/LocaleContext', async () => {
       getLocalizedString: (key: string) => enUs[key] ?? key,
       tDateTimeParser: (d: Date) => d.toISOString(),
       language: 'en-us',
+      dateLocaleLanguage: localeState.dateLocaleLanguage,
     }),
   };
 });
@@ -161,5 +164,20 @@ describe('CometChatMediaRecorderTimer', () => {
     renderTimer(ctx);
     const timer = screen.getByRole('timer');
     expect(timer.tagName).toBe('SPAN');
+  });
+});
+
+describe('CometChatMediaRecorderTimer in Arabic', () => {
+  it('shows and speaks the time in Arabic digits', () => {
+    localeState.dateLocaleLanguage = 'ar-u-nu-arab';
+    try {
+      renderTimer(createMockContext({ elapsedSeconds: 65 }));
+      const timer = screen.getByRole('timer');
+      expect(timer).toHaveTextContent('١:٠٥');
+      // fillTemplate isolates the right-to-left digits (invisible FSI/PDI marks).
+      expect(timer.getAttribute('aria-label')?.replace(/[\u2068\u2069]/g, '')).toBe('١ minutes ٥ seconds');
+    } finally {
+      localeState.dateLocaleLanguage = 'en-us';
+    }
   });
 });

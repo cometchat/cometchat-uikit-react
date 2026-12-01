@@ -32,7 +32,7 @@
   gap: var(--cometchat-padding-3, 12px);
   align-self: stretch;
   border-bottom: 1px solid var(--cometchat-border-color-light, #f5f5f5);
-  border-left: 1px solid var(--cometchat-border-color-light, #f5f5f5);
+  border-inline-start: 1px solid var(--cometchat-border-color-light, #f5f5f5);
   background: var(--cometchat-background-color-01, #fff);
   flex-shrink: 0;
 }
@@ -205,7 +205,7 @@
   height: 40px;
   min-width: 40px;
   flex-shrink: 0;
-  margin-right: var(--cometchat-padding-3, 12px);
+  margin-inline-end: var(--cometchat-padding-3, 12px);
 }
 
 .cometchat-message-information__user-item-content {

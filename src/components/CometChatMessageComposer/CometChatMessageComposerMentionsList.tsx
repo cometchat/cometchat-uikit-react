@@ -296,7 +296,8 @@ const CometChatMessageComposerMentionsListInner = (
             <CometChatAvatar.Initials />
           </CometChatAvatar.Root>
           <span className="cometchat-message-composer__mentions-item-name">
-            @{getLocalizedString(`message_composer_mention_${mentionAllLabel}`) || mentionAllLabel}{' '}
+            {/* Isolated so "@" stays in front of the label when the row runs right to left. */}
+            <bdi>@{getLocalizedString(`message_composer_mention_${mentionAllLabel}`) || mentionAllLabel}</bdi>{' '}
             <span className="cometchat-message-composer__mentions-item-badge">
               {getLocalizedString('message_composer_mention_notify_everyone_label')}
             </span>

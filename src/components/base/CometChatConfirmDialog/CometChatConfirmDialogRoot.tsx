@@ -10,6 +10,7 @@ import { CometChatConfirmDialogContent } from './CometChatConfirmDialogContent';
 import { CometChatConfirmDialogActions } from './CometChatConfirmDialogActions';
 import { useCometChatFrameContext } from '../../../context/CometChatFrameContext';
 import { useOverlayContainer } from '../../../context/OverlayContainerContext';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatConfirmDialog.css';
 
 /** Stable IDs for aria-labelledby / aria-describedby. */
@@ -29,6 +30,7 @@ export const CometChatConfirmDialogRoot: React.FC<CometChatConfirmDialogRootProp
   className,
   container,
 }) => {
+  const dir = useCometChatBaseLayoutDirection(container !== null);
   const containerRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const IframeContext = useCometChatFrameContext();
@@ -157,7 +159,7 @@ export const CometChatConfirmDialogRoot: React.FC<CometChatConfirmDialogRootProp
    */
   const dialogTree = (
     <CometChatConfirmDialogContext.Provider value={ctxValue}>
-      <div className={backdropClasses}>
+      <div dir={dir} className={backdropClasses}>
         <div
           ref={containerRef}
           className={'cometchat-confirm-dialog'}

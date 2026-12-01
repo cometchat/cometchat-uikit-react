@@ -57,7 +57,7 @@
   color: var(--cometchat-text-color-primary, #141414);
   font: var(--cometchat-font-body-regular, 400 14px Roboto);
   font-style: normal;
-  text-align: left;
+  text-align: start;
 }
 
 /* Items container */
@@ -81,7 +81,7 @@
   font: var(--cometchat-font-body-regular, 400 14px Roboto);
   cursor: pointer;
   width: 100%;
-  text-align: left;
+  text-align: start;
 }
 
 .cometchat-smart-replies__item:hover {

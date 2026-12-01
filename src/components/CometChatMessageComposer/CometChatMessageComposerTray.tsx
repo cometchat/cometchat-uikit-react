@@ -4,6 +4,7 @@ import { useCometChatMessageComposerContext } from './CometChatMessageComposer.c
 import type { CometChatMediaAttachment } from '../base/CometChatFullScreenViewer/CometChatFullScreenViewer.types';
 import { CometChatTooltip } from '../base/CometChatTooltip';
 import { useLocale } from '../../context/locale/LocaleContext';
+import { localizeDigits } from '../../resources/CometChatLocalize/dateFormat.utils';
 import { CometChatUIKitConstants } from '../../constants/CometChatUIKitConstants';
 import {
   startExclusivePlayback,
@@ -401,6 +402,7 @@ const TrayAudioCard: React.FC<TrayAudioCardProps> = ({
   pauseLabel,
   seekLabel,
 }) => {
+  const { dateLocaleLanguage } = useLocale();
   const audioRef = React.useRef<HTMLAudioElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -471,8 +473,11 @@ const TrayAudioCard: React.FC<TrayAudioCardProps> = ({
   const playedPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   const sliderBackground = `linear-gradient(to right, var(--cometchat-static-white, #fff) 0 ${String(playedPct)}%, var(--cometchat-neutral-color-300, #dcdcdc) ${String(playedPct)}% 100%)`;
 
+  // The player stays left-to-right in every layout direction (RTL plan, RE4.1); the file name
+  // keeps its own direction.
   return (
     <div
+      dir="ltr"
       className={
         'cometchat-message-composer__tray-card cometchat-message-composer__tray-card--audio'
       }
@@ -506,7 +511,7 @@ const TrayAudioCard: React.FC<TrayAudioCardProps> = ({
       </span>
 
       <span className={'cometchat-message-composer__tray-audio-body'}>
-        <span className={'cometchat-message-composer__tray-audio-name'} title={name}>
+        <span dir="auto" className={'cometchat-message-composer__tray-audio-name'} title={name}>
           {name}
         </span>
         {statusText ? (
@@ -532,7 +537,7 @@ const TrayAudioCard: React.FC<TrayAudioCardProps> = ({
               style={{ background: sliderBackground }}
             />
             <span className={'cometchat-message-composer__tray-audio-time'}>
-              {formatClock(currentTime)}/{formatClock(duration)}
+              {localizeDigits(`${formatClock(currentTime)}/${formatClock(duration)}`, dateLocaleLanguage)}
             </span>
           </>
         )}
@@ -552,7 +557,7 @@ interface TrayTileProps {
 }
 
 const TrayTile: React.FC<TrayTileProps> = ({ item, onRemove, onRetry, onOpenMedia }) => {
-  const { getLocalizedString } = useLocale();
+  const { getLocalizedString, dateLocaleLanguage } = useLocale();
 
   const isUploading = item.status === 'uploading';
   const isFailed = item.status === 'failed';
@@ -569,7 +574,10 @@ const TrayTile: React.FC<TrayTileProps> = ({ item, onRemove, onRetry, onOpenMedi
       CometChatUIKitConstants.MediaUploadErrorCodes;
     const code = errorCodeOf(item.error);
     if (code === FILE_SIZE_EXCEEDED) {
-      return buildSizeExceededTooltip(getLocalizedString('attachment_size_exceeded'), item.error);
+      return localizeDigits(
+        buildSizeExceededTooltip(getLocalizedString('attachment_size_exceeded'), item.error),
+        dateLocaleLanguage
+      );
     }
     if (code === PERMISSION_DENIED) {
       return getLocalizedString('attachment_type_not_supported');
@@ -580,7 +588,7 @@ const TrayTile: React.FC<TrayTileProps> = ({ item, onRemove, onRetry, onOpenMedi
     // For any other error code, fall back to the error's own message rather than
     // showing nothing.
     return errorMessageOf(item.error);
-  }, [isRejected, item.error, getLocalizedString]);
+  }, [isRejected, item.error, getLocalizedString, dateLocaleLanguage]);
   const hasRejectionTooltip = rejectionTooltip.length > 0;
 
   // The tooltip is a portaled base component (CometChatTooltip): the tray list is a
@@ -737,7 +745,7 @@ const TrayTile: React.FC<TrayTileProps> = ({ item, onRemove, onRetry, onOpenMedi
       {/* Video duration badge */}
       {item.kind === 'video' && videoDuration != null && videoDuration > 0 && (
         <span className={'cometchat-message-composer__tray-duration'} aria-hidden="true">
-          {formatClock(videoDuration)}
+          {localizeDigits(formatClock(videoDuration), dateLocaleLanguage)}
         </span>
       )}
       {hasOverlay && (

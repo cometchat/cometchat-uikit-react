@@ -9,6 +9,7 @@ import { CometChatPluginRegistryContext } from '../../../context/PluginRegistryC
 import { CometChatPluginRegistry } from '../../../plugins/CometChatPluginRegistry';
 import { CometChatThemeContext } from '../../../context/ThemeContext';
 import { buildUser } from '../../../testing/mock-builders';
+import { covers } from '../../../testing/covers';
 
 vi.stubGlobal(
   'IntersectionObserver',
@@ -110,5 +111,40 @@ describe('CometChatSavedMessages — compound', () => {
       /must be used within a <CometChatSavedMessages.Root>/
     );
     spy.mockRestore();
+  });
+});
+
+describe('layoutDirection', () => {
+  it('writes the prop as dir on the root, and no dir when unset', () => {
+    covers('CometChatSavedMessages.layoutDirection', 'ltr', 'rtl', 'default');
+    mockSavedRequest([[savedMessage(1)]]);
+    const view = render(
+      <CometChatPluginRegistryContext.Provider value={registry}>
+        <CometChatThemeContext.Provider value={{ theme: 'light', setTheme: vi.fn() }}>
+          <CometChatSavedMessages.Root layoutDirection="rtl" />
+        </CometChatThemeContext.Provider>
+      </CometChatPluginRegistryContext.Provider>
+    );
+    expect(document.querySelector('.cometchat-saved-messages')).toHaveAttribute('dir', 'rtl');
+    view.unmount();
+
+    const ltr = render(
+      <CometChatPluginRegistryContext.Provider value={registry}>
+        <CometChatThemeContext.Provider value={{ theme: 'light', setTheme: vi.fn() }}>
+          <CometChatSavedMessages.Root layoutDirection="ltr" />
+        </CometChatThemeContext.Provider>
+      </CometChatPluginRegistryContext.Provider>
+    );
+    expect(document.querySelector('.cometchat-saved-messages')).toHaveAttribute('dir', 'ltr');
+    ltr.unmount();
+
+    render(
+      <CometChatPluginRegistryContext.Provider value={registry}>
+        <CometChatThemeContext.Provider value={{ theme: 'light', setTheme: vi.fn() }}>
+          <CometChatSavedMessages.Root />
+        </CometChatThemeContext.Provider>
+      </CometChatPluginRegistryContext.Provider>
+    );
+    expect(document.querySelector('.cometchat-saved-messages')).not.toHaveAttribute('dir');
   });
 });

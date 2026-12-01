@@ -2,6 +2,10 @@ import React, { useCallback, useMemo } from 'react';
 import type { CometChatReactionsRootProps } from './CometChatReactions.types';
 import { CometChatReactionsContext } from './CometChatReactions.context';
 import { CometChatReactionsBar } from './CometChatReactionsBar';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatReactions.css';
 
 /**
@@ -20,7 +24,9 @@ export const CometChatReactionsRoot: React.FC<CometChatReactionsRootProps> = ({
   onError,
   children,
   className,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   // Derive reaction counts directly from the message
   const reactions = useMemo(() => message.getReactions(), [message]);
 
@@ -72,7 +78,11 @@ export const CometChatReactionsRoot: React.FC<CometChatReactionsRootProps> = ({
 
   return (
     <CometChatReactionsContext.Provider value={contextValue}>
-      <div className={rootClass}>{children ?? <CometChatReactionsBar />}</div>
+      <div className={rootClass} dir={dir}>
+        <CometChatLayoutDirectionScope direction={dir}>
+          {children ?? <CometChatReactionsBar />}
+        </CometChatLayoutDirectionScope>
+      </div>
     </CometChatReactionsContext.Provider>
   );
 };

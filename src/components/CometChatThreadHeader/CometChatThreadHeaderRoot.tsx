@@ -8,6 +8,10 @@ import { CometChatThreadHeaderParentBubble } from './CometChatThreadHeaderParent
 import { CometChatThreadHeaderReplyCount } from './CometChatThreadHeaderReplyCount';
 import { useLoggedInUser } from '../../hooks/useLoggedInUser';
 import { useLocale } from '../../context/locale/LocaleContext';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatThreadHeader.css';
 import { fillTemplate } from '../../utils/fillTemplate';
 
@@ -67,7 +71,9 @@ export const CometChatThreadHeaderRoot: React.FC<CometChatThreadHeaderRootProps>
   textFormatters,
   className,
   children,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const loggedInUser = useLoggedInUser();
   const { getLocalizedString } = useLocale();
 
@@ -142,16 +148,24 @@ export const CometChatThreadHeaderRoot: React.FC<CometChatThreadHeaderRootProps>
 
   return (
     <CometChatThreadHeaderContext.Provider value={contextValue}>
-      <div className={rootClasses} role="banner" aria-label={ariaLabel} onKeyDown={handleKeyDown}>
-        {children ?? (
-          <>
-            <CometChatThreadHeaderTopBar />
-            <CometChatThreadHeaderParentBubble
-              messageSentAtDateTimeFormat={messageSentAtDateTimeFormat}
-            />
-            <CometChatThreadHeaderReplyCount />
-          </>
-        )}
+      <div
+        className={rootClasses}
+        role="banner"
+        aria-label={ariaLabel}
+        onKeyDown={handleKeyDown}
+        dir={dir}
+      >
+        <CometChatLayoutDirectionScope direction={dir}>
+          {children ?? (
+            <>
+              <CometChatThreadHeaderTopBar />
+              <CometChatThreadHeaderParentBubble
+                messageSentAtDateTimeFormat={messageSentAtDateTimeFormat}
+              />
+              <CometChatThreadHeaderReplyCount />
+            </>
+          )}
+        </CometChatLayoutDirectionScope>
       </div>
     </CometChatThreadHeaderContext.Provider>
   );

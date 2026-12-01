@@ -85,13 +85,14 @@
 
 /*
  * Holds sanitized HTML from the shared preview builder: rich text plus a leading
- * media-type icon. Flex so the icon sits inline with the text; truncation lives
- * on the subtitle above, which is the element with a bounded width.
+ * media-type icon. Carries the message's own dir (RE3.2), so a long English text in a
+ * right-to-left list keeps its start and is cut at its end with "…". Only the text shrinks
+ * (min-width: 0), so it never spills out of the row on its start side; a short one sits on the
+ * list's start side, where the row places it. Inline, not flex, so the ellipsis applies — the
+ * same layout as the search results.
  */
 .cometchat-saved-messages__item-preview {
-  display: flex;
-  align-items: center;
-  gap: 2px;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -106,11 +107,14 @@
  * Media-type icons. Masked so they take the theme's icon colour, matching the
  * conversation list and search results.
  */
+/* Inline in the preview text: centred on it and 2px before the text that follows. */
 .cometchat-saved-messages__item-subtitle-icon {
   height: 16px;
   width: 16px;
   display: inline-flex;
   flex-shrink: 0;
+  vertical-align: text-bottom;
+  margin-inline-end: 2px;
   background: var(--cometchat-icon-color-secondary, #a1a1a1);
   -webkit-mask-size: contain;
   mask-size: contain;

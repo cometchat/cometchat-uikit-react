@@ -22,6 +22,86 @@ const DEFAULT_FORMAT_CONFIG: CometChatDateFormatConfig = {
 };
 
 /**
+ * A number in the locale's digits ("5" → "٥" for Arabic), for counts written into date texts such
+ * as "5 minutes ago". Without a locale, or for one Intl can't read, the plain number.
+ */
+export function formatLocaleNumber(value: number, locale?: string): string {
+  if (!locale) return String(value);
+  try {
+    return new Intl.NumberFormat(locale, { useGrouping: false }).format(value);
+  } catch {
+    return String(value);
+  }
+}
+
+/**
+ * The ASCII digits and decimal point of text the kit formatted itself ("2.50", "1:05"), in the
+ * locale's digits ("٢٫٥٠", "١:٠٥" in Arabic), as iOS shows durations and sizes. In a locale that
+ * writes Latin digits with a "." decimal point, the text comes back unchanged.
+ */
+export function localizeDigits(text: string, locale?: string): string {
+  if (!locale) return text;
+  const table = digitTable(locale);
+  if (!table) return text;
+  const { digits, decimal } = table;
+  return text.replace(/[0-9]|\.(?=[0-9])/g, c => (c === '.' ? decimal : (digits[Number(c)] ?? c)));
+}
+
+/**
+ * Each locale's digits and decimal point, built once: localizeDigits runs on every playback tick
+ * of an audio bubble. `null` when the text stays as it is (Latin digits with a "." decimal
+ * point, or a locale Intl can't read).
+ */
+const digitTables = new Map<string, { digits: string[]; decimal: string } | null>();
+
+function digitTable(locale: string): { digits: string[]; decimal: string } | null {
+  const cached = digitTables.get(locale);
+  if (cached !== undefined) return cached;
+  let table: { digits: string[]; decimal: string } | null;
+  try {
+    const format = new Intl.NumberFormat(locale, { useGrouping: false });
+    const digits = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => format.format(d));
+    const decimal = format.formatToParts(1.5).find(part => part.type === 'decimal')?.value ?? '.';
+    table = digits.join('') === '0123456789' && decimal === '.' ? null : { digits, decimal };
+  } catch {
+    table = null;
+  }
+  digitTables.set(locale, table);
+  return table;
+}
+
+/** The full-screen viewer's date style: month name, no seconds, like the kit's other dates. */
+const LOCALE_DATE_TIME_FORMAT: Intl.DateTimeFormatOptions = {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+};
+
+/**
+ * A Unix timestamp (seconds) as a date and time with the month's name, in the locale's own
+ * format and digits ("Nov 18, 2026, 2:12 PM" in en-US, "١٨ نوفمبر ٢٠٢٦، ٢:١٢ م" in Arabic),
+ * in the kit's locale and timezone. Without a locale, or with one Intl can't read, the
+ * browser's.
+ */
+export function formatLocaleDateTime(timestamp: number, options?: FormatDateOptions): string {
+  const date = new Date(timestamp * 1000);
+  const format = options?.timezone
+    ? { ...LOCALE_DATE_TIME_FORMAT, timeZone: options.timezone }
+    : LOCALE_DATE_TIME_FORMAT;
+  try {
+    return date.toLocaleString(options?.locale, format);
+  } catch {
+    try {
+      return date.toLocaleString(undefined, format);
+    } catch {
+      return date.toLocaleString(undefined, LOCALE_DATE_TIME_FORMAT);
+    }
+  }
+}
+
+/**
  * Formats a Unix timestamp (seconds) using a CometChatDateFormatConfig.
  *
  * Determines the temporal bucket (today, yesterday, lastWeek, otherDays, relativeTime)
@@ -52,7 +132,7 @@ export function formatDateWithConfig(
     if (diffInSeconds >= 0 && diffInSeconds < 60) {
       if (mergedConfig.relativeTime.minute) {
         return mergedConfig.relativeTime.minute.includes('%d')
-          ? mergedConfig.relativeTime.minute.replace('%d', '1')
+          ? mergedConfig.relativeTime.minute.replace('%d', formatLocaleNumber(1, locale))
           : mergedConfig.relativeTime.minute;
       }
       if (mergedConfig.today) {
@@ -62,7 +142,10 @@ export function formatDateWithConfig(
     if (diffInMinutes >= 1 && diffInMinutes < 60) {
       if (mergedConfig.relativeTime.minutes) {
         return mergedConfig.relativeTime.minutes.includes('%d')
-          ? mergedConfig.relativeTime.minutes.replace('%d', String(diffInMinutes))
+          ? mergedConfig.relativeTime.minutes.replace(
+              '%d',
+              formatLocaleNumber(diffInMinutes, locale)
+            )
           : mergedConfig.relativeTime.minutes;
       }
       if (mergedConfig.today) {
@@ -71,10 +154,13 @@ export function formatDateWithConfig(
     }
     if (diffInHours >= 1 && diffInHours < 24) {
       if (diffInHours === 1 && mergedConfig.relativeTime.hour) {
-        return mergedConfig.relativeTime.hour.replace('%d', '1');
+        return mergedConfig.relativeTime.hour.replace('%d', formatLocaleNumber(1, locale));
       }
       if (mergedConfig.relativeTime.hours) {
-        return mergedConfig.relativeTime.hours.replace('%d', String(diffInHours));
+        return mergedConfig.relativeTime.hours.replace(
+          '%d',
+          formatLocaleNumber(diffInHours, locale)
+        );
       }
     }
   }
@@ -222,6 +308,29 @@ export function dateLiteral(text: string): string {
   return `[${text}]`;
 }
 
+/** Arabic-script languages (Arabic, Persian, Urdu, Pashto, Sorani Kurdish, ...) write the Arabic comma, U+060C. */
+const ARABIC_COMMA = '\u060C';
+
+/**
+ * The comma the locale writes: a pattern's "," (as in 'DD MMM, YYYY') is punctuation in the
+ * user's language, so Arabic-script locales get U+060C rather than a Latin comma.
+ */
+function localeComma(locale: string): string {
+  try {
+    return new Intl.Locale(locale).maximize().script === 'Arab' ? ARABIC_COMMA : ',';
+  } catch {
+    return ',';
+  }
+}
+
+/**
+ * A two-digit date part without its leading zero, in the locale's own digits: "05" → "5", and
+ * "٠٥" → "٥" for Arabic, "۰۵" → "۵" for Persian, where parseInt would give NaN.
+ */
+function withoutLeadingZero(value: string): string {
+  return value.replace(/^[0\u0660\u06F0\u0966\u09E6\u0E50](?=.)/u, '');
+}
+
 /**
  * Formats a Date using a pattern string with optional timezone and locale support.
  *
@@ -234,12 +343,18 @@ export function formatDateFromPattern(
   format: string,
   options?: FormatDateOptions
 ): string {
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+  const locale = options?.locale || 'en-US';
+  const comma = localeComma(locale);
   // Set the [literal] parts aside, so nothing in them is read as a token, and put them back last.
+  // The pattern's own commas are written in the locale's script.
   const literals: string[] = [];
-  const pattern = format.replace(/\[(.*?)\]/g, (_match, text: string) => {
-    literals.push(text);
-    return `${String(literals.length - 1)}`;
-  });
+  const pattern = format
+    .replace(/\[(.*?)\]/g, (_match, text: string) => {
+      literals.push(text);
+      return `${String(literals.length - 1)}`;
+    })
+    .replace(/,/g, comma);
   const withLiterals = (text: string) =>
     text.replace(/(\d+)/g, (_match, index: string) => literals[Number(index)] ?? '');
 
@@ -276,9 +391,6 @@ export function formatDateFromPattern(
     return withLiterals(pattern);
   }
 
-  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-  const locale = options?.locale || 'en-US';
-
   try {
     const formatter = new Intl.DateTimeFormat(locale, intlOptions);
     const parts = formatter.formatToParts(date);
@@ -312,12 +424,12 @@ export function formatDateFromPattern(
       switch (part.type) {
         case 'day':
           r.DD = part.value;
-          r.D = parseInt(part.value, 10).toString();
+          r.D = withoutLeadingZero(part.value);
           break;
         case 'month': {
           const monthIndex = parseInt(part.value, 10) - 1;
           r.MM = part.value;
-          r.M = parseInt(part.value, 10).toString();
+          r.M = withoutLeadingZero(part.value);
           // Use Intl for localized month names instead of hardcoded English
           r.MMM =
             getLocalizedMonthName(date, 'short', locale, options?.timezone) ??
@@ -335,11 +447,11 @@ export function formatDateFromPattern(
           break;
         case 'hour':
           r.hh = part.value;
-          r.h = parseInt(part.value, 10).toString();
+          r.h = withoutLeadingZero(part.value);
           break;
         case 'minute':
           r.mm = part.value;
-          r.m = parseInt(part.value, 10).toString();
+          r.m = withoutLeadingZero(part.value);
           break;
         case 'dayPeriod':
           r.A = part.value;

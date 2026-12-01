@@ -11,7 +11,12 @@ import {
 import { getBubbleAlignment } from '../../utils/getBubbleAlignment';
 import { useLocale } from '../../hooks/useLocale';
 import { useLoggedInUser } from '../../hooks/useLoggedInUser';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatCallBubble.css';
+import { MIRROR_ICON_CLASS, isMirroredCallIcon } from '../../utils/mirroredIcons';
 
 /**
  * CometChatCallBubble — renders a call bubble with icon, title, subtitle, and a Join button.
@@ -26,7 +31,9 @@ export const CometChatCallBubble: React.FC<CometChatCallBubbleProps> = ({
   alignment,
   onJoinClick,
   className,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const { getLocalizedString, dateLocaleLanguage } = useLocale();
   const loggedInUser = useLoggedInUser();
 
@@ -51,33 +58,43 @@ export const CometChatCallBubble: React.FC<CometChatCallBubbleProps> = ({
   const showButton = buttonText.trim().length > 0;
 
   return (
-    <div className={rootClasses}>
-      <div className={'cometchat-call-bubble__body'}>
-        <div className={'cometchat-call-bubble__icon-wrapper'}>
-          <div
-            className={['cometchat-call-bubble__icon-wrapper-icon', iconClassName]
-              .filter(Boolean)
-              .join(' ')}
-            aria-hidden="true"
-          />
+    <CometChatLayoutDirectionScope direction={dir}>
+      <div dir={dir} className={rootClasses}>
+        <div className={'cometchat-call-bubble__body'}>
+          <div className={'cometchat-call-bubble__icon-wrapper'}>
+            <div
+              className={[
+                'cometchat-call-bubble__icon-wrapper-icon',
+                iconClassName,
+                // Call icons (handset or videocam + direction arrow) mirror in RTL (RE2.1).
+                isMirroredCallIcon(iconClassName) ? MIRROR_ICON_CLASS : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              aria-hidden="true"
+            />
+          </div>
+          <div className={'cometchat-call-bubble__body-content'}>
+            <div className={'cometchat-call-bubble__body-content-title'}>{title}</div>
+            {subtitle && (
+              <div className={'cometchat-call-bubble__body-content-subtitle'}>
+                {/* <bdi>: "13 Nov, 12:35 PM" keeps its order inside a right-to-left layout. */}
+                <bdi>{subtitle}</bdi>
+              </div>
+            )}
+          </div>
         </div>
-        <div className={'cometchat-call-bubble__body-content'}>
-          <div className={'cometchat-call-bubble__body-content-title'}>{title}</div>
-          {subtitle && (
-            <div className={'cometchat-call-bubble__body-content-subtitle'}>{subtitle}</div>
-          )}
-        </div>
+        {showButton && (
+          <button
+            type="button"
+            className={'cometchat-call-bubble__button'}
+            onClick={() => onJoinClick?.(sessionId)}
+          >
+            {buttonText}
+          </button>
+        )}
       </div>
-      {showButton && (
-        <button
-          type="button"
-          className={'cometchat-call-bubble__button'}
-          onClick={() => onJoinClick?.(sessionId)}
-        >
-          {buttonText}
-        </button>
-      )}
-    </div>
+    </CometChatLayoutDirectionScope>
   );
 };
 

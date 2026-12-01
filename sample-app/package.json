@@ -1,12 +1,12 @@
 {
   "name": "sample-app",
-  "version": "7.0.3",
+  "version": "7.4.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "dev:offline-e2e": "vite --mode offline-e2e",
-    "build": "tsc -b && vite build",
+    "build": "node scripts/typecheck.mjs && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "e2e:seed": "tsx scripts/seed-e2e-data.ts",
@@ -16,12 +16,13 @@
     "e2e:headed": "playwright test --headed",
     "e2e:debug": "playwright test --debug",
     "e2e:offline": "playwright test -c playwright.offline.config.ts",
-    "lint:e2e": "eslint e2e"
+    "lint:e2e": "eslint e2e",
+    "typecheck": "node scripts/typecheck.mjs"
   },
   "dependencies": {
     "@cometchat/calls-sdk-javascript": "^5.0.3",
     "@cometchat/chat-sdk-javascript": "^4.3.1",
-    "@cometchat/chat-uikit-react": "^7.3.0",
+    "@cometchat/chat-uikit-react": "^7.4.0",
     "dompurify": "3.3.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

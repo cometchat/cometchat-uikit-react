@@ -25,7 +25,8 @@
 
 .cometchat-moderation-view__message {
   margin: 0;
-  text-align: left;
+  /* The layout's start side (index.css), not the label's language direction. */
+  text-align: var(--cometchat-layout-start, start);
   font: var(--cometchat-font-body-regular, 400 14px / 17px Roboto);
   color: var(--cometchat-error-color, #f44336);
   word-break: break-word;

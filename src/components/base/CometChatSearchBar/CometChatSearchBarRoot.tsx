@@ -12,6 +12,7 @@ import type {
   CometChatSearchBarContextValue,
 } from './CometChatSearchBar.types';
 import { CometChatSearchBarContext } from './CometChatSearchBar.context';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatSearchBar.css';
 
 /**
@@ -31,6 +32,7 @@ export const CometChatSearchBarRoot: React.FC<CometChatSearchBarRootProps> = ({
   className,
   style,
 }) => {
+  const dir = useCometChatBaseLayoutDirection();
   const inputId = useId();
   const isControlled = controlledValue !== undefined;
   const [isPending, startTransition] = useTransition();
@@ -106,7 +108,7 @@ export const CometChatSearchBarRoot: React.FC<CometChatSearchBarRootProps> = ({
 
   return (
     <CometChatSearchBarContext.Provider value={ctxValue}>
-      <div className={rootClass} style={style} role="search">
+      <div dir={dir} className={rootClass} style={style} role="search">
         {children}
       </div>
     </CometChatSearchBarContext.Provider>

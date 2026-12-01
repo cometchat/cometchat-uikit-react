@@ -51,6 +51,8 @@ describe('CometChatAudiosBubble — type mismatch', () => {
     );
     // Unsupported icon replaces the play button.
     expect(container.querySelector('.cometchat-audios-bubble__unsupported-icon')).toBeTruthy();
+    // The file name takes its own direction, as on the playable card (Raj F65).
+    expect(container.querySelector('.cometchat-audios-bubble__name')?.getAttribute('dir')).toBe('auto');
     expect(container.querySelector('.cometchat-audios-bubble__play-btn')).toBeNull();
     // No slider and no time readout.
     expect(container.querySelector('.cometchat-audios-bubble__slider')).toBeNull();

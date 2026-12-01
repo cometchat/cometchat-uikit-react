@@ -3,6 +3,7 @@ import type { CometChatGroupMembersHeaderProps } from './CometChatGroupMembers.t
 import { useLocale } from '../../context/locale/LocaleContext';
 import { CometChatGroupMembersContext } from './CometChatGroupMembers.context';
 import './CometChatGroupMembers.css';
+import { MIRROR_ICON_CLASS } from '../../utils/mirroredIcons';
 
 /**
  * CometChatGroupMembersHeader — Title bar for the group members list, with a back button when
@@ -27,7 +28,10 @@ export const CometChatGroupMembersHeader: React.FC<CometChatGroupMembersHeaderPr
               aria-label={getLocalizedString('accessibility_back')}
               onClick={onBack}
             >
-              <span className={'cometchat-group-members__back-button-icon'} aria-hidden="true" />
+              <span
+                className={`cometchat-group-members__back-button-icon ${MIRROR_ICON_CLASS}`}
+                aria-hidden="true"
+              />
             </button>
           )}
           <h2 className={'cometchat-group-members__header-title'}>{displayTitle}</h2>

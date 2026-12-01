@@ -1,3 +1,54 @@
+# v7.4.0
+
+## New
+- Right-to-left (RTL) layout support. Set it for the whole kit with `UIKitSettingsBuilder.setLayoutDirection('rtl')` or `<CometChatProvider layoutDirection="rtl">`, or per component with the `layoutDirection` prop. The default, `'auto'`, follows the page's `dir`. `CometChatLocalize.getDirection(language)` tells an app which `dir` to give `<html>` for a language.
+- Arabic translation (`ar`). Regional variants such as `ar-SA` use it too.
+- New public API: `CometChatUIKit.setLayoutDirection()` (call it after `init()`, which sets the direction from its settings every time) and `CometChatUIKit.getLayoutDirection()`, `UIKitSettings.getLayoutDirection()`, `CometChatLocalize.getDirection()`, `CometChatMediaRecorder.Strip` (with `CometChatMediaRecorderStripProps`), and a `dir` prop on `CometChatActionBubble`.
+- The sample app has a Language picker and a Kit direction switch in the chats header menu.
+- RTL support grows the kit: its gzipped entry budget moves from 724 kB to 764 kB (measured 755 kB for the ESM entry). Most of it is the Arabic translation (about 11 kB gzipped), bundled with the other languages for every app as they are, and the bidi and direction code every component uses.
+
+## Enhancements
+- In an RTL layout, the kit's stylesheets mirror (they use logical properties), directional icons mirror, and menus, popovers and pickers stay on screen near both edges. Audio and video players stay left to right.
+- Message text, mentions, names, file names and numbers keep their order in mixed Arabic and English text. The composer, text fields and lists take the direction of the text typed in them.
+- The kit's own labels read in the UI language's direction, so English punctuation stays in place in an RTL layout.
+- Screen readers hear a message's type by its translated name ("Image", "Poll") instead of the SDK type.
+- "Just now" and the AM/PM in the message header's last-seen time are translated.
+- The message header's and the typing indicator's "typing", and "{name} and {count} others are typing", are translated (`typing_indicator_typing`, `typing_indicator_others`); English reads exactly as before.
+- Counts use the language's plural forms: group member counts, the last-seen "minutes ago" and "hours ago", and thread reply counts. Arabic has its six forms ("عضو واحد", "عضوان", "٥ أعضاء", "١١ عضوًا"; "منذ دقيقتين").
+- Audio and video durations, the recording timer and file sizes use the UI language's digits, and file sizes its unit ("١:٠٥", "٢٫٥٠ ميغابايت" in Arabic), as iOS shows them. The audio player's "Loading..." is translated.
+- A last-message preview with no letters ("123 + 456 = 579") reads left to right, as its message does, in the conversation list, saved messages and search results; it no longer shows reversed in a right-to-left list.
+- Right-to-left detection covers every language written in a right-to-left script (Hebrew, Persian, Urdu, Pashto, Sindhi, Sorani, Uyghur, Yiddish, Dhivehi, and tags such as `pa-Arab`).
+
+## Fixes
+- Fixed the missed and incoming call icons in the call logs, which were swapped.
+- Fixed a context menu's submenu opening outside its container, where a neighbouring panel could cover it.
+- Fixed custom date patterns with `D`, `M`, `h` or `m` showing `NaN` in locales that write Arabic-Indic digits (`ar-EG`, `fa`).
+
+## Migration notes
+Nothing changes for an app that doesn't set a direction and whose page has no `dir="rtl"`, except as listed here.
+- **Arabic messages read right to left in any app.** Text bubbles have `dir="auto"`, so a message that starts with Arabic is laid out right to left even in a left-to-right app. Audio and video players have `dir="ltr"`.
+- **Names are wrapped in `<bdi>`** in the typing indicator and in file, poll, call and search items, so they keep their own order. Selectors by class still match; a selector such as `span.cometchat-typing-indicator__name` or `> span`, or a test that compares `textContent`, may need updating.
+- **`getMessageSubtitle()` and other localized text with names can contain the invisible isolate characters U+2068 and U+2069** around names, when a name or the text is right to left or the kit is set to RTL. Remove them before comparing strings: `text.replace(/[\u2068\u2069]/g, '')`.
+- **The kit's labels take the UI language's direction.** The kit's root gets `data-cometchat-language-direction`, and about 85 label classes use `direction: var(--cometchat-language-direction)`. A page with `dir="rtl"` whose kit language is English shows its labels left to right. An app that gives the kit right-to-left strings under an English language code should set the kit's language to the right one, or set `--cometchat-language-direction: rtl` on `.cometchat`.
+- **Overrides in an RTL layout:** write logical properties (`margin-inline-start`, `inset-inline-end`, `text-align: start`). Physical ones (`margin-left`, `right`, `text-align: left`) still apply in LTR exactly as before, but don't mirror in RTL.
+- **Names and short texts in an RTL layout stay on the layout's start side.** Names in lists, the message header, search and file bubbles, the composer's reply and edit previews, toasts and placeholders take their own text's direction (so a long English name is cut at its end) and are kept to the start side, but only in a right-to-left layout, with zero specificity. In a left-to-right layout they are as before, and an app's `text-align` on a list or container still reaches them. In an RTL layout, to align one differently, set `text-align` on its class (for example `.cometchat-conversations__item-title { text-align: center; }`); a `text-align` on an outer container doesn't reach it there.
+- **New CSS:** the `.cometchat-icon--mirror` class (flips a directional icon in RTL), and the variables `--cometchat-language-direction` and `--cometchat-layout-start`. No class or variable was removed or renamed.
+- **Counts read new translation keys:** `group_member_count_*`, `last_seen_minutes_ago_*`, `last_seen_hours_ago_*`, `thread_reply_count_*` and `thread_view_reply_count_*`, one per plural form (`_one`, `_other`, and more where a language needs them), each with `{{count}}`. An app that overrode `message_header_member(s)`, `message_header_minute(s)_ago`, `message_header_hour(s)_ago`, `thread_reply`/`thread_replies` or `thread_view_reply`/`thread_view_replies` for these counts should override the new keys. Until it does, an override of an old word still applies to its count when the new keys aren't overridden, and a language added with `addTranslation` that has only the old words keeps them.
+- **File sizes and the audio player's loading text read new translation keys:** `file_size_b`, `file_size_kb`, `file_size_mb` and `file_size_gb` (each with `{size}`), and `audio_bubble_loading`. English reads exactly as before; languages other than Arabic keep the English units.
+- **Submenus with `useParentContainer`** now flip to stay inside the container's left and right edges in LTR too, not only inside the window. Vertically they are kept inside the window, as before.
+- **Other changes an LTR app can see:**
+  - A message bubble's screen-reader name uses the translated type: "Bob, Text message", "Bob, Image", "Bob, Poll" (was "Bob, text message"). Tests that select bubbles by accessible name may need updating.
+  - The full-screen image and video viewer shows its date in the kit's language and timezone, with a short month name and no seconds (was the browser's locale and timezone).
+  - The incoming call's Accept and Decline buttons are translated.
+  - A popover above or below its trigger is kept horizontally inside the trigger's nearest stacking-context ancestor (an element with a `z-index`, `opacity`, `transform`, `isolation` and the like, such as a card or panel), as well as inside the window.
+  - The composer's link popover is placed against the composer and kept on screen.
+  - The voice recorder's controls, recording view and preview sit inside a new `.cometchat-media-recorder__strip` element (`dir="ltr"`, so they stay left to right like the players), not directly in `.cometchat-media-recorder--inline`. A child selector such as `.cometchat-media-recorder--inline > .cometchat-media-recorder__waveform` needs the strip in between.
+  - A plain-text list-item subtitle that is too long ends with "…" (it is a block now). A custom subtitle element that holds only text is cut the same way, with zero specificity, so the app's own styles still win.
+  - Each composer line takes the direction of its own text in any layout, so a line that starts with Arabic or Hebrew runs right to left in an LTR app too. What is sent is unchanged.
+  - The message header's last-seen date is in a `<bdi>` (was a `<span>`). A selector such as `.cometchat-message-header__subtitle--last-active > span:last-child` needs `bdi`.
+  - `CometChatLocalize.getDateLocaleLanguage()` returns `'ar-u-nu-arab'` when the language is `'ar'` (regional tags such as `'ar-EG'` are returned as they are), so the kit's Arabic dates and counts use Arabic-Indic digits. An app that compares it with `'ar'` should compare its first two letters.
+  - A regional language with no strings of its own reads its base language before the fallback language (`pt-BR` reads `pt`), and Traditional Chinese (`zh-HK`, `zh-MO`, `zh-Hant`) reads `zh-tw`. Before, both went straight to the fallback language.
+
 # v7.3.0
 
 ## New

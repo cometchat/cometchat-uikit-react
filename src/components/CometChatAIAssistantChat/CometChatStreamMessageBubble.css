@@ -13,7 +13,7 @@
   overflow: hidden;
   word-break: break-word;
   overflow-wrap: break-word;
-  text-align: left;
+  text-align: start;
 }
 
 /* Thinking state — shown before first text chunk arrives */
@@ -38,6 +38,7 @@
   content: '';
   position: absolute;
   top: 0;
+  /* Physical on purpose: a decorative sweep, kept as it was (RE1.1). */
   left: -60%;
   width: 60%;
   height: 100%;
@@ -74,7 +75,7 @@
   font: var(--cometchat-font-body-regular, 400 14px Roboto);
   padding-top: 1px;
   width: fit-content;
-  text-align: left;
+  text-align: start;
 }
 
 /* Streamed content area — markdown rendered */
@@ -84,7 +85,7 @@
   font-size: var(--cometchat-font-size-sm, var(--cometchat-font-size-body, 14px));
   line-height: 1.75;
   color: var(--cometchat-text-color-primary, #141414);
-  text-align: left;
+  text-align: start;
 }
 
 /* Markdown elements inside streamed content */
@@ -104,17 +105,17 @@
 }
 
 .cometchat-stream-message-bubble__content p:not([class]) {
-  text-align: left;
+  text-align: start;
 }
 
 .cometchat-stream-message-bubble__content ol:not([class]),
 .cometchat-stream-message-bubble__content ul:not([class]) {
-  padding-left: var(--cometchat-padding-5, 20px);
-  text-align: left;
+  padding-inline-start: var(--cometchat-padding-5, 20px);
+  text-align: start;
 }
 
 .cometchat-stream-message-bubble__content li:not([class]) {
-  text-align: left;
+  text-align: start;
   overflow: visible !important;
   padding: 0;
 }
@@ -160,6 +161,9 @@
   border-radius: var(--cometchat-radius-2, 8px);
   padding: var(--cometchat-spacing-3, 12px);
   margin: var(--cometchat-spacing-2, 8px) 0;
+  /* Code reads left to right in every language, braces and all, as in a text bubble (RTL). */
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 
 .cometchat-stream-message-bubble__content pre code {
@@ -190,8 +194,8 @@
 }
 
 .cometchat-stream-message-bubble__content blockquote {
-  border-left: 3px solid var(--cometchat-border-color-default, #d9d9d9);
-  padding-left: var(--cometchat-spacing-3, 12px);
+  border-inline-start: 3px solid var(--cometchat-border-color-default, #d9d9d9);
+  padding-inline-start: var(--cometchat-spacing-3, 12px);
   margin: var(--cometchat-spacing-2, 8px) 0;
   color: var(--cometchat-text-color-secondary, #727272);
 }
@@ -230,7 +234,7 @@
 }
 
 .cometchat-stream-message-bubble__content td {
-  text-align: left;
+  text-align: start;
 }
 
 /* Error state */

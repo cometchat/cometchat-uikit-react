@@ -118,7 +118,7 @@
 /* Unread Indicator */
 .cometchat-notification-feed__unread-indicator {
   position: absolute;
-  left: 8px;
+  inset-inline-start: 8px;
   top: 50%;
   transform: translateY(-50%);
   width: 8px;

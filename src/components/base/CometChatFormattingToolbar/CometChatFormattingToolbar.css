@@ -121,6 +121,27 @@
   mask-image: url('../../../assets/format_ordered_list.svg');
 }
 
+/* Right to left: the numbers move to the right of the lines but are not mirrored, so they
+   still read as 1, 2, 3. (The bulleted list and blockquote icons have no text and are simply
+   mirrored, with the mirror class.) */
+.cometchat-formatting-toolbar__icon--ordered-list:dir(rtl) {
+  -webkit-mask-image: url('../../../assets/format_ordered_list_rtl.svg');
+  mask-image: url('../../../assets/format_ordered_list_rtl.svg');
+}
+
+/* Browsers without :dir() (Chrome < 120, Safari < 16.4): the nearest [dir] wins. */
+@supports not selector(:dir(rtl)) {
+  [dir='rtl'] .cometchat-formatting-toolbar__icon--ordered-list {
+    -webkit-mask-image: url('../../../assets/format_ordered_list_rtl.svg');
+    mask-image: url('../../../assets/format_ordered_list_rtl.svg');
+  }
+
+  [dir='rtl'] [dir='ltr'] .cometchat-formatting-toolbar__icon--ordered-list {
+    -webkit-mask-image: url('../../../assets/format_ordered_list.svg');
+    mask-image: url('../../../assets/format_ordered_list.svg');
+  }
+}
+
 .cometchat-formatting-toolbar__icon--bullet-list {
   -webkit-mask-image: url('../../../assets/format_unordered_list.svg');
   mask-image: url('../../../assets/format_unordered_list.svg');

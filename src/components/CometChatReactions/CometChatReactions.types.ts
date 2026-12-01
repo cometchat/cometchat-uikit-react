@@ -26,6 +26,11 @@ export interface CometChatReactionsRootProps {
   hoverDebounceTime?: number;
   /** Error callback. */
   onError?: ((error: CometChat.CometChatException) => void) | null;
+  /**
+   * Layout direction for this component and the components inside it. Overrides the global
+   * setting (`UIKitSettingsBuilder.setLayoutDirection()`). Unset: inherit.
+   */
+  layoutDirection?: 'ltr' | 'rtl';
   /** Children (sub-components). When omitted, renders default layout. */
   children?: ReactNode;
   /** Optional custom className. */

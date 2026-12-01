@@ -14,13 +14,19 @@ import type { CometChatStickerBubbleProps } from './CometChatStickerBubble.types
 import { extractStickerUrl, extractStickerName } from './CometChatStickerBubble.utils';
 import { getBubbleAlignment } from '../../utils/getBubbleAlignment';
 import { useLoggedInUser } from '../../hooks/useLoggedInUser';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatStickerBubble.css';
 
 export const CometChatStickerBubble: React.FC<CometChatStickerBubbleProps> = ({
   message,
   alignment,
   className,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const loggedInUser = useLoggedInUser();
 
   const stickerUrl = extractStickerUrl(message);
@@ -37,17 +43,19 @@ export const CometChatStickerBubble: React.FC<CometChatStickerBubbleProps> = ({
     .join(' ');
 
   return (
-    <div className={rootClasses} role="img" aria-label={stickerName}>
-      {stickerUrl && (
-        <img
-          className={'cometchat-sticker-bubble__image'}
-          src={stickerUrl}
-          alt={stickerName}
-          loading="lazy"
-          decoding="async"
-        />
-      )}
-    </div>
+    <CometChatLayoutDirectionScope direction={dir}>
+      <div dir={dir} className={rootClasses} role="img" aria-label={stickerName}>
+        {stickerUrl && (
+          <img
+            className={'cometchat-sticker-bubble__image'}
+            src={stickerUrl}
+            alt={stickerName}
+            loading="lazy"
+            decoding="async"
+          />
+        )}
+      </div>
+    </CometChatLayoutDirectionScope>
   );
 };
 

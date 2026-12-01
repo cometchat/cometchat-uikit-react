@@ -1,0 +1,13 @@
+// Typechecks the sample app against the local UI Kit source (../src) instead of the installed
+// package, the same switch Vite's UIKIT_LOCAL alias makes for the build (vite.config.ts).
+// scripts/typecheck.mjs picks this file when UIKIT_LOCAL=1.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@cometchat/chat-uikit-react": ["../src"],
+      "@cometchat/chat-uikit-react/*": ["../src/*"],
+      "@cometchat/chat-sdk-javascript": ["./node_modules/@cometchat/chat-sdk-javascript"]
+    }
+  }
+}

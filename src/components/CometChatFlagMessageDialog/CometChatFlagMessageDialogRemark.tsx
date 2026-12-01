@@ -66,9 +66,13 @@ export const CometChatFlagMessageDialogRemark: React.FC<CometChatFlagMessageDial
         aria-describedby="remark-character-count"
       />
       <div id="remark-character-count" className={counterClasses}>
-        {isAtLimit
-          ? getLocalizedString('flag_message_character_limit_reached')
-          : `${String(remaining)} / ${String(maxLength)}`}
+        {isAtLimit ? (
+          getLocalizedString('flag_message_character_limit_reached')
+        ) : (
+          // Isolated left to right: in a right-to-left layout the two numbers would swap sides
+          // ("500 / 476").
+          <bdi dir="ltr">{`${String(remaining)} / ${String(maxLength)}`}</bdi>
+        )}
       </div>
     </div>
   );

@@ -181,7 +181,8 @@
   border: none;
   cursor: pointer;
   padding: var(--cometchat-padding-1, 4px) 0;
-  text-align: left;
+  /* The layout's start side (index.css), not the label's language direction. */
+  text-align: var(--cometchat-layout-start, start);
 }
 
 .cometchat-create-poll__add-button:hover:not(:disabled) {

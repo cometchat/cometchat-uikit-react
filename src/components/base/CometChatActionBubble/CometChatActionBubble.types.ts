@@ -21,4 +21,10 @@ export interface CometChatActionBubbleProps {
   iconErrorColor?: boolean;
   /** Optional custom className. */
   className?: string;
+  /**
+   * HTML `dir` for the root element. Kit components that use the action bubble as their root
+   * (group and call action bubbles) pass their resolved layout direction here. Unset: follows
+   * the component around it, or the global setting when used on its own.
+   */
+  dir?: 'ltr' | 'rtl';
 }

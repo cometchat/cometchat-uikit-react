@@ -150,3 +150,34 @@ describe('CometChatCallBubble props', () => {
     );
   });
 });
+
+describe('layoutDirection', () => {
+  it('writes dir on the root element when layoutDirection is set', async () => {
+    covers('CometChatCallBubble.layoutDirection', 'ltr', 'rtl');
+    const { container } = await renderSettled(
+      <CometChatCallBubble message={meeting(carol)} layoutDirection="rtl" />
+    );
+    expect(bubbles(container)[0]).toHaveAttribute('dir', 'rtl');
+
+    const { container: ltr } = await renderSettled(
+      <CometChatCallBubble message={meeting(carol)} layoutDirection="ltr" />
+    );
+    expect(bubbles(ltr)[0]).toHaveAttribute('dir', 'ltr');
+  });
+
+  it('writes no dir when layoutDirection is not set', async () => {
+    covers('CometChatCallBubble.layoutDirection', 'default');
+    const { container } = await renderSettled(<CometChatCallBubble message={meeting(carol)} />);
+    expect(bubbles(container)[0]).toBeInTheDocument();
+    expect(bubbles(container)[0]).not.toHaveAttribute('dir');
+  });
+
+  it('isolates the date, so it keeps its order in a right-to-left layout', async () => {
+    const { container } = await renderSettled(
+      <CometChatCallBubble message={meeting(carol)} layoutDirection="rtl" />
+    );
+    const subtitle = container.querySelector('.cometchat-call-bubble__body-content-subtitle');
+    expect(subtitle?.querySelector('bdi')).toHaveTextContent(subtitle?.textContent ?? '');
+    expect(subtitle?.textContent).not.toBe('');
+  });
+});

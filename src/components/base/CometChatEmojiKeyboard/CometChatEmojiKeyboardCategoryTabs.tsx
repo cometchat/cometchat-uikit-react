@@ -3,6 +3,7 @@ import type { CometChatEmojiKeyboardCategoryTabsProps } from './CometChatEmojiKe
 import { useCometChatEmojiKeyboardContext } from './CometChatEmojiKeyboard.context';
 import { useLocale } from '../../../context/locale/LocaleContext';
 import './CometChatEmojiKeyboard.css';
+import { isRtlElement, logicalArrowKey } from '../../../utils/layoutDirection';
 
 /**
  * Horizontal scrollable category tab bar.
@@ -24,9 +25,12 @@ export const CometChatEmojiKeyboardCategoryTabs: React.FC<
       scrollAmount = e.deltaY * 0.2;
     }
 
+    // Scrolling down moves along the tabs, towards the end: leftwards in RTL, where scrollLeft runs
+    // from 0 down to negative values (as the sticker keyboard's tabs do).
+    const forward = isRtlElement(container) ? -scrollAmount : scrollAmount;
     container.scrollTo({
       top: 0,
-      left: container.scrollLeft + scrollAmount,
+      left: container.scrollLeft + forward,
       behavior: 'auto',
     });
   }, []);
@@ -37,11 +41,13 @@ export const CometChatEmojiKeyboardCategoryTabs: React.FC<
       if (!tabs) return;
 
       let newIndex = -1;
+      // In a right-to-left layout the next tab is to the left.
+      const key = logicalArrowKey(e.key, e.currentTarget);
 
-      if (e.key === 'ArrowRight') {
+      if (key === 'ArrowRight') {
         e.preventDefault();
         newIndex = index < categories.length - 1 ? index + 1 : 0;
-      } else if (e.key === 'ArrowLeft') {
+      } else if (key === 'ArrowLeft') {
         e.preventDefault();
         newIndex = index > 0 ? index - 1 : categories.length - 1;
       } else if (e.key === 'Home') {

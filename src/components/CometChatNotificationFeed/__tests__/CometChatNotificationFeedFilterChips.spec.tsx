@@ -8,10 +8,13 @@ import type {
   NotificationCategory,
 } from '../CometChatNotificationFeed.types';
 
+// A test can switch the digits' locale.
+const locale = vi.hoisted(() => ({ dateLocaleLanguage: 'en-us' }));
 vi.mock('../../../context/locale/LocaleContext', () => ({
   useLocale: () => ({
     getLocalizedString: (key: string) => key,
     language: 'en-us',
+    dateLocaleLanguage: locale.dateLocaleLanguage,
   }),
 }));
 
@@ -120,6 +123,23 @@ describe('CometChatNotificationFeedFilterChips', () => {
     });
     const allChip = screen.getByText('notifications_filter_all').closest('button')!;
     expect(allChip).toHaveClass('cometchat-notification-feed__chip--inactive-with-badge');
+  });
+
+  // RTL QA: badges stayed in Latin digits in the Arabic UI.
+  it("writes the unread badges in the UI language's digits", () => {
+    locale.dateLocaleLanguage = 'ar-u-nu-arab';
+    try {
+      const { container } = renderWithContext(<CometChatNotificationFeedFilterChips />, {
+        categories,
+        totalUnreadCount: 150,
+        categoryUnreadCounts: new Map([['cat-orders', 7]]),
+      });
+      expect(
+        [...container.querySelectorAll('.cometchat-notification-feed__chip-badge')].map(b => b.textContent)
+      ).toEqual(['٩٩+', '٧']);
+    } finally {
+      locale.dateLocaleLanguage = 'en-us';
+    }
   });
 
   it('does not render the "All" badge when totalUnreadCount is 0', () => {

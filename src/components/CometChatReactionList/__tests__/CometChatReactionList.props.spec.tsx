@@ -190,3 +190,19 @@ describe('CometChatReactionList props', () => {
     });
   });
 });
+
+describe('layoutDirection', () => {
+  it('writes the prop as dir on the root, and no dir when unset', () => {
+    covers('CometChatReactionList.layoutDirection', 'ltr', 'rtl', 'default');
+    const view = render(<CometChatReactionList message={message} layoutDirection="rtl" />);
+    expect(document.querySelector('.cometchat-reaction-list')).toHaveAttribute('dir', 'rtl');
+    view.unmount();
+
+    const ltr = render(<CometChatReactionList message={message} layoutDirection="ltr" />);
+    expect(document.querySelector('.cometchat-reaction-list')).toHaveAttribute('dir', 'ltr');
+    ltr.unmount();
+
+    render(<CometChatReactionList message={message} />);
+    expect(document.querySelector('.cometchat-reaction-list')).not.toHaveAttribute('dir');
+  });
+});

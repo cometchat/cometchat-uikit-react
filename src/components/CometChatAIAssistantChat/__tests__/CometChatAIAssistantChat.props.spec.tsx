@@ -186,7 +186,7 @@ async function askAndWaitForAnswer(props: Props = {}) {
   serverAccepts(101);
   const view = await show(props);
   await send('Plan a weekend');
-  await screen.findByText('Thinking...');
+  await screen.findByText(/^Thinking(\.\.\.|\u2026)$/);
   const bubble = view.container.querySelector('[data-message-id="-101"]');
   if (!(bubble instanceof HTMLElement)) throw new Error('no answer bubble');
   return bubble;
@@ -601,5 +601,29 @@ describe('CometChatAIAssistantChat props', () => {
       expect(header.queryByRole('button', { name: 'Chat History' })).toBeNull();
       expect(header.getByText('Trip Planner')).toBeInTheDocument();
     });
+  });
+});
+
+describe('layoutDirection', () => {
+  /** The chat's own outer `.cometchat` div: the parent of its wrapper. */
+  const chatRoot = (container: HTMLElement) =>
+    container.querySelector('.cometchat-ai-assistant-chat__wrapper')?.parentElement;
+
+  it('writes dir on the root element when layoutDirection is set', async () => {
+    covers('CometChatAIAssistantChat.layoutDirection', 'ltr', 'rtl');
+    const { container } = await show({ layoutDirection: 'rtl' });
+    expect(chatRoot(container)).toHaveClass('cometchat');
+    expect(chatRoot(container)).toHaveAttribute('dir', 'rtl');
+
+    const { container: ltr } = await show({ layoutDirection: 'ltr' });
+    expect(chatRoot(ltr)).toHaveClass('cometchat');
+    expect(chatRoot(ltr)).toHaveAttribute('dir', 'ltr');
+  });
+
+  it('writes no dir when layoutDirection is not set', async () => {
+    covers('CometChatAIAssistantChat.layoutDirection', 'default');
+    const { container } = await show();
+    expect(chatRoot(container)).toHaveClass('cometchat');
+    expect(chatRoot(container)).not.toHaveAttribute('dir');
   });
 });

@@ -5,6 +5,7 @@ import type {
   NotificationCategory,
 } from './CometChatNotificationFeed.types';
 import { useLocale } from '../../context/locale/LocaleContext';
+import { formatLocaleNumber } from '../../resources/CometChatLocalize/dateFormat.utils';
 import './CometChatNotificationFeed.css';
 
 /**
@@ -14,7 +15,12 @@ export const CometChatNotificationFeedFilterChips: React.FC<
   CometChatNotificationFeedFilterChipsProps
 > = ({ children }) => {
   const ctx = useCometChatNotificationFeedContext();
-  const { getLocalizedString } = useLocale();
+  const { getLocalizedString, dateLocaleLanguage } = useLocale();
+  // Unread counts in the locale's digits ("٥" in Arabic), like the dates.
+  const badge = (count: number) =>
+    count > 99
+      ? `${formatLocaleNumber(99, dateLocaleLanguage)}+`
+      : formatLocaleNumber(count, dateLocaleLanguage);
 
   if (!ctx.showFilterChips) return null;
 
@@ -55,7 +61,7 @@ export const CometChatNotificationFeedFilterChips: React.FC<
                     : 'cometchat-notification-feed__chip-badge--inactive'
                 }`}
               >
-                {ctx.totalUnreadCount > 99 ? '99+' : ctx.totalUnreadCount}
+                {badge(ctx.totalUnreadCount)}
               </span>
             )}
           </button>
@@ -91,7 +97,7 @@ export const CometChatNotificationFeedFilterChips: React.FC<
                         : 'cometchat-notification-feed__chip-badge--inactive'
                     }`}
                   >
-                    {catCount > 99 ? '99+' : catCount}
+                    {badge(catCount)}
                   </span>
                 )}
               </button>

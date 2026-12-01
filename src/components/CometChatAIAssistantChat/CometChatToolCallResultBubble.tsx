@@ -10,6 +10,10 @@
 import React, { useMemo } from 'react';
 import type { CometChat } from '@cometchat/chat-sdk-javascript';
 import type { CometChatToolCallResultBubbleProps } from './ai.types';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatToolCallResultBubble.css';
 import { useLocale } from '../../context/locale/LocaleContext';
 
@@ -38,7 +42,9 @@ function formatResult(text: string): string {
 export const CometChatToolCallResultBubble: React.FC<CometChatToolCallResultBubbleProps> = ({
   message,
   className,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const { getLocalizedString } = useLocale();
   const resultText = useMemo(() => extractResultText(message), [message]);
   const formattedResult = useMemo(
@@ -51,12 +57,14 @@ export const CometChatToolCallResultBubble: React.FC<CometChatToolCallResultBubb
   const rootClasses = ['cometchat-toolcall-result-bubble', className].filter(Boolean).join(' ');
 
   return (
-    <div className={rootClasses}>
-      <div className={'cometchat-toolcall-result-bubble__label'}>
-        {getLocalizedString('ai_tool_call_result')}
+    <CometChatLayoutDirectionScope direction={dir}>
+      <div dir={dir} className={rootClasses}>
+        <div className={'cometchat-toolcall-result-bubble__label'}>
+          {getLocalizedString('ai_tool_call_result')}
+        </div>
+        <pre dir="ltr" className={'cometchat-toolcall-result-bubble__code'}>{formattedResult}</pre>
       </div>
-      <pre className={'cometchat-toolcall-result-bubble__code'}>{formattedResult}</pre>
-    </div>
+    </CometChatLayoutDirectionScope>
   );
 };
 

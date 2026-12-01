@@ -150,6 +150,11 @@ export interface CometChatMessageHeaderRootProps {
   onError?: ((error: CometChat.CometChatException) => void) | null;
   /** Optional custom className for the root container. */
   className?: string;
+  /**
+   * Layout direction for this component and the components inside it. Overrides the global
+   * setting (`UIKitSettingsBuilder.setLayoutDirection()`). Unset: inherit.
+   */
+  layoutDirection?: 'ltr' | 'rtl';
   /** Children for compound composition. If omitted, renders default layout. */
   children?: ReactNode;
 }

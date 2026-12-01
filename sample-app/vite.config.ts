@@ -1,8 +1,9 @@
-import { defineConfig, loadEnv, searchForWorkspaceRoot } from 'vite';
+import { defineConfig, searchForWorkspaceRoot } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { resolveUseLocalUIKit } from './scripts/uikit-local.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -49,7 +50,7 @@ function optionalPeerDependency(...packageNames: string[]) {
  * Aliases that build the app against the local UIKit source (../src) instead of
  * the installed package. Always on in the `offline-e2e` mode (the offline E2E
  * suite tests the kit in this repo); to use them in normal dev, set
- * USE_LOCAL_UIKIT=1.
+ * UIKIT_LOCAL=1 or USE_LOCAL_UIKIT=1 (scripts/uikit-local.mjs decides).
  */
 const localUIKitAliases = [
   {
@@ -67,16 +68,9 @@ const localUIKitAliases = [
 ];
 
 export default defineConfig(({ mode }) => {
-  // Vite doesn't load .env files into process.env before this config is evaluated,
-  // so UIKIT_LOCAL sitting in sample-app/.env would be invisible here. Read it
-  // explicitly: '' loads all vars (not just VITE_-prefixed ones). An inline shell
-  // var (UIKIT_LOCAL=1 npm run dev) still takes precedence via process.env.
-  const env = loadEnv(mode, __dirname, '');
-  // The offline E2E mode always tests the kit in this repo.
-  const useLocalUIKit =
-    mode === 'offline-e2e' ||
-    (process.env.UIKIT_LOCAL ?? env.UIKIT_LOCAL) === '1' ||
-    process.env.USE_LOCAL_UIKIT === '1';
+  // The offline-e2e mode, or UIKIT_LOCAL / USE_LOCAL_UIKIT = 1 in the shell or in the mode's env
+  // files. scripts/typecheck.mjs uses the same resolver, so the typecheck and the alias agree.
+  const useLocalUIKit = resolveUseLocalUIKit(mode, __dirname);
 
   return {
     plugins: [optionalPeerDependency(CALLS_SDK), react()],

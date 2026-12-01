@@ -2,6 +2,8 @@ import type { CometChat } from '@cometchat/chat-sdk-javascript';
 import { CometChatLocalize } from '../resources/CometChatLocalize/CometChatLocalize';
 import { applyInlineRules, RENDER_TAGS, stripCaretMarkers } from './markdownInline';
 import { shieldUrls } from './urlShielding';
+import { MIRROR_ICON_CLASS, isMirroredMessageIcon } from './mirroredIcons';
+import { isolateForBidi } from './fillTemplate';
 
 /**
  * Builds the one-line HTML preview of a message used by list surfaces — search
@@ -163,7 +165,9 @@ export function getMessageSubtitle(
     const attachments = typeof media.getAttachments === 'function' ? media.getAttachments() : [];
     const count = Math.max(attachments.length, 1);
     const caption = typeof media.getCaption === 'function' ? media.getCaption() || '' : '';
-    const iconSpan = `<span class="${iconClassPrefix} ${iconClassPrefix}--${type}"></span>`;
+    // Directional message-type icons (videocam, sticker) mirror in RTL (RE2.1).
+    const mirrorClass = isMirroredMessageIcon(type) ? ` ${MIRROR_ICON_CLASS}` : '';
+    const iconSpan = `<span class="${iconClassPrefix} ${iconClassPrefix}--${type}${mirrorClass}"></span>`;
 
     const formattedCaption = caption.trim() ? applyInlineFormatting(caption, message) : '';
     const hasCaption = formattedCaption.length > 0;
@@ -205,7 +209,7 @@ export function getMessageSubtitle(
       ? (youLabel ?? t('conversation_subtitle_you_message'))
       : sender.getName();
     if (senderName) {
-      text = `${senderName}: ${text}`;
+      text = `${isolateForBidi(senderName, text)}: ${text}`;
     }
   }
 

@@ -135,3 +135,19 @@ describe('CometChatUsers.Root autoFocus', () => {
     expect(listbox).not.toHaveFocus();
   });
 });
+
+describe('layoutDirection', () => {
+  it('writes the prop as dir on the root, and no dir when unset', () => {
+    covers('CometChatUsers.layoutDirection', 'ltr', 'rtl', 'default');
+    const view = render(<CometChatUsers layoutDirection="rtl" />);
+    expect(document.querySelector('.cometchat-users')).toHaveAttribute('dir', 'rtl');
+    view.unmount();
+
+    const ltr = render(<CometChatUsers layoutDirection="ltr" />);
+    expect(document.querySelector('.cometchat-users')).toHaveAttribute('dir', 'ltr');
+    ltr.unmount();
+
+    render(<CometChatUsers />);
+    expect(document.querySelector('.cometchat-users')).not.toHaveAttribute('dir');
+  });
+});

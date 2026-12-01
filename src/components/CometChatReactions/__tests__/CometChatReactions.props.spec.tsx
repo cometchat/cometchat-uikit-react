@@ -239,3 +239,23 @@ describe('CometChatReactions props', () => {
     });
   });
 });
+
+describe('layoutDirection', () => {
+  it('writes the prop as dir on the root, and no dir when unset', () => {
+    covers('CometChatReactions.layoutDirection', 'ltr', 'rtl', 'default');
+    const view = render(
+      <CometChatReactions.Root message={reacted(['👍', 3, true])} layoutDirection="rtl" />
+    );
+    expect(document.querySelector('.cometchat-reactions')).toHaveAttribute('dir', 'rtl');
+    view.unmount();
+
+    const ltr = render(
+      <CometChatReactions.Root message={reacted(['👍', 3, true])} layoutDirection="ltr" />
+    );
+    expect(document.querySelector('.cometchat-reactions')).toHaveAttribute('dir', 'ltr');
+    ltr.unmount();
+
+    render(<CometChatReactions.Root message={reacted(['👍', 3, true])} />);
+    expect(document.querySelector('.cometchat-reactions')).not.toHaveAttribute('dir');
+  });
+});

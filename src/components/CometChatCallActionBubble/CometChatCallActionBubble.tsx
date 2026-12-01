@@ -9,6 +9,10 @@ import {
 } from './CometChatCallActionBubble.utils';
 import { useLocale } from '../../hooks/useLocale';
 import { useLoggedInUser } from '../../hooks/useLoggedInUser';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 
 /**
  * CometChatCallActionBubble — renders a call status system message
@@ -21,7 +25,9 @@ import { useLoggedInUser } from '../../hooks/useLoggedInUser';
 export const CometChatCallActionBubble: React.FC<CometChatCallActionBubbleProps> = ({
   message,
   className,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const { getLocalizedString } = useLocale();
   const loggedInUser = useLoggedInUser();
 
@@ -33,12 +39,16 @@ export const CometChatCallActionBubble: React.FC<CometChatCallActionBubbleProps>
   const missed = isMissedCall(call, loggedInUser);
 
   return (
-    <CometChatActionBubble
-      messageText={messageText}
-      iconClassName={iconClassName}
-      iconErrorColor={missed}
-      className={className}
-    />
+    <CometChatLayoutDirectionScope direction={dir}>
+      <CometChatActionBubble
+        messageText={messageText}
+        // The base bubble mirrors a call icon (handset or videocam + direction arrow) in RTL (RE2.1).
+        iconClassName={iconClassName}
+        iconErrorColor={missed}
+        className={className}
+        dir={dir}
+      />
+    </CometChatLayoutDirectionScope>
   );
 };
 

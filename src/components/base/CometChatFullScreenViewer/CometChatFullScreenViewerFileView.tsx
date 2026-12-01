@@ -2,6 +2,7 @@ import React from 'react';
 import { useCometChatFullScreenViewerContext } from './CometChatFullScreenViewer.context';
 import './CometChatFullScreenViewer.css';
 import { useLocale } from '../../../context/locale/LocaleContext';
+import { localizeFileSize } from '../../../resources/CometChatLocalize/localizeFileSize';
 
 /** Formats file size in bytes to a human-readable string. */
 function formatFileSize(bytes?: number): string {
@@ -27,10 +28,10 @@ function getFileExtension(name?: string): string {
  * File preview view with icon, extension badge, name, size, and download link.
  */
 export const CometChatFullScreenViewerFileView: React.FC = () => {
-  const { getLocalizedString } = useLocale();
+  const { getLocalizedString, dateLocaleLanguage } = useLocale();
   const { currentUrl, fileName, fileSize } = useCometChatFullScreenViewerContext();
 
-  const formattedSize = formatFileSize(fileSize);
+  const formattedSize = localizeFileSize(formatFileSize(fileSize), getLocalizedString, dateLocaleLanguage);
   const extension = getFileExtension(fileName);
   const displayName = fileName ?? 'File';
 
@@ -43,9 +44,13 @@ export const CometChatFullScreenViewerFileView: React.FC = () => {
         )}
       </div>
       <div className={'cometchat-fullscreen-viewer__file-info'}>
-        <div className={'cometchat-fullscreen-viewer__file-preview-name'}>{displayName}</div>
+        <div className={'cometchat-fullscreen-viewer__file-preview-name'}>
+          <bdi>{displayName}</bdi>
+        </div>
         {formattedSize && (
-          <div className={'cometchat-fullscreen-viewer__file-preview-size'}>{formattedSize}</div>
+          <div className={'cometchat-fullscreen-viewer__file-preview-size'}>
+            <bdi>{formattedSize}</bdi>
+          </div>
         )}
       </div>
       {currentUrl && (

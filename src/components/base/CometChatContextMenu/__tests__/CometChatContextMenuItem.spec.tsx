@@ -2,6 +2,8 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { CometChatContextMenu } from '../CometChatContextMenu';
 import type { CometChatContextMenuItemData } from '../CometChatContextMenu.types';
+import replyIcon from '../../../../assets/reply.svg';
+import pinIcon from '../../../../assets/pin.svg';
 
 function renderItem(
   item: CometChatContextMenuItemData,
@@ -91,5 +93,38 @@ describe('CometChatContextMenuItem', () => {
     const item: CometChatContextMenuItemData = { id: '1', title: 'Edit', onClick: vi.fn() };
     renderItem(item, 'full', 'my-class');
     expect(screen.getByRole('menuitem', { name: 'Edit' }).className).toContain('my-class');
+  });
+});
+
+describe('directional icons in RTL (RE2.1)', () => {
+  const imgOf = (container: HTMLElement) => container.querySelector('img');
+
+  it("marks the kit's own directional icons to mirror, in both variants", () => {
+    for (const variant of ['icon', 'full'] as const) {
+      const { container, unmount } = renderItem(
+        { id: 'reply', title: 'Reply', iconURL: replyIcon, onClick: vi.fn() },
+        variant
+      );
+      expect(imgOf(container)).toHaveClass('cometchat-icon--mirror');
+      unmount();
+    }
+  });
+
+  it('leaves non-directional and app-supplied icons as drawn', () => {
+    const { container, unmount } = renderItem({
+      id: 'pin',
+      title: 'Pin',
+      iconURL: pinIcon,
+      onClick: vi.fn(),
+    });
+    expect(imgOf(container)).not.toHaveClass('cometchat-icon--mirror');
+    unmount();
+    const custom = renderItem({
+      id: 'mine',
+      title: 'Mine',
+      iconURL: 'https://example.com/arrow.svg',
+      onClick: vi.fn(),
+    });
+    expect(imgOf(custom.container)).not.toHaveClass('cometchat-icon--mirror');
   });
 });

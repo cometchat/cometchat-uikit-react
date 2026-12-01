@@ -13,9 +13,18 @@ import { useLocale } from '../../context/locale/LocaleContext';
 import { useLoggedInUser } from '../../hooks/useLoggedInUser';
 import { usePublishEvent } from '../../hooks/usePublishEvent';
 import { useCometChatFrameContext } from '../../context/CometChatFrameContext';
+import { useIsomorphicLayoutEffect } from '../../hooks/useIsomorphicLayoutEffect';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
+import { isolateEmailsIn } from '../../utils/isolateEmails';
 import './CometChatTextBubble.css';
 
 // --- Utility functions ---
+
+/** "@" or an HTML character reference that decodes to it (&#64;, &#x40;, &commat;). */
+const MAY_CONTAIN_AT = /@|&#0*64(?![0-9])|&#x0*40(?![0-9a-f])|&commat;/i;
 
 /**
  * Detect if text is a single emoji using Intl.Segmenter with regex fallback.
@@ -251,9 +260,14 @@ export const CometChatTextBubble: React.FC<CometChatTextBubbleProps> = ({
   textFormatters = [],
   disableTruncation = false,
   className,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const contentRef = useRef<HTMLDivElement>(null);
   const [isTruncated, setIsTruncated] = useState(false);
+  // The original text above a translation is clamped too, with no "Read more".
+  const originalRef = useRef<HTMLDivElement>(null);
+  const [isOriginalClamped, setIsOriginalClamped] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const { getLocalizedString } = useLocale();
   const loggedInUser = useLoggedInUser();
@@ -329,6 +343,18 @@ export const CometChatTextBubble: React.FC<CometChatTextBubbleProps> = ({
     [translatedText, textFormatters, message]
   );
 
+  // Email addresses stay left-to-right inside right-to-left text (RE3.2). Runs on the rendered
+  // text, after the formatters and the sanitizer; React rewrites it only when the HTML changes.
+  const bubbleRef = useRef<HTMLDivElement>(null);
+  useIsomorphicLayoutEffect(() => {
+    // A text node can hold "@" only if the HTML has one or a character reference to it; without
+    // either there is no address to isolate, so the DOM walk is skipped.
+    if (!MAY_CONTAIN_AT.test(formattedHtml) && !MAY_CONTAIN_AT.test(formattedTranslation)) return;
+    bubbleRef.current
+      ?.querySelectorAll('.cometchat-text-bubble__text, .cometchat-text-bubble__translation-text')
+      .forEach(isolateEmailsIn);
+  }, [formattedHtml, formattedTranslation]);
+
   // Measure content height for truncation.
   // The CSS applies line-clamp on the text element. We check if the content
   // overflows its clamped container (scrollHeight > clientHeight) to determine
@@ -349,6 +375,20 @@ export const CometChatTextBubble: React.FC<CometChatTextBubbleProps> = ({
       setIsTruncated(isOverflowing);
     });
   }, [formattedHtml, disableTruncation]);
+
+  useEffect(() => {
+    if (!translatedText || !originalRef.current) {
+      setIsOriginalClamped(false);
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      const el = originalRef.current;
+      if (el) setIsOriginalClamped(el.scrollHeight - el.clientHeight > 8);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [formattedHtml, translatedText]);
 
   // Toggle read more/less
   const toggleReadMore = useCallback(() => {
@@ -434,131 +474,146 @@ export const CometChatTextBubble: React.FC<CometChatTextBubbleProps> = ({
     .join(' ');
 
   return (
-    <div className={rootClasses}>
-      {/* Link Previews */}
-      {linkPreviews.length > 0 && (
-        <div className={'cometchat-text-bubble__link-preview-container'}>
-          {linkPreviews.map(preview => (
-            <div
-              key={preview.url}
-              className={'cometchat-text-bubble__link-preview'}
-              role="article"
-              aria-label={getLocalizedString('accessibility_link_preview_for').replace(
-                '{domain}',
-                getDomainFromUrl(preview.url)
-              )}
-              tabIndex={0}
-              onClick={() => {
-                handleLinkPreviewClick(preview.url);
-              }}
-              onKeyDown={e => {
-                handleLinkPreviewKeyDown(e, preview.url);
-              }}
-            >
-              {preview.image && (
-                <div className={'cometchat-text-bubble__link-preview-image-container'}>
-                  <img
-                    className={'cometchat-text-bubble__link-preview-image'}
-                    src={preview.image}
-                    alt={preview.title ?? getLocalizedString('accessibility_link_preview_image')}
-                    loading="lazy"
-                    decoding="async"
-                  />
-                </div>
-              )}
-              <div className={'cometchat-text-bubble__link-preview-content'}>
-                <div className={'cometchat-text-bubble__link-preview-text'}>
-                  {preview.title && (
-                    <span className={'cometchat-text-bubble__link-preview-title'}>
-                      {preview.title}
-                    </span>
-                  )}
-                  {preview.description && (
-                    <span className={'cometchat-text-bubble__link-preview-description'}>
-                      {preview.description}
-                    </span>
-                  )}
-                  <span className={'cometchat-text-bubble__link-preview-domain'}>
-                    {getDomainFromUrl(preview.url)}
-                  </span>
-                </div>
-                {preview.favicon && !preview.image && (
-                  <img
-                    className={'cometchat-text-bubble__link-preview-favicon-large'}
-                    src={preview.favicon}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                  />
+    <CometChatLayoutDirectionScope direction={dir}>
+      <div ref={bubbleRef} dir={dir} className={rootClasses}>
+        {/* Link Previews */}
+        {linkPreviews.length > 0 && (
+          <div className={'cometchat-text-bubble__link-preview-container'}>
+            {linkPreviews.map(preview => (
+              <div
+                key={preview.url}
+                className={'cometchat-text-bubble__link-preview'}
+                role="article"
+                aria-label={getLocalizedString('accessibility_link_preview_for').replace(
+                  '{domain}',
+                  getDomainFromUrl(preview.url)
                 )}
+                tabIndex={0}
+                onClick={() => {
+                  handleLinkPreviewClick(preview.url);
+                }}
+                onKeyDown={e => {
+                  handleLinkPreviewKeyDown(e, preview.url);
+                }}
+              >
+                {preview.image && (
+                  <div className={'cometchat-text-bubble__link-preview-image-container'}>
+                    <img
+                      className={'cometchat-text-bubble__link-preview-image'}
+                      src={preview.image}
+                      alt={preview.title ?? getLocalizedString('accessibility_link_preview_image')}
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </div>
+                )}
+                <div className={'cometchat-text-bubble__link-preview-content'}>
+                  <div className={'cometchat-text-bubble__link-preview-text'}>
+                    {preview.title && (
+                      <span className={'cometchat-text-bubble__link-preview-title'} dir="auto">
+                        {preview.title}
+                      </span>
+                    )}
+                    {preview.description && (
+                      <span className={'cometchat-text-bubble__link-preview-description'} dir="auto">
+                        {preview.description}
+                      </span>
+                    )}
+                    <span className={'cometchat-text-bubble__link-preview-domain'}>
+                      {getDomainFromUrl(preview.url)}
+                    </span>
+                  </div>
+                  {preview.favicon && !preview.image && (
+                    <img
+                      className={'cometchat-text-bubble__link-preview-favicon-large'}
+                      src={preview.favicon}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
-      )}
+            ))}
+          </div>
+        )}
 
-      {/* Translation or main text */}
-      {translatedText ? (
-        <div className={'cometchat-text-bubble__translation-container'}>
-          {/* Original text */}
-          {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events */}
-          <div
-            className={'cometchat-text-bubble__text'}
-            dangerouslySetInnerHTML={{ __html: formattedHtml }}
-            onClick={handleTextClick}
-          />
-          <div className={'cometchat-text-bubble__translation-separator'} />
-          <span className={'cometchat-text-bubble__translation-label'}>
-            {getLocalizedString('message_translation_label')}
-          </span>
-          {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events */}
-          <div
-            className={'cometchat-text-bubble__translation-text'}
-            dangerouslySetInnerHTML={{ __html: formattedTranslation }}
-            onClick={handleTextClick}
-          />
-        </div>
-      ) : (
-        <div className={'cometchat-text-bubble__content'}>
-          {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events */}
-          <div
-            ref={contentRef}
-            className={[
-              'cometchat-text-bubble__text',
-              isExpanded ? 'cometchat-text-bubble__text--expanded' : '',
-              disableTruncation ? 'cometchat-text-bubble__text--no-truncation' : '',
-              // Plain global class for external CSS targeting
-              'cometchat-text-bubble__body-text',
-            ]
-              .filter(Boolean)
-              .join(' ')}
-            dangerouslySetInnerHTML={{ __html: formattedHtml }}
-            onClick={handleTextClick}
-          />
-        </div>
-      )}
+        {/* Translation or main text */}
+        {translatedText ? (
+          <div className={'cometchat-text-bubble__translation-container'}>
+            {/* Original text */}
+            {/* dir="auto": the text keeps its own direction; the bubble stays on its side (RE3.2). */}
+            {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events */}
+            <div
+              ref={originalRef}
+              className={[
+                'cometchat-text-bubble__text',
+                isOriginalClamped ? 'cometchat-text-bubble__text--clamped' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              dir="auto"
+              dangerouslySetInnerHTML={{ __html: formattedHtml }}
+              onClick={handleTextClick}
+            />
+            <div className={'cometchat-text-bubble__translation-separator'} />
+            <span className={'cometchat-text-bubble__translation-label'}>
+              {getLocalizedString('message_translation_label')}
+            </span>
+            {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events */}
+            <div
+              className={'cometchat-text-bubble__translation-text'}
+              dir="auto"
+              dangerouslySetInnerHTML={{ __html: formattedTranslation }}
+              onClick={handleTextClick}
+            />
+          </div>
+        ) : (
+          <div className={'cometchat-text-bubble__content'}>
+            {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events */}
+            <div
+              ref={contentRef}
+              className={[
+                'cometchat-text-bubble__text',
+                isExpanded ? 'cometchat-text-bubble__text--expanded' : '',
+                disableTruncation ? 'cometchat-text-bubble__text--no-truncation' : '',
+                isTruncated && !isExpanded && !disableTruncation
+                  ? 'cometchat-text-bubble__text--clamped'
+                  : '',
+                // Plain global class for external CSS targeting
+                'cometchat-text-bubble__body-text',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              dir="auto"
+              dangerouslySetInnerHTML={{ __html: formattedHtml }}
+              onClick={handleTextClick}
+            />
+          </div>
+        )}
 
-      {/* Read more / show less */}
-      {isTruncated && !disableTruncation && (
-        <div className={'cometchat-text-bubble__read-more'}>
-          <button
-            type="button"
-            className={'cometchat-text-bubble__read-more-button'}
-            aria-label={
-              isExpanded
+        {/* Read more / show less */}
+        {isTruncated && !disableTruncation && (
+          <div className={'cometchat-text-bubble__read-more'}>
+            <button
+              type="button"
+              className={'cometchat-text-bubble__read-more-button'}
+              aria-label={
+                isExpanded
+                  ? getLocalizedString('text_message_show_less')
+                  : getLocalizedString('text_message_read_more')
+              }
+              aria-expanded={isExpanded}
+              onClick={toggleReadMore}
+            >
+              {isExpanded
                 ? getLocalizedString('text_message_show_less')
-                : getLocalizedString('text_message_read_more')
-            }
-            aria-expanded={isExpanded}
-            onClick={toggleReadMore}
-          >
-            {isExpanded
-              ? getLocalizedString('text_message_show_less')
-              : getLocalizedString('text_message_read_more')}
-          </button>
-        </div>
-      )}
-    </div>
+                : getLocalizedString('text_message_read_more')}
+            </button>
+          </div>
+        )}
+      </div>
+    </CometChatLayoutDirectionScope>
   );
 };
 

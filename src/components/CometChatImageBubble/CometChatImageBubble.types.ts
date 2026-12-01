@@ -33,4 +33,9 @@ export interface CometChatImageBubbleProps {
   placeholderImage?: string;
   /** Callback fired when an image is clicked (in addition to opening the fullscreen viewer). */
   onImageClicked?: (attachment: CometChatImageBubbleAttachment, index: number) => void;
+  /**
+   * Layout direction for this component and the components inside it. Overrides the global
+   * setting (`UIKitSettingsBuilder.setLayoutDirection()`). Unset: inherit.
+   */
+  layoutDirection?: 'ltr' | 'rtl';
 }

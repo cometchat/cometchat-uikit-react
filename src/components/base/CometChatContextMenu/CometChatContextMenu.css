@@ -225,7 +225,8 @@
   background: var(--cometchat-white-hover, rgba(0, 0, 0, 0.04));
 }
 
-/* Chevron sits after the title and mirrors under RTL. */
+/* Chevron sits after the title; it mirrors under RTL through the shared
+   .cometchat-icon--mirror rule (styles/index.css). */
 .cometchat-context-menu__submenu-chevron {
   width: 16px;
   height: 16px;
@@ -234,10 +235,6 @@
   color: var(--cometchat-icon-color-secondary, #a1a1a1);
   filter: brightness(0) saturate(100%) invert(65%) sepia(0%) saturate(0%) hue-rotate(0deg)
     brightness(95%) contrast(90%);
-}
-
-[dir='rtl'] .cometchat-context-menu__submenu-chevron {
-  transform: scaleX(-1);
 }
 
 /*

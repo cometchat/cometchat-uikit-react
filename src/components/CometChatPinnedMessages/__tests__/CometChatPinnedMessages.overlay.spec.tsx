@@ -11,6 +11,7 @@ import { CometChatPluginRegistry } from '../../../plugins/CometChatPluginRegistr
 import { CometChatThemeContext } from '../../../context/ThemeContext';
 import { resolvePinSaveFeatures, resetPinSaveFeatures } from '../../../utils/pinSaveFeatures';
 import { buildUser, buildGroup } from '../../../testing/mock-builders';
+import { covers } from '../../../testing/covers';
 
 /**
  * The pinned panel sits in a positioned side column. Its Message Information overlay must be
@@ -67,14 +68,14 @@ function OpenInfo({ message }: { message: CometChat.BaseMessage }) {
   );
 }
 
-function renderInApp(appContainer: HTMLElement) {
+function renderInApp(appContainer: HTMLElement, layoutDirection?: 'ltr' | 'rtl') {
   const group = buildGroup() as unknown as CometChat.Group;
   Object.assign(group, { getGuid: () => 'g1', getScope: () => CometChat.GROUP_MEMBER_SCOPE.ADMIN });
   return render(
     <CometChatPluginRegistryContext.Provider value={new CometChatPluginRegistry([])}>
       <CometChatThemeContext.Provider value={{ theme: 'light', setTheme: vi.fn() }}>
         <CometChatOverlayContainerContext.Provider value={appContainer}>
-          <CometChatPinnedMessages.Root group={group}>
+          <CometChatPinnedMessages.Root group={group} layoutDirection={layoutDirection}>
             <OpenInfo message={pinnedMessage(1)} />
           </CometChatPinnedMessages.Root>
         </CometChatOverlayContainerContext.Provider>
@@ -123,5 +124,30 @@ describe('CometChatPinnedMessages — Message Information overlay', () => {
     fireEvent.click(appContainer.querySelector(OVERLAY)!);
 
     expect(document.querySelector(OVERLAY)).toBeNull();
+  });
+});
+
+describe('CometChatPinnedMessages — layoutDirection', () => {
+  it('writes the prop as dir on the panel and on the portalled overlay', () => {
+    covers('CometChatPinnedMessages.layoutDirection', 'ltr', 'rtl');
+    const ltr = renderInApp(appContainer, 'ltr');
+    expect(document.querySelector('.cometchat-pinned-messages')).toHaveAttribute('dir', 'ltr');
+    ltr.unmount();
+
+    renderInApp(appContainer, 'rtl');
+    expect(document.querySelector('.cometchat-pinned-messages')).toHaveAttribute('dir', 'rtl');
+
+    fireEvent.click(screen.getByText('open info'));
+
+    // Portalled out of the panel, so it gets the direction explicitly rather than from the DOM.
+    expect(document.querySelector(OVERLAY)).toHaveAttribute('dir', 'rtl');
+  });
+
+  it('writes no dir on either when unset', () => {
+    covers('CometChatPinnedMessages.layoutDirection', 'default');
+    renderInApp(appContainer);
+    fireEvent.click(screen.getByText('open info'));
+    expect(document.querySelector('.cometchat-pinned-messages')).not.toHaveAttribute('dir');
+    expect(document.querySelector(OVERLAY)).not.toHaveAttribute('dir');
   });
 });

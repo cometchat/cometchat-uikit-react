@@ -19,6 +19,7 @@ import pollIcon from '../../assets/poll.svg';
 import collaborativeDocumentIcon from '../../assets/collabrative_document.svg';
 import collaborativeWhiteboardIcon from '../../assets/collaborative_whiteboard.svg';
 import './CometChatMessageComposer.css';
+import { MIRROR_ICON_CLASS, isMirroredIcon } from '../../utils/mirroredIcons';
 
 /**
  * CometChatMessageComposerAttachmentButton — attachment menu trigger.
@@ -211,7 +212,12 @@ export const CometChatMessageComposerAttachmentButton: React.FC<
             width={24}
             height={24}
             draggable={false}
-            className={'cometchat-message-composer__attachment-option-icon'}
+            className={[
+              'cometchat-message-composer__attachment-option-icon',
+              isMirroredIcon(opt.iconURL) ? MIRROR_ICON_CLASS : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
           />
         ) : undefined,
         onClick: opt.onClick,
@@ -252,7 +258,7 @@ export const CometChatMessageComposerAttachmentButton: React.FC<
             width={24}
             height={24}
             draggable={false}
-            className={'cometchat-message-composer__attachment-option-icon'}
+            className={`cometchat-message-composer__attachment-option-icon ${MIRROR_ICON_CLASS}`}
           />
         ),
         onClick: () => {

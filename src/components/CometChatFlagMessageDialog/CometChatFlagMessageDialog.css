@@ -51,7 +51,7 @@
 
 .cometchat-flag-message-dialog__header-title {
   color: var(--cometchat-text-color-primary, #141414);
-  text-align: left;
+  text-align: start;
   font: var(--cometchat-font-heading2-medium, 500 20px Roboto);
   font-style: normal;
   word-break: break-word;
@@ -61,7 +61,8 @@
 .cometchat-flag-message-dialog__header-subtitle {
   width: 100%;
   color: var(--cometchat-text-color-secondary, #727272);
-  text-align: left;
+  /* The layout's start side (index.css), not the label's language direction. */
+  text-align: var(--cometchat-layout-start, start);
   font: var(--cometchat-font-body-regular, 400 14px Roboto);
   font-style: normal;
   word-break: break-word;
@@ -131,6 +132,9 @@
 .cometchat-flag-message-dialog__remark-label {
   display: flex;
   align-items: center;
+  /* "Reason (Optional)" reads in the UI language's direction (index.css); as wide as its text, so
+     it stays on the layout's start side (RTL). */
+  align-self: flex-start;
   gap: var(--cometchat-spacing-1, 4px);
   color: var(--cometchat-text-color-primary, #141414);
   font: var(--cometchat-font-body-medium, 500 14px Roboto);
@@ -173,7 +177,7 @@
 .cometchat-flag-message-dialog__remark-counter {
   color: var(--cometchat-text-color-tertiary, #b8b8b8);
   font: var(--cometchat-font-caption1-regular, 400 12px Roboto);
-  text-align: left;
+  text-align: start;
 }
 
 .cometchat-flag-message-dialog__remark-counter--limit {

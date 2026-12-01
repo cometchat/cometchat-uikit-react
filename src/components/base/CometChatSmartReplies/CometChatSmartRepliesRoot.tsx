@@ -10,6 +10,7 @@ import { CometChatSmartRepliesItem } from './CometChatSmartRepliesItem';
 import { CometChatSmartRepliesLoading } from './CometChatSmartRepliesLoading';
 import { CometChatSmartRepliesError } from './CometChatSmartRepliesError';
 import { CometChatSmartRepliesEmpty } from './CometChatSmartRepliesEmpty';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatSmartReplies.css';
 import { useLocale } from '../../../context/locale/LocaleContext';
 
@@ -24,6 +25,7 @@ export const CometChatSmartRepliesRoot: React.FC<CometChatSmartRepliesRootProps>
   className,
   children,
 }) => {
+  const dir = useCometChatBaseLayoutDirection();
   const { getLocalizedString } = useLocale();
   const [state, setState] = useState<CometChatSmartRepliesState>('loading');
   const [replies, setReplies] = useState<string[]>([]);
@@ -87,6 +89,7 @@ export const CometChatSmartRepliesRoot: React.FC<CometChatSmartRepliesRootProps>
         aria-busy={state === 'loading'}
         tabIndex={-1}
         onKeyDown={handleKeyDown}
+        dir={dir}
       >
         {hasChildren ? (
           <>

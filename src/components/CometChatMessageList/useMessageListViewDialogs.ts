@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { CometChat } from '@cometchat/chat-sdk-javascript';
 import { useCometChatFrameContext } from '../../context/CometChatFrameContext';
+import { isRtlElement } from '../../utils/layoutDirection';
 import { useCometChatEvents } from '../../hooks/useCometChatEvents';
 import { CometChatMessageStatus } from '../../context/CometChatEvents.types';
 import { isOfflineOn, isSdkConnected } from '../../utils/offline/gate';
@@ -198,7 +199,10 @@ export function useMessageListViewDialogs(
         const KEYBOARD_WIDTH = 320;
         let left: number;
 
-        if (isMine) {
+        // Opens from the options' start edge: its left in LTR, its right in RTL (RE1.2).
+        if (isRtlElement(scrollWrapper)) {
+          left = optionsRect.right - wrapperRect.left - KEYBOARD_WIDTH - (isMine ? 0 : 8);
+        } else if (isMine) {
           left = optionsRect.left - wrapperRect.left;
         } else {
           left = optionsRect.left - wrapperRect.left + 8;
@@ -219,6 +223,10 @@ export function useMessageListViewDialogs(
           top: Math.max(4, finalTop),
           left,
         });
+      } else if (scrollWrapper && isRtlElement(scrollWrapper)) {
+        // No options element to anchor to: the start side, mirrored for RTL (RE1.2).
+        const width = scrollWrapper.getBoundingClientRect().width;
+        setReactTarget({ message, top: 100, left: Math.max(4, width - 50 - 320) });
       } else {
         setReactTarget({ message, top: 100, left: 50 });
       }

@@ -75,8 +75,10 @@ export const CometChatFullScreenViewerVideoView: React.FC = () => {
 
   return (
     <div className={'cometchat-fullscreen-viewer__video-container'}>
+      {/* Players stay left-to-right in every layout direction (RTL plan, RE4.1). */}
       <video
         ref={videoRef}
+        dir="ltr"
         className={videoClasses}
         src={currentUrl}
         controls

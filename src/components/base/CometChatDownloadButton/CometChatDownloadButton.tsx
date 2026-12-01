@@ -1,5 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { downloadWithProgress } from '../../../utils/downloadWithProgress';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatDownloadButton.css';
 import { useLocale } from '../../../hooks/useLocale';
 import { fillTemplate } from '../../../utils/fillTemplate';
@@ -24,6 +25,7 @@ export const CometChatDownloadButton: React.FC<CometChatDownloadButtonProps> = (
   fileName,
   className,
 }) => {
+  const dir = useCometChatBaseLayoutDirection();
   const [isDownloading, setIsDownloading] = useState(false);
   const [progress, setProgress] = useState(0);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -61,7 +63,7 @@ export const CometChatDownloadButton: React.FC<CometChatDownloadButtonProps> = (
 
   if (isDownloading) {
     return (
-      <div className={rootClasses}>
+      <div dir={dir} className={rootClasses}>
         <div className={'cometchat-download-button__progress'}>
           <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
             <circle className={'cometchat-download-button__progress-bg'} cx="12" cy="12" r="10" />
@@ -85,7 +87,7 @@ export const CometChatDownloadButton: React.FC<CometChatDownloadButtonProps> = (
   }
 
   return (
-    <div className={rootClasses}>
+    <div dir={dir} className={rootClasses}>
       <button
         type="button"
         className={'cometchat-download-button__icon'}

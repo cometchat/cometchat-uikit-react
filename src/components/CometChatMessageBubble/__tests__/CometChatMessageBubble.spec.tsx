@@ -4,6 +4,7 @@ import React from 'react';
 import { CometChatMessageBubble } from '../CometChatMessageBubble';
 import { GlobalConfigProvider } from '../../../context/GlobalConfigContext';
 import type { CometChat } from '@cometchat/chat-sdk-javascript';
+import { covers } from '../../../testing/covers';
 
 vi.mock('../../../context/locale/LocaleContext', () => ({
   useLocale: () => ({
@@ -357,5 +358,29 @@ describe('CometChatMessageBubble', () => {
   it('hides status info for center-aligned (action) messages', () => {
     const { container } = render(<CometChatMessageBubble {...defaultProps} alignment="center" />);
     expect(container.querySelector('[class*="status-info"]')).toBeNull();
+  });
+});
+
+describe('layoutDirection', () => {
+  it('writes dir on the root element when layoutDirection is set', () => {
+    covers('CometChatMessageBubble.layoutDirection', 'ltr', 'rtl');
+    const { container } = render(
+      <CometChatMessageBubble {...defaultProps} layoutDirection="rtl" />
+    );
+    const root = container.querySelector('.cometchat-message-bubble__wrapper');
+    expect(root).toHaveAttribute('dir', 'rtl');
+
+    const { container: ltr } = render(
+      <CometChatMessageBubble {...defaultProps} layoutDirection="ltr" />
+    );
+    expect(ltr.querySelector('.cometchat-message-bubble__wrapper')).toHaveAttribute('dir', 'ltr');
+  });
+
+  it('writes no dir when layoutDirection is not set', () => {
+    covers('CometChatMessageBubble.layoutDirection', 'default');
+    const { container } = render(<CometChatMessageBubble {...defaultProps} />);
+    const root = container.querySelector('.cometchat-message-bubble__wrapper');
+    expect(root).toBeInTheDocument();
+    expect(root).not.toHaveAttribute('dir');
   });
 });

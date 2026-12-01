@@ -9,6 +9,8 @@ import { CometChatVideoBubble } from '../CometChatVideoBubble';
 import { CometChatUIKit } from '../../../CometChatUIKit/CometChatUIKit';
 import { CometChatFrameProvider } from '../../../context/CometChatFrameContext';
 import { buildMediaMessage, buildUser } from '../../../testing/mock-builders';
+import { LocaleContext } from '../../../context/locale/LocaleContext';
+import { arabicLocaleContext } from '../../../testing/locale';
 
 interface ViewerProps {
   onClose: () => void;
@@ -376,6 +378,22 @@ describe('CometChatVideoBubble — multiple videos', () => {
     expect(overflow).toHaveTextContent('+2');
     expect(overflow.style.backgroundImage).toContain('https://cdn/v3.mp4');
     expect(container.firstElementChild).toHaveClass('cometchat-video-bubble--overflow');
+    // RTL: the count is left to right, so it reads "+2", not "2+", in a right-to-left layout.
+    expect(overflow.querySelector('.cometchat-video-bubble__overflow-text')).toHaveAttribute(
+      'dir',
+      'ltr'
+    );
+  });
+
+  // RTL QA: counts stayed in Latin digits in the Arabic UI.
+  it("writes the overflow count in the UI language's digits", () => {
+    extractOverride.value = videos(6);
+    const { container } = render(
+      <LocaleContext.Provider value={arabicLocaleContext}>
+        <CometChatVideoBubble message={videoMessage()} />
+      </LocaleContext.Provider>
+    );
+    expect(container.querySelector('.cometchat-video-bubble__overflow-text')).toHaveTextContent('+٢');
   });
 
   it('opens the viewer at the clicked tile with every video and closes it again', async () => {

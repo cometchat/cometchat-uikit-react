@@ -18,6 +18,24 @@ function renderTitle(
 }
 
 describe('CometChatListItemTitle', () => {
+  // RTL: a plain-text title (a name) takes its own direction on the layout's start side and is cut
+  // at its end (the modifier's rule is checked in styles/__tests__/textDirection.spec.ts); a custom
+  // node keeps its own layout.
+  it('marks a plain-text title as text', () => {
+    renderTitle({}, 'Alexander Benjamin Christopher Davidson the Third');
+    expect(screen.getByText('Alexander Benjamin Christopher Davidson the Third')).toHaveClass(
+      'cometchat-list-item__title',
+      'cometchat-list-item__title--text'
+    );
+  });
+
+  it('leaves a custom title node unmarked', () => {
+    renderTitle({}, <span>Custom</span>);
+    const title = screen.getByText('Custom').parentElement;
+    expect(title).toHaveClass('cometchat-list-item__title');
+    expect(title).not.toHaveClass('cometchat-list-item__title--text');
+  });
+
   it('renders text children', () => {
     renderTitle({}, 'Alice');
     expect(screen.getByText('Alice')).toBeInTheDocument();

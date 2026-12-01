@@ -10,6 +10,12 @@
   padding: var(--cometchat-date-padding, 3px 10px);
 }
 
+/* The date's text takes its direction from its own content, like dir="auto": "02:15 pm" stays in
+   order inside a right-to-left layout, and an Arabic time stays right-to-left (RE3.2). */
+.cometchat-date__text {
+  unicode-bidi: plaintext;
+}
+
 /* Variant: caption (default — inline dates like conversation trailing) */
 .cometchat-date[data-variant='caption'] {
   font: var(--cometchat-date-font, var(--cometchat-font-caption1-regular, 400 12px Roboto));

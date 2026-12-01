@@ -8,6 +8,7 @@ import { CometChatContextMenuItem } from './CometChatContextMenuItem';
 import { CometChatContextMenuTrigger } from './CometChatContextMenuTrigger';
 import { CometChatContextMenuDropdown } from './CometChatContextMenuDropdown';
 import { useCometChatFrameContext } from '../../../context/CometChatFrameContext';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatContextMenu.css';
 
 /**
@@ -33,6 +34,7 @@ export const CometChatContextMenuRoot: React.FC<CometChatContextMenuRootProps> =
   children,
   className,
 }) => {
+  const dir = useCometChatBaseLayoutDirection();
   const [isOpen, setIsOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -108,7 +110,7 @@ export const CometChatContextMenuRoot: React.FC<CometChatContextMenuRootProps> =
   if (children) {
     return (
       <CometChatContextMenuContext.Provider value={ctxValue}>
-        <div ref={rootRef} className={classes}>
+        <div ref={rootRef} className={classes} dir={dir}>
           {children}
         </div>
       </CometChatContextMenuContext.Provider>
@@ -123,7 +125,7 @@ export const CometChatContextMenuRoot: React.FC<CometChatContextMenuRootProps> =
 
   return (
     <CometChatContextMenuContext.Provider value={ctxValue}>
-      <div ref={rootRef} className={classes}>
+      <div ref={rootRef} className={classes} dir={dir}>
         <div className={'cometchat-context-menu__top-menu'}>
           {topItems.map(item => (
             <CometChatContextMenuItem key={item.id} item={item} variant="icon" />

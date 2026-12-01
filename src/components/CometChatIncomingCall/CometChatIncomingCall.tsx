@@ -7,6 +7,10 @@ import { CometChatSoundManager } from '../../resources/CometChatSoundManager/Com
 import { usePublishEvent } from '../../hooks/usePublishEvent';
 import { CometChatUIKit } from '../../CometChatUIKit/CometChatUIKit';
 import { useGlobalConfig } from '../../context/GlobalConfigContext';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatIncomingCall.css';
 import { useLocale } from '../../context/locale/LocaleContext';
 import { fillTemplate } from '../../utils/fillTemplate';
@@ -33,7 +37,9 @@ export const CometChatIncomingCall: React.FC<CometChatIncomingCallProps> = ({
   subtitleView,
   trailingView,
   className,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const { getLocalizedString } = useLocale();
   const [incomingCall, setIncomingCall] = useState<CometChat.Call | null>(null);
   const [showOngoingCall, setShowOngoingCall] = useState(false);
@@ -161,6 +167,7 @@ export const CometChatIncomingCall: React.FC<CometChatIncomingCallProps> = ({
         {...(resolvedCallSettings !== undefined && { callSettingsBuilder: resolvedCallSettings })}
         onCallEnded={handleCallEnded}
         onError={onError ?? null}
+        layoutDirection={dir}
       />
     );
   }
@@ -175,66 +182,69 @@ export const CometChatIncomingCall: React.FC<CometChatIncomingCallProps> = ({
   const rootClass = ['cometchat-incoming-call', className].filter(Boolean).join(' ');
 
   return (
-    <div
-      className={rootClass}
-      role="alertdialog"
-      aria-label={fillTemplate(getLocalizedString(
-        isVoiceCall ? 'accessibility_incoming_voice_call_from' : 'accessibility_incoming_video_call_from'
-      ), { name: callerName })}
-    >
-      {itemView ? (
-        itemView(incomingCall)
-      ) : (
-        <div className={'cometchat-incoming-call__info'}>
-          <div className={'cometchat-incoming-call__avatar'}>
-            {leadingView ? (
-              leadingView(incomingCall)
-            ) : (
-              <CometChatAvatar.Root name={callerName} image={callerAvatar} size="medium">
-                <CometChatAvatar.Image />
-                <CometChatAvatar.Initials />
-              </CometChatAvatar.Root>
+    <CometChatLayoutDirectionScope direction={dir}>
+      <div
+        className={rootClass}
+        role="alertdialog"
+        aria-label={fillTemplate(getLocalizedString(
+          isVoiceCall ? 'accessibility_incoming_voice_call_from' : 'accessibility_incoming_video_call_from'
+        ), { name: callerName })}
+        dir={dir}
+      >
+        {itemView ? (
+          itemView(incomingCall)
+        ) : (
+          <div className={'cometchat-incoming-call__info'}>
+            <div className={'cometchat-incoming-call__avatar'}>
+              {leadingView ? (
+                leadingView(incomingCall)
+              ) : (
+                <CometChatAvatar.Root name={callerName} image={callerAvatar} size="medium">
+                  <CometChatAvatar.Image />
+                  <CometChatAvatar.Initials />
+                </CometChatAvatar.Root>
+              )}
+            </div>
+            <div className={'cometchat-incoming-call__details'}>
+              {titleView ? (
+                titleView(incomingCall)
+              ) : (
+                <div className={'cometchat-incoming-call__title'}>{callerName}</div>
+              )}
+              {subtitleView ? (
+                subtitleView(incomingCall)
+              ) : (
+                <div className={'cometchat-incoming-call__subtitle'}>
+                  {getLocalizedString(isVoiceCall ? 'incoming_call_voice' : 'incoming_call_video')}
+                </div>
+              )}
+            </div>
+            {trailingView && (
+              <div className={'cometchat-incoming-call__trailing'}>{trailingView(incomingCall)}</div>
             )}
           </div>
-          <div className={'cometchat-incoming-call__details'}>
-            {titleView ? (
-              titleView(incomingCall)
-            ) : (
-              <div className={'cometchat-incoming-call__title'}>{callerName}</div>
-            )}
-            {subtitleView ? (
-              subtitleView(incomingCall)
-            ) : (
-              <div className={'cometchat-incoming-call__subtitle'}>
-                {getLocalizedString(isVoiceCall ? 'incoming_call_voice' : 'incoming_call_video')}
-              </div>
-            )}
-          </div>
-          {trailingView && (
-            <div className={'cometchat-incoming-call__trailing'}>{trailingView(incomingCall)}</div>
-          )}
-        </div>
-      )}
+        )}
 
-      <div className={'cometchat-incoming-call__button-group'}>
-        <button
-          type="button"
-          className={'cometchat-incoming-call__button-decline'}
-          onClick={() => void handleDecline()}
-          aria-label={getLocalizedString('incoming_call_confirm_no')}
-        >
-          Decline
-        </button>
-        <button
-          type="button"
-          className={'cometchat-incoming-call__button-accept'}
-          onClick={() => void handleAccept()}
-          aria-label={getLocalizedString('incoming_call_confirm_yes')}
-        >
-          Accept
-        </button>
+        <div className={'cometchat-incoming-call__button-group'}>
+          <button
+            type="button"
+            className={'cometchat-incoming-call__button-decline'}
+            onClick={() => void handleDecline()}
+            aria-label={getLocalizedString('incoming_call_confirm_no')}
+          >
+            {getLocalizedString('incoming_call_confirm_no')}
+          </button>
+          <button
+            type="button"
+            className={'cometchat-incoming-call__button-accept'}
+            onClick={() => void handleAccept()}
+            aria-label={getLocalizedString('incoming_call_confirm_yes')}
+          >
+            {getLocalizedString('incoming_call_confirm_yes')}
+          </button>
+        </div>
       </div>
-    </div>
+    </CometChatLayoutDirectionScope>
   );
 };
 

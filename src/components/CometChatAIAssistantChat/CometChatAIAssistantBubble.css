@@ -21,7 +21,7 @@
   width: 100%;
   max-width: 100%;
   overflow: hidden;
-  text-align: left;
+  text-align: start;
   word-break: break-word;
   overflow-wrap: break-word;
 }
@@ -78,7 +78,7 @@
 .cometchat-ai-assistant-bubble__content p {
   margin: 0;
   margin-bottom: var(--cometchat-margin-2, 8px);
-  text-align: left;
+  text-align: start;
   color: var(--cometchat-text-color-primary, #141414);
 }
 
@@ -110,15 +110,15 @@
 
 .cometchat-ai-assistant-bubble__content ul,
 .cometchat-ai-assistant-bubble__content ol {
-  padding-left: var(--cometchat-padding-5, 20px) !important;
-  text-align: left !important;
+  padding-inline-start: var(--cometchat-padding-5, 20px) !important;
+  text-align: start !important;
   margin: 0;
 }
 
 .cometchat-ai-assistant-bubble__content li {
   overflow: visible !important;
   padding: 0;
-  text-align: left !important;
+  text-align: start !important;
   color: var(--cometchat-text-color-primary, #141414);
 }
 
@@ -145,6 +145,9 @@
   border-radius: var(--cometchat-radius-2, 8px);
   padding: var(--cometchat-spacing-3, 12px);
   margin: var(--cometchat-spacing-2, 8px) 0;
+  /* Code reads left to right in every language, braces and all, as in a text bubble (RTL). */
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 
 .cometchat-ai-assistant-bubble__content pre code {
@@ -175,8 +178,8 @@
 }
 
 .cometchat-ai-assistant-bubble__content blockquote {
-  border-left: 3px solid var(--cometchat-border-color-default, #d9d9d9);
-  padding-left: var(--cometchat-spacing-3, 12px);
+  border-inline-start: 3px solid var(--cometchat-border-color-default, #d9d9d9);
+  padding-inline-start: var(--cometchat-spacing-3, 12px);
   margin: var(--cometchat-spacing-2, 8px) 0;
   color: var(--cometchat-text-color-secondary, #727272);
 }
@@ -218,24 +221,24 @@
 }
 
 .cometchat-ai-assistant-bubble__content td {
-  text-align: left !important;
+  text-align: start !important;
 }
 
 /* Round only outer cells */
 .cometchat-ai-assistant-bubble__content tr:first-child th:first-child {
-  border-top-left-radius: var(--cometchat-radius-2, 8px);
+  border-start-start-radius: var(--cometchat-radius-2, 8px);
 }
 
 .cometchat-ai-assistant-bubble__content tr:first-child th:last-child {
-  border-top-right-radius: var(--cometchat-radius-2, 8px);
+  border-start-end-radius: var(--cometchat-radius-2, 8px);
 }
 
 .cometchat-ai-assistant-bubble__content tr:last-child td:first-child {
-  border-bottom-left-radius: var(--cometchat-radius-2, 8px);
+  border-end-start-radius: var(--cometchat-radius-2, 8px);
 }
 
 .cometchat-ai-assistant-bubble__content tr:last-child td:last-child {
-  border-bottom-right-radius: var(--cometchat-radius-2, 8px);
+  border-end-end-radius: var(--cometchat-radius-2, 8px);
 }
 
 .cometchat-ai-assistant-bubble__content table::-webkit-scrollbar {

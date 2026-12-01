@@ -10,6 +10,7 @@ import type {
   CometChatRichTextEditorConfig,
   CometChatRichTextFormatState,
 } from './RichTextEditor.types';
+import { firstStrongDirection, isRtlElement } from '../layoutDirection';
 import { DEFAULT_FORMAT_STATE } from './RichTextEditor.types';
 import {
   BoldFormat,
@@ -1193,7 +1194,13 @@ export class RichTextEditor {
       e.preventDefault();
       const rect = anchor.getBoundingClientRect();
       // Pass rect.top so the popover appears ABOVE the link text (placement="top")
-      this.config.onLinkClick(anchor.href, anchor.textContent ?? '', rect.left, rect.top);
+      this.config.onLinkClick(
+        anchor.href,
+        anchor.textContent ?? '',
+        rect.left,
+        rect.top,
+        rect.right
+      );
     }
   }
 
@@ -1255,7 +1262,51 @@ export class RichTextEditor {
     this.historyManager.push(this.element.innerHTML);
   }
   private emitUpdate(): void {
+    this.syncListDirections();
     this.config.onUpdate?.(this.getHTML(), this.getText());
+  }
+
+  /**
+   * Gives each list the direction of its first letter, as the sent message's text takes its
+   * direction from its own (`dir="auto"` on the bubble's text).
+   *
+   * The editor's lines already do this with `unicode-bidi: plaintext`, but a list item can't: its
+   * marker would stay in the list's direction, so "1. one" would read ".1one". An English list in a
+   * right-to-left layout gets `dir="ltr"`: markers on the left, and the caret after the last letter
+   * rather than at the marker. A list with no letter yet (empty, or only numbers) has no `dir` and
+   * follows the layout, so a new list doesn't jump sides before the first letter is typed; nor
+   * does one whose direction matches the layout, so a left-to-right app never sees the attribute.
+   * The message's markdown is built from the elements, not their attributes, so `dir` isn't sent.
+   */
+  private syncListDirections(): void {
+    const lists = this.element.querySelectorAll('ul, ol');
+    // Most messages have no list: nothing to read or write on those keystrokes.
+    if (lists.length === 0) return;
+    // One computed-style read per update (the editor's own direction), before anything is
+    // written. A list inherits from the nearest list or `dir` above it inside the editor, so no
+    // style is read after a `dir` changes, and the browser never recalculates styles in the loop.
+    const editorDirection = isRtlElement(this.element) ? 'rtl' : 'ltr';
+    const listDirection = new Map<Element, 'ltr' | 'rtl'>();
+    const inheritedBy = (list: Element): 'ltr' | 'rtl' => {
+      for (let el = list.parentElement; el && el !== this.element; el = el.parentElement) {
+        const fromList = listDirection.get(el);
+        if (fromList) return fromList;
+        const dir = el.getAttribute('dir');
+        if (dir === 'ltr' || dir === 'rtl') return dir;
+      }
+      return editorDirection;
+    };
+    // Document order: an outer list is settled before the lists nested in it inherit from it.
+    for (const list of Array.from(lists)) {
+      const own = firstStrongDirection(list.innerHTML);
+      const inherited = inheritedBy(list);
+      if (own && own !== inherited) {
+        if (list.getAttribute('dir') !== own) list.setAttribute('dir', own);
+      } else if (list.hasAttribute('dir')) {
+        list.removeAttribute('dir');
+      }
+      listDirection.set(list, own ?? inherited);
+    }
   }
 
   /**

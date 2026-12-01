@@ -30,8 +30,13 @@ import { useLocale } from '../../context/locale/LocaleContext';
 import { useTheme } from '../../context/ThemeContext';
 import { usePublishEvent } from '../../hooks/usePublishEvent';
 import { CometChatUIKitConstants } from '../../constants/CometChatUIKitConstants';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatAIAssistantBubble.css';
 import copyIcon from '../../assets/Copy.svg';
+import { MIRROR_ICON_CLASS } from '../../utils/mirroredIcons';
 
 // Singleton markdown formatter — no need to recreate per render
 const markdownFormatter = new CometChatMarkdownFormatter();
@@ -99,7 +104,9 @@ export const CometChatAIAssistantBubble: React.FC<CometChatAIAssistantBubbleProp
   message,
   alignment = 'left',
   className,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const text = useMemo(() => extractAssistantText(message), [message]);
   const elements = useMemo(() => extractElements(message), [message]);
   const [copied, setCopied] = useState(false);
@@ -214,9 +221,58 @@ export const CometChatAIAssistantBubble: React.FC<CometChatAIAssistantBubbleProp
   // in array order (text + card interleaved) inside the one existing bubble.
   if (elements.length > 0) {
     return (
-      <div className={rootClasses} data-alignment={alignment}>
-        {elements.map((element, index) => renderElement(element, index))}
-        {showCopyButton && text && (
+      <CometChatLayoutDirectionScope direction={dir}>
+        <div dir={dir} className={rootClasses} data-alignment={alignment}>
+          {elements.map((element, index) => renderElement(element, index))}
+          {showCopyButton && text && (
+            <button
+              className={'cometchat-ai-assistant-bubble__copy'}
+              title={copied ? getLocalizedString('ai_copied') : getLocalizedString('ai_copy')}
+              aria-label={
+                copied
+                  ? getLocalizedString('ai_copied')
+                  : getLocalizedString('accessibility_copy_message')
+              }
+              onClick={handleCopy}
+              type="button"
+            >
+              <img
+                src={copyIcon}
+                className={MIRROR_ICON_CLASS}
+                alt=""
+                width={20}
+                height={20}
+                aria-hidden="true"
+                draggable={false}
+                style={{ opacity: copied ? 1 : 0.6 }}
+              />
+              {copied && (
+                <span
+                  style={{
+                    fontSize: 11,
+                    color: 'var(--cometchat-text-color-secondary)',
+                    marginInlineStart: 4,
+                  }}
+                >
+                  {getLocalizedString('ai_copied')}
+                </span>
+              )}
+            </button>
+          )}
+        </div>
+      </CometChatLayoutDirectionScope>
+    );
+  }
+
+  // Flat path: no elements → existing getText() rendering (text guaranteed above).
+  return (
+    <CometChatLayoutDirectionScope direction={dir}>
+      <div dir={dir} className={rootClasses} data-alignment={alignment}>
+        <div
+          className={'cometchat-ai-assistant-bubble__content'}
+          dangerouslySetInnerHTML={{ __html: renderedHtml }}
+        />
+        {showCopyButton && (
           <button
             className={'cometchat-ai-assistant-bubble__copy'}
             title={copied ? getLocalizedString('ai_copied') : getLocalizedString('ai_copy')}
@@ -230,6 +286,7 @@ export const CometChatAIAssistantBubble: React.FC<CometChatAIAssistantBubbleProp
           >
             <img
               src={copyIcon}
+              className={MIRROR_ICON_CLASS}
               alt=""
               width={20}
               height={20}
@@ -242,7 +299,7 @@ export const CometChatAIAssistantBubble: React.FC<CometChatAIAssistantBubbleProp
                 style={{
                   fontSize: 11,
                   color: 'var(--cometchat-text-color-secondary)',
-                  marginLeft: 4,
+                  marginInlineStart: 4,
                 }}
               >
                 {getLocalizedString('ai_copied')}
@@ -251,51 +308,7 @@ export const CometChatAIAssistantBubble: React.FC<CometChatAIAssistantBubbleProp
           </button>
         )}
       </div>
-    );
-  }
-
-  // Flat path: no elements → existing getText() rendering (text guaranteed above).
-  return (
-    <div className={rootClasses} data-alignment={alignment}>
-      <div
-        className={'cometchat-ai-assistant-bubble__content'}
-        dangerouslySetInnerHTML={{ __html: renderedHtml }}
-      />
-      {showCopyButton && (
-        <button
-          className={'cometchat-ai-assistant-bubble__copy'}
-          title={copied ? getLocalizedString('ai_copied') : getLocalizedString('ai_copy')}
-          aria-label={
-            copied
-              ? getLocalizedString('ai_copied')
-              : getLocalizedString('accessibility_copy_message')
-          }
-          onClick={handleCopy}
-          type="button"
-        >
-          <img
-            src={copyIcon}
-            alt=""
-            width={20}
-            height={20}
-            aria-hidden="true"
-            draggable={false}
-            style={{ opacity: copied ? 1 : 0.6 }}
-          />
-          {copied && (
-            <span
-              style={{
-                fontSize: 11,
-                color: 'var(--cometchat-text-color-secondary)',
-                marginLeft: 4,
-              }}
-            >
-              {getLocalizedString('ai_copied')}
-            </span>
-          )}
-        </button>
-      )}
-    </div>
+    </CometChatLayoutDirectionScope>
   );
 };
 

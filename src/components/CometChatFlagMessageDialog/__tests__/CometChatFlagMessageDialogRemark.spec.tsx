@@ -87,6 +87,13 @@ describe('CometChatFlagMessageDialogRemark', () => {
     expect(screen.getByText('500 / 500')).toBeInTheDocument();
   });
 
+  it('isolates the counter left to right, so the numbers keep their order in RTL', () => {
+    renderRemark({ maxLength: 500 });
+    const count = screen.getByText('500 / 500');
+    expect(count.tagName).toBe('BDI');
+    expect(count).toHaveAttribute('dir', 'ltr');
+  });
+
   it('updates character counter as user types', async () => {
     const user = userEvent.setup();
     renderRemark({ maxLength: 500 });

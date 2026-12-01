@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import React from 'react';
 import { render, screen, act } from '@testing-library/react';
-import { LocaleProvider } from '../LocaleProvider';
+import { claimLanguageDirection, LocaleProvider } from '../LocaleProvider';
 import { useLocale } from '../LocaleContext';
 import { CometChatLocalize } from '../../../resources/CometChatLocalize/CometChatLocalize';
+import { localizeCount } from '../../../resources/CometChatLocalize/localizeCount';
 
 /** Helper component that reads from useLocale() and displays context values. */
 function LocaleConsumer() {
@@ -138,6 +139,35 @@ describe('LocaleProvider — context expansion', () => {
     expect(screen.getByTestId('translated').textContent).toBe('こんにちは');
   });
 
+  it("gives components a translate function that keeps an app's own count words from 7.3", () => {
+    // The app changed an old word and not the plural key that replaced it: the components get
+    // the app's word, before and after a language change (to a language added with old words only).
+    const localize = new CometChatLocalize({ language: 'en-us' });
+    localize.addTranslation({
+      'en-us': { message_header_members: 'Participants' },
+      pl: { message_header_members: 'Członkowie' },
+    });
+
+    function MemberCount() {
+      const { getLocalizedString, language } = useLocale();
+      return (
+        <span data-testid="members">
+          {localizeCount(getLocalizedString, language, 'group_member_count', 5)}
+        </span>
+      );
+    }
+
+    render(
+      <LocaleProvider localizeInstance={localize}>
+        <MemberCount />
+      </LocaleProvider>
+    );
+    expect(screen.getByTestId('members').textContent).toBe('5 Participants');
+
+    act(() => localize.setCurrentLanguage('pl'));
+    expect(screen.getByTestId('members').textContent).toBe('5 Członkowie');
+  });
+
   it('multiple LocaleProvider instances operate independently', () => {
     const localize1 = new CometChatLocalize({ language: 'en-us' });
     localize1.init({ timezone: 'UTC' });
@@ -170,5 +200,59 @@ describe('LocaleProvider — context expansion', () => {
     expect(screen.getByTestId('first-tz').textContent).toBe('UTC');
     expect(screen.getByTestId('second-lang').textContent).toBe('de');
     expect(screen.getByTestId('second-tz').textContent).toBe('Europe/Berlin');
+  });
+});
+
+describe('LocaleProvider — UI language direction on the kit root', () => {
+  // Without a theme root the attribute goes on the page body, where portalled dialogs land too.
+  afterEach(() => {
+    CometChatLocalize.setSharedInstance(new CometChatLocalize({ language: 'en-us' }));
+  });
+
+  it.each([
+    ['en-us', 'ltr'],
+    ['ar', 'rtl'],
+    // Regional Arabic shows the Arabic strings; Hebrew has none, so it shows English, left to right.
+    ['ar-sa', 'rtl'],
+    ['he', 'ltr'],
+  ])('%s writes %s, and the attribute goes away on unmount', (locale, direction) => {
+    const { unmount } = render(
+      <LocaleProvider locale={locale}>
+        <span />
+      </LocaleProvider>
+    );
+    expect(document.body).toHaveAttribute('data-cometchat-language-direction', direction);
+    unmount();
+    expect(document.body).not.toHaveAttribute('data-cometchat-language-direction');
+  });
+  it("two providers on the body: unmounting one keeps the other one's direction", () => {
+    // Two embeds, each with its own localize instance.
+    const english = render(
+      <LocaleProvider localizeInstance={new CometChatLocalize({ language: 'en-us' })}>
+        <span />
+      </LocaleProvider>
+    );
+    const arabic = render(
+      <LocaleProvider localizeInstance={new CometChatLocalize({ language: 'ar' })}>
+        <span />
+      </LocaleProvider>
+    );
+    expect(document.body).toHaveAttribute('data-cometchat-language-direction', 'rtl');
+    arabic.unmount();
+    expect(document.body).toHaveAttribute('data-cometchat-language-direction', 'ltr');
+    english.unmount();
+    expect(document.body).not.toHaveAttribute('data-cometchat-language-direction');
+  });
+
+  it('restores a value the element had before any provider', () => {
+    const el = document.createElement('div');
+    el.setAttribute('data-cometchat-language-direction', 'rtl');
+    const releaseA = claimLanguageDirection(el, 'ltr');
+    const releaseB = claimLanguageDirection(el, 'ltr');
+    releaseA();
+    expect(el).toHaveAttribute('data-cometchat-language-direction', 'ltr');
+    releaseB();
+    releaseB();
+    expect(el).toHaveAttribute('data-cometchat-language-direction', 'rtl');
   });
 });

@@ -15,6 +15,11 @@ export interface CometChatFlagMessageDialogRootProps {
   onSubmit?: (messageId: string, reasonId: string, remark?: string) => Promise<boolean>;
   /** Error callback for SDK errors. */
   onError?: ((error: CometChat.CometChatException) => void) | null;
+  /**
+   * Layout direction for this component and the components inside it. Overrides the global
+   * setting (`UIKitSettingsBuilder.setLayoutDirection()`). Unset: inherit.
+   */
+  layoutDirection?: 'ltr' | 'rtl';
   /** Children (Header, Reasons, Remark, Actions sub-components). */
   children?: ReactNode;
   /** Optional custom className. */

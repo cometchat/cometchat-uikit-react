@@ -2,7 +2,9 @@ import React, { useCallback, useMemo, useRef } from 'react';
 import type { CometChatReactionListTabsProps } from './CometChatReactionList.types';
 import { useCometChatReactionListContext } from './CometChatReactionList.context';
 import { useLocale } from '../../context/locale/LocaleContext';
+import { formatLocaleNumber } from '../../resources/CometChatLocalize/dateFormat.utils';
 import './CometChatReactionList.css';
+import { logicalArrowKey } from '../../utils/layoutDirection';
 
 /**
  * CometChatReactionList.Tabs — emoji tab bar.
@@ -23,7 +25,7 @@ export const CometChatReactionListTabs: React.FC<CometChatReactionListTabsProps>
     connectToLoad,
     message,
   } = useCometChatReactionListContext();
-  const { getLocalizedString } = useLocale();
+  const { getLocalizedString, dateLocaleLanguage } = useLocale();
   const tabsContainerRef = useRef<HTMLDivElement>(null);
 
   const allText = getLocalizedString('reaction_list_all') || 'All';
@@ -50,7 +52,8 @@ export const CometChatReactionListTabs: React.FC<CometChatReactionListTabsProps>
   const handleTabKeyDown = useCallback(
     (e: React.KeyboardEvent, tabIndex: number) => {
       const n = tabs.length;
-      const k = e.key;
+      // In a right-to-left layout the next tab is to the left.
+      const k = logicalArrowKey(e.key, e.currentTarget);
       const next =
         k === 'ArrowRight'
           ? (tabIndex + 1) % n
@@ -102,7 +105,10 @@ export const CometChatReactionListTabs: React.FC<CometChatReactionListTabsProps>
             <span className={active('cometchat-reaction-list__tabs-tab-emoji')}>
               {tab.id ?? allText}
             </span>
-            <span className={active('cometchat-reaction-list__tabs-tab-count')}>{tab.count}</span>
+            <span className={active('cometchat-reaction-list__tabs-tab-count')}>
+              {/* In the locale's digits ("الكل ٩" in Arabic), like the dates. */}
+              {formatLocaleNumber(tab.count, dateLocaleLanguage)}
+            </span>
           </button>
         );
       })}

@@ -159,3 +159,48 @@ describe('CometChatFileBubble props', () => {
     });
   });
 });
+
+describe('layoutDirection', () => {
+  it('writes dir on the root element when layoutDirection is set', async () => {
+    covers('CometChatFileBubble.layoutDirection', 'ltr', 'rtl');
+    const { container } = await show(
+      <CometChatFileBubble message={file()} layoutDirection="rtl" />
+    );
+    expect(bubbles(container)[0]).toHaveAttribute('dir', 'rtl');
+
+    const { container: ltr } = await show(
+      <CometChatFileBubble message={file()} layoutDirection="ltr" />
+    );
+    expect(bubbles(ltr)[0]).toHaveAttribute('dir', 'ltr');
+  });
+
+  it('writes no dir when layoutDirection is not set', async () => {
+    covers('CometChatFileBubble.layoutDirection', 'default');
+    const { container } = await show(<CometChatFileBubble message={file()} />);
+    expect(bubbles(container)[0]).toBeInTheDocument();
+    expect(bubbles(container)[0]).not.toHaveAttribute('dir');
+  });
+
+  it('isolates the size, so it keeps its order in a right-to-left layout', async () => {
+    const { container } = await show(
+      <CometChatFileBubble message={file()} layoutDirection="rtl" />
+    );
+    const size = container.querySelector('.cometchat-file-bubble__filesize');
+    expect(size?.textContent).not.toBe('');
+    expect(size?.querySelector('bdi')).toHaveTextContent(size?.textContent ?? '');
+  });
+
+  // The name takes its direction from its own text (unicode-bidi: plaintext, checked in
+  // styles/__tests__/textDirection.spec.ts), which only works on the text itself: inside a <bdi>
+  // the name is an isolate, the name element falls back to the layout's direction, and a long
+  // English name in a right-to-left layout was cut at its start ("…sentation-Final.pptx").
+  it('puts the file name straight in its element, not in a <bdi>', async () => {
+    const long = { ...pdf, name: 'Quarterly-Business-Review-Presentation-Final.pptx' };
+    const { container } = await show(
+      <CometChatFileBubble message={file({ files: [long] })} layoutDirection="rtl" />
+    );
+    const name = container.querySelector('.cometchat-file-bubble__filename');
+    expect(name).toHaveTextContent(long.name);
+    expect(name?.querySelector('bdi')).toBeNull();
+  });
+});

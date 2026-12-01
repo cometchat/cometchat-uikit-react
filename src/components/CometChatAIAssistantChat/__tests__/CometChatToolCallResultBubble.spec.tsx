@@ -60,3 +60,35 @@ describe('CometChatToolCallResultBubble', () => {
     expect(container.firstElementChild).toHaveClass('cometchat-toolcall-result-bubble', 'mine');
   });
 });
+
+describe('layoutDirection', () => {
+  it('writes dir on the root element when layoutDirection is set', () => {
+    const { container } = render(
+      <CometChatToolCallResultBubble
+        message={resultMessage('Booked for 7pm')}
+        layoutDirection="rtl"
+      />
+    );
+    const root = container.querySelector('.cometchat-toolcall-result-bubble');
+    expect(root).toHaveAttribute('dir', 'rtl');
+  });
+
+  it('writes no dir when layoutDirection is not set', () => {
+    const { container } = render(
+      <CometChatToolCallResultBubble message={resultMessage('Booked for 7pm')} />
+    );
+    expect(container.querySelector('.cometchat-toolcall-result-bubble')).toBeInTheDocument();
+    expect(container.querySelector('.cometchat-toolcall-result-bubble')).not.toHaveAttribute('dir');
+  });
+});
+
+describe('CometChatToolCallResultBubble — direction', () => {
+  it('keeps the result JSON left to right inside a right-to-left chat', () => {
+    const { container } = render(
+      <div dir="rtl">
+        <CometChatToolCallResultBubble message={resultMessage('{"city":"Paris"}')} />
+      </div>
+    );
+    expect(container.querySelector('pre')).toHaveAttribute('dir', 'ltr');
+  });
+});

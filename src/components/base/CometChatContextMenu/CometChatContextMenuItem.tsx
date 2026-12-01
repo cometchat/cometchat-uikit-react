@@ -3,6 +3,7 @@ import type { CometChatContextMenuItemProps } from './CometChatContextMenu.types
 import { useCometChatContextMenuContext } from './CometChatContextMenu.context';
 import { CometChatContextMenuSubmenu } from './CometChatContextMenuSubmenu';
 import './CometChatContextMenu.css';
+import { MIRROR_ICON_CLASS, isMirroredIcon } from '../../../utils/mirroredIcons';
 
 /**
  * A single menu item rendered as a button.
@@ -57,11 +58,15 @@ export const CometChatContextMenuItem: React.FC<CometChatContextMenuItemProps> =
     </span>
   ) : item.iconURL ? (
     <img
-      className={
+      className={[
         isIcon
           ? 'cometchat-context-menu__top-menu-item-icon'
-          : 'cometchat-context-menu__dropdown-item-icon'
-      }
+          : 'cometchat-context-menu__dropdown-item-icon',
+        // The kit's own directional icons (reply, copy, send privately…) mirror in RTL.
+        isMirroredIcon(item.iconURL) ? MIRROR_ICON_CLASS : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       src={item.iconURL}
       alt=""
       aria-hidden="true"

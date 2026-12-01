@@ -12,6 +12,7 @@ import { CometChatAudioBubble } from '../CometChatAudioBubble';
 import { CometChatTextFormatter } from '../../../formatters/CometChatTextFormatter';
 import { buildMediaMessage, buildUser } from '../../../testing/mock-builders';
 import { covers } from '../../../testing/covers';
+import { setGlobalLayoutDirection } from '../../../utils/layoutDirection';
 
 const wave = vi.hoisted(() => ({ load: vi.fn() }));
 
@@ -173,5 +174,51 @@ describe('CometChatAudioBubble props', () => {
       expect(right).not.toHaveClass('cometchat-audio-bubble--receiver');
       expect(captionOf(right)).toHaveClass('cometchat-text-bubble--outgoing');
     });
+  });
+});
+
+describe('layoutDirection', () => {
+  it('writes dir on the root element when layoutDirection is set', async () => {
+    covers('CometChatAudioBubble.layoutDirection', 'ltr', 'rtl');
+    const { container } = await show(
+      <CometChatAudioBubble message={audio()} layoutDirection="rtl" />
+    );
+    expect(bubbles(container)[0]).toHaveAttribute('dir', 'rtl');
+
+    const { container: ltr } = await show(
+      <CometChatAudioBubble message={audio()} layoutDirection="ltr" />
+    );
+    expect(bubbles(ltr)[0]).toHaveAttribute('dir', 'ltr');
+  });
+
+  it('writes no dir when layoutDirection is not set', async () => {
+    covers('CometChatAudioBubble.layoutDirection', 'default');
+    const { container } = await show(<CometChatAudioBubble message={audio()} />);
+    expect(bubbles(container)[0]).toBeInTheDocument();
+    expect(bubbles(container)[0]).not.toHaveAttribute('dir');
+  });
+});
+
+describe('players stay left-to-right (RTL plan RE4.1, QA row 31)', () => {
+  afterEach(() => {
+    setGlobalLayoutDirection('auto');
+  });
+
+  const player = (container: HTMLElement) => container.querySelector('.cometchat-audio-bubble__audio-item');
+
+  it('keeps the player row LTR when the component is set to rtl', async () => {
+    const { container } = await show(<CometChatAudioBubble message={audio()} layoutDirection="rtl" />);
+    expect(player(container)).toHaveAttribute('dir', 'ltr');
+  });
+
+  it('keeps the player row LTR under a global rtl setting', async () => {
+    setGlobalLayoutDirection('rtl');
+    const { container } = await show(<CometChatAudioBubble message={audio()} />);
+    expect(player(container)).toHaveAttribute('dir', 'ltr');
+  });
+
+  it('keeps the player row LTR with nothing set (QA row 32)', async () => {
+    const { container } = await show(<CometChatAudioBubble message={audio()} />);
+    expect(player(container)).toHaveAttribute('dir', 'ltr');
   });
 });

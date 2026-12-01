@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import type { CometChatTheme } from './ThemeContext.types';
 import type { CometChatGlobalConfig } from './GlobalConfigContext';
 import type { CometChatMessagePlugin } from '../plugins/plugin.types';
+import type { CometChatLayoutDirection } from '../utils/layoutDirection';
 
 /** SDK initialization lifecycle state. */
 export type CometChatInitState = 'idle' | 'initializing' | 'initialized' | 'error';
@@ -35,5 +36,12 @@ export interface CometChatProviderProps {
    * browser's language; pass `locale` to choose one.
    */
   locale?: string;
+  /**
+   * Layout direction for every kit component inside the provider: `'auto'` follows the app's own
+   * direction (for example `<html dir="rtl">`), `'ltr'` or `'rtl'` sets it. The same global
+   * setting as `UIKitSettingsBuilder.setLayoutDirection()`; when passed, it takes precedence.
+   * Direction and language are separate: for an Arabic chat, also pass `locale`.
+   */
+  layoutDirection?: CometChatLayoutDirection;
   children: ReactNode;
 }

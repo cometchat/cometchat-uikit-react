@@ -52,8 +52,11 @@ export interface CometChatRichTextEditorConfig {
   onFocus?: () => void;
   /** Called when editor loses focus. */
   onBlur?: () => void;
-  /** Called when a link is clicked for editing. */
-  onLinkClick?: (url: string, text: string, x: number, y: number) => void;
+  /**
+   * Called when a link is clicked for editing, with the link's left (`x`), top (`y`) and right
+   * (`right`) edges in viewport pixels.
+   */
+  onLinkClick?: (url: string, text: string, x: number, y: number, right?: number) => void;
   /** Called when @ is typed to trigger mention suggestions. */
   onMentionStart?: (query: string) => void;
   /** Called when mention suggestions should be hidden. */

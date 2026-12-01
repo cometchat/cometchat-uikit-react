@@ -1,8 +1,10 @@
-import { render, fireEvent } from '@testing-library/react';
+import { render, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { CometChat } from '@cometchat/chat-sdk-javascript';
 import { CometChatImagesBubble } from '../CometChatImagesBubble';
 import { buildUser } from '../../../testing/mock-builders';
+import { LocaleContext } from '../../../context/locale/LocaleContext';
+import { arabicLocaleContext } from '../../../testing/locale';
 
 /**
  * Mock the global Image constructor so that onload fires synchronously.
@@ -150,6 +152,53 @@ describe('CometChatImagesBubble', () => {
     );
     expect(container.querySelector('[class*="overflow-tile"]')).toBeTruthy();
     expect(container.querySelector('[class*="overflow-text"]')?.textContent).toContain('+3');
+  });
+
+  // RTL: "+3" read "3+" in a right-to-left layout; the count is left to right.
+  it('keeps the plus of the overflow count in front in a right-to-left layout', () => {
+    const urls = Array.from({ length: 7 }, (_, i) => `https://example.com/img${String(i)}.jpg`);
+    const { container } = render(
+      <CometChatImagesBubble
+        message={buildImageMessage({ urls })}
+        alignment="right"
+        layoutDirection="rtl"
+      />
+    );
+    const count = container.querySelector('.cometchat-images-bubble__overflow-text');
+    expect(count).toHaveTextContent('+3');
+    expect(count).toHaveAttribute('dir', 'ltr');
+  });
+
+  // RTL QA: counts stayed in Latin digits in the Arabic UI.
+  it("writes the overflow count in the UI language's digits", () => {
+    const urls = Array.from({ length: 7 }, (_, i) => `https://example.com/img${String(i)}.jpg`);
+    const { container } = render(
+      <LocaleContext.Provider value={arabicLocaleContext}>
+        <CometChatImagesBubble message={buildImageMessage({ urls })} alignment="right" />
+      </LocaleContext.Provider>
+    );
+    expect(container.querySelector('.cometchat-images-bubble__overflow-text')).toHaveTextContent('+٣');
+  });
+
+  // RTL QA: the viewer showed "11/18/2026, 2:12:06 PM" (the browser's locale) in the Arabic UI.
+  it("dates the full-screen viewer in the kit's locale, not the browser's", async () => {
+    const sentAt = Date.UTC(2026, 10, 18, 14, 12, 6) / 1000;
+    const message = Object.assign(buildImageMessage(), { getSentAt: () => sentAt });
+    const { container } = render(
+      <LocaleContext.Provider value={arabicLocaleContext}>
+        <CometChatImagesBubble message={message} alignment="right" />
+      </LocaleContext.Provider>
+    );
+    fireEvent.click(container.querySelector('[class*="image-wrapper"]')!);
+    const date = await waitFor(() => {
+      const el = document.querySelector('.cometchat-fullscreen-viewer__sender-date');
+      expect(el).not.toBeNull();
+      return el;
+    });
+    // RTL QA: like the kit's other dates, with the month's name ("١٨ نوفمبر ٢٠٢٦، …").
+    expect(date?.textContent).toContain('نوفمبر');
+    expect(date?.textContent).toContain('،');
+    expect(date?.textContent).not.toMatch(/[0-9/,]/);
   });
 
   it('renders nothing when the message has no attachments', () => {

@@ -9,6 +9,12 @@ import { CometChatDownloadButton } from '../base/CometChatDownloadButton';
 import { getBubbleAlignment } from '../../utils/getBubbleAlignment';
 import { useLoggedInUser } from '../../hooks/useLoggedInUser';
 import { useLocale } from '../../hooks/useLocale';
+import { localizeFileSize } from '../../resources/CometChatLocalize/localizeFileSize';
+import { formatLocaleNumber } from '../../resources/CometChatLocalize/dateFormat.utils';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatFileBubble.css';
 
 // --- File type icon imports ---
@@ -102,8 +108,10 @@ export const CometChatFileBubble: React.FC<CometChatFileBubbleProps> = ({
   alignment,
   textFormatters = [],
   className,
+  layoutDirection,
 }) => {
-  const { getLocalizedString } = useLocale();
+  const dir = useCometChatLayoutDirection(layoutDirection);
+  const { getLocalizedString, dateLocaleLanguage } = useLocale();
   const loggedInUser = useLoggedInUser();
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -141,7 +149,9 @@ export const CometChatFileBubble: React.FC<CometChatFileBubbleProps> = ({
   ): React.ReactNode => {
     const icon = getFileIcon(attachment.extension, attachment.mimeType);
     const sizeText =
-      formatFileSize(attachment.size) || getLocalizedString('file_bubble_unknown_size');
+      // In the UI language's digits and unit ("٢٫٥٠ ميغابايت" in Arabic).
+      localizeFileSize(formatFileSize(attachment.size), getLocalizedString, dateLocaleLanguage) ||
+      getLocalizedString('file_bubble_unknown_size');
 
     return (
       <div
@@ -157,8 +167,13 @@ export const CometChatFileBubble: React.FC<CometChatFileBubbleProps> = ({
           decoding="async"
         />
         <div className={'cometchat-file-bubble__metadata'} aria-hidden="true">
+          {/* The name takes its direction from its own text (CometChatFileBubble.css), so a long
+              English name in a right-to-left layout is cut at its end; <bdi>: "2.34 MB" keeps its
+              own order. */}
           <span className={'cometchat-file-bubble__filename'}>{attachment.name}</span>
-          <span className={'cometchat-file-bubble__filesize'}>{sizeText}</span>
+          <span className={'cometchat-file-bubble__filesize'}>
+            <bdi>{sizeText}</bdi>
+          </span>
         </div>
         {attachment.url && (
           <CometChatDownloadButton
@@ -175,54 +190,59 @@ export const CometChatFileBubble: React.FC<CometChatFileBubbleProps> = ({
   const visibleFiles = isExpanded ? attachments : collapsedFiles;
 
   return (
-    <div className={rootClasses}>
-      {/* File container */}
-      <div className={'cometchat-file-bubble__container'}>
-        {/* File items */}
-        {visibleFiles.map((att, i) => renderFileItem(att, i))}
+    <CometChatLayoutDirectionScope direction={dir}>
+      <div dir={dir} className={rootClasses}>
+        {/* File container */}
+        <div className={'cometchat-file-bubble__container'}>
+          {/* File items */}
+          {visibleFiles.map((att, i) => renderFileItem(att, i))}
 
-        {/* Show more / Show less — right-aligned */}
-        {hasOverflow && !isExpanded && (
-          <button
-            type="button"
-            className={'cometchat-file-bubble__toggle-control'}
-            onClick={toggleExpanded}
-            aria-label={getLocalizedString('accessibility_show_more_files').replace(
-              '{count}',
-              String(remainingCount)
-            )}
-            aria-expanded={false}
-          >
-            Show more{' '}
-            <span className={'cometchat-file-bubble__toggle-count'}>+{remainingCount}</span>
-          </button>
-        )}
+          {/* Show more / Show less — right-aligned */}
+          {hasOverflow && !isExpanded && (
+            <button
+              type="button"
+              className={'cometchat-file-bubble__toggle-control'}
+              onClick={toggleExpanded}
+              aria-label={getLocalizedString('accessibility_show_more_files').replace(
+                '{count}',
+                formatLocaleNumber(remainingCount, dateLocaleLanguage)
+              )}
+              aria-expanded={false}
+            >
+              Show more{' '}
+              {/* dir="ltr": "+2" keeps the plus in front in a right-to-left layout (RTL). */}
+              <span className={'cometchat-file-bubble__toggle-count'} dir="ltr">
+                +{formatLocaleNumber(remainingCount, dateLocaleLanguage)}
+              </span>
+            </button>
+          )}
 
-        {hasOverflow && isExpanded && (
-          <button
-            type="button"
-            className={'cometchat-file-bubble__toggle-control'}
-            onClick={toggleExpanded}
-            aria-label={getLocalizedString('text_message_show_less')}
-            aria-expanded={true}
-          >
-            Show less
-          </button>
+          {hasOverflow && isExpanded && (
+            <button
+              type="button"
+              className={'cometchat-file-bubble__toggle-control'}
+              onClick={toggleExpanded}
+              aria-label={getLocalizedString('text_message_show_less')}
+              aria-expanded={true}
+            >
+              Show less
+            </button>
+          )}
+        </div>
+
+        {/* Caption */}
+        {caption && (
+          <div className={'cometchat-file-bubble__caption'}>
+            <CometChatTextBubble
+              text={caption}
+              message={message}
+              textFormatters={textFormatters}
+              isSentByMe={isSentByMe}
+            />
+          </div>
         )}
       </div>
-
-      {/* Caption */}
-      {caption && (
-        <div className={'cometchat-file-bubble__caption'}>
-          <CometChatTextBubble
-            text={caption}
-            message={message}
-            textFormatters={textFormatters}
-            isSentByMe={isSentByMe}
-          />
-        </div>
-      )}
-    </div>
+    </CometChatLayoutDirectionScope>
   );
 };
 

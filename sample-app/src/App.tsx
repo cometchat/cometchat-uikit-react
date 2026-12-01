@@ -1,5 +1,5 @@
 import './styles/App.css';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { CometChat } from '@cometchat/chat-sdk-javascript';
 import {
   CometChatProvider,
@@ -14,6 +14,19 @@ import { CometChatHome } from './components/CometChatHome/CometChatHome';
 import { AppContextProvider } from './context/AppContext';
 import { COMETCHAT_CONSTANTS } from './AppConstants';
 import { sampleAppTranslations } from './locales';
+import {
+  KitDirectionContext,
+  readStoredKitDirection,
+  storeKitDirection,
+} from './context/KitDirectionContext';
+import {
+  LanguageContext,
+  readStoredLanguage,
+  storeLanguage,
+  useResolvedLanguage,
+} from './context/LanguageContext';
+import type { CometChatLayoutDirection } from '@cometchat/chat-uikit-react';
+
 import { SDK_ENV, isOfflineRequested, offlineConfigOverrides } from './sdkEnv';
 import { resolveLogout } from './utils/logoutOutcome';
 
@@ -21,6 +34,26 @@ import { resolveLogout } from './utils/logoutOutcome';
 type OfflineCapableBuilder = UIKitSettingsBuilder & {
   setOfflineConfig?: (config: { enabled: boolean } & Record<string, unknown>) => unknown;
 };
+
+/**
+ * The app's own strings (login, app credentials, group dialogs…) go into the kit's shared localize
+ * instance, which is created here if the kit hasn't created it yet. They are registered when the
+ * app loads, before anything renders: the app credentials screen renders without
+ * CometChatUIKit.init(), and the login screen in the same render that init() resolves, so
+ * registering them after init (as before) left both in English on a fresh load. They are added for
+ * every language at once, and a language change only switches the kit's current language on the
+ * same shared instance, so switching keeps them.
+ */
+function registerSampleAppTranslations() {
+  let localize = CometChatLocalize.getSharedInstance();
+  if (!localize) {
+    localize = new CometChatLocalize();
+    CometChatLocalize.setSharedInstance(localize);
+  }
+  localize.addTranslation(sampleAppTranslations);
+}
+
+registerSampleAppTranslations();
 
 function getCredentials() {
   const appId =
@@ -50,7 +83,49 @@ function App(props: IAppProps) {
     (props.theme as 'light' | 'dark') || 'light'
   );
 
-  const locale = props.locale ?? 'en-us';
+  // Language picker: the app's language, passed to the kit as `locale`. Starts from the stored
+  // choice, else the `locale` prop, else US English.
+  const [language, setLanguageState] = useState<string>(() =>
+    readStoredLanguage(props.locale ?? 'en-us')
+  );
+  const setLanguage = useCallback((next: string) => {
+    storeLanguage(next);
+    setLanguageState(next);
+  }, []);
+  // The language the app runs in: the browser's for "System language" (followed when the browser's
+  // language changes), otherwise the choice.
+  const appLanguage = useResolvedLanguage(language);
+  const languageValue = useMemo(
+    () => ({ language, appLanguage, setLanguage }),
+    [language, appLanguage, setLanguage]
+  );
+
+  // The app — not the kit — sets the page's language and direction, on first load and whenever the
+  // language changes: the same path a customer's app takes. This is the only place `<html dir>` is
+  // written; the "Kit direction" switch below is a separate setting and never touches it.
+  // useLayoutEffect: the page has its direction before the browser paints, so an RTL language
+  // never shows one left-to-right frame.
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    // Tell screen readers which language the UI is in, so they pronounce it correctly.
+    root.lang = appLanguage;
+    root.dir = CometChatLocalize.getDirection(appLanguage);
+  }, [appLanguage]);
+
+  // "Kit direction" switch: the kit's global layout direction, separate from the language.
+  const [kitDirection, setKitDirectionState] =
+    useState<CometChatLayoutDirection>(readStoredKitDirection);
+  const setKitDirection = useCallback((direction: CometChatLayoutDirection) => {
+    storeKitDirection(direction);
+    setKitDirectionState(direction);
+  }, []);
+  // 'auto' is passed as "not set", so it never hides a direction given at init
+  // (UIKitSettingsBuilder.setLayoutDirection) — the provider prop and the builder are one setting.
+  const providerLayoutDirection = kitDirection === 'auto' ? undefined : kitDirection;
+  const kitDirectionValue = useMemo(
+    () => ({ kitDirection, setKitDirection }),
+    [kitDirection, setKitDirection]
+  );
 
   // Initialize SDK
   useEffect(() => {
@@ -83,17 +158,6 @@ function App(props: IAppProps) {
         console.error('CometChat init failed:', error);
       });
   }, [showCredentials]);
-
-  // Register sample-app-specific translations once initialized
-  useEffect(() => {
-    if (!isInitialized) return;
-    const sharedInstance = CometChatLocalize.getSharedInstance();
-    if (sharedInstance) {
-      sharedInstance.addTranslation(sampleAppTranslations);
-      // Tell screen readers which language the UI is in, so they pronounce it correctly.
-      document.documentElement.lang = sharedInstance.getCurrentLanguage();
-    }
-  }, [isInitialized]);
 
   useEffect(() => {
     const handleThemeChange = (e: MediaQueryListEvent) => {
@@ -137,7 +201,7 @@ function App(props: IAppProps) {
   // No credentials — show credentials entry screen
   if (showCredentials) {
     return (
-      <CometChatProvider theme={theme} locale={locale}>
+      <CometChatProvider theme={theme} locale={appLanguage} layoutDirection={providerLayoutDirection}>
         <CometChatCredentials onCredentialsSaved={handleCredentialsSaved} />
       </CometChatProvider>
     );
@@ -149,17 +213,21 @@ function App(props: IAppProps) {
   }
 
   return (
-    <CometChatProvider theme={theme} locale={locale}>
-      {loggedInUser ? (
-        <AppContextProvider>
-          <CometChatHome loggedInUser={loggedInUser} onLogout={handleLogout} />
-        </AppContextProvider>
-      ) : (
-        <CometChatLogin
-          onLoginSuccess={handleLoginSuccess}
-          onChangeCredentials={handleChangeCredentials}
-        />
-      )}
+    <CometChatProvider theme={theme} locale={appLanguage} layoutDirection={providerLayoutDirection}>
+      <KitDirectionContext.Provider value={kitDirectionValue}>
+        <LanguageContext.Provider value={languageValue}>
+          {loggedInUser ? (
+            <AppContextProvider>
+              <CometChatHome loggedInUser={loggedInUser} onLogout={handleLogout} />
+            </AppContextProvider>
+          ) : (
+            <CometChatLogin
+              onLoginSuccess={handleLoginSuccess}
+              onChangeCredentials={handleChangeCredentials}
+            />
+          )}
+        </LanguageContext.Provider>
+      </KitDirectionContext.Provider>
     </CometChatProvider>
   );
 }

@@ -4,6 +4,10 @@ import type { CometChatOutgoingCallProps } from './CometChatOutgoingCall.types';
 import { CometChatAvatar } from '../base/CometChatAvatar/CometChatAvatar';
 import { CometChatSoundManager } from '../../resources/CometChatSoundManager/CometChatSoundManager';
 import { CometChatUIKitConstants } from '../../constants/CometChatUIKitConstants';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatOutgoingCall.css';
 import { useLocale } from '../../context/locale/LocaleContext';
 
@@ -25,7 +29,9 @@ export const CometChatOutgoingCall: React.FC<CometChatOutgoingCallProps> = ({
   avatarView,
   cancelButtonView,
   className,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const { getLocalizedString } = useLocale();
   const callRef = useRef<CometChat.Call>(call);
   callRef.current = call;
@@ -67,37 +73,40 @@ export const CometChatOutgoingCall: React.FC<CometChatOutgoingCallProps> = ({
   const rootClass = ['cometchat-outgoing-call', className].filter(Boolean).join(' ');
 
   return (
-    <div
-      className={rootClass}
-      role="dialog"
-      aria-label={getLocalizedString('accessibility_outgoing_call')}
-    >
-      <div className={'cometchat-outgoing-call__title-container'}>
-        {titleView ?? <div className={'cometchat-outgoing-call__title'}>{receiverName}</div>}
-        {subtitleView ?? (
-          <div className={'cometchat-outgoing-call__subtitle'}>
-            {getLocalizedString('calls_outgoing_call')}
+    <CometChatLayoutDirectionScope direction={dir}>
+      <div
+        className={rootClass}
+        role="dialog"
+        aria-label={getLocalizedString('accessibility_outgoing_call')}
+        dir={dir}
+      >
+        <div className={'cometchat-outgoing-call__title-container'}>
+          {titleView ?? <div className={'cometchat-outgoing-call__title'}>{receiverName}</div>}
+          {subtitleView ?? (
+            <div className={'cometchat-outgoing-call__subtitle'}>
+              {getLocalizedString('calls_outgoing_call')}
+            </div>
+          )}
+        </div>
+
+        {avatarView ?? (
+          <div className={'cometchat-outgoing-call__avatar'}>
+            <CometChatAvatar name={receiverName} image={receiverAvatar} size="large" />
           </div>
         )}
+
+        {cancelButtonView ?? (
+          <button
+            type="button"
+            className={'cometchat-outgoing-call__button'}
+            onClick={handleCancel}
+            aria-label={getLocalizedString('outgoing_call_end')}
+          >
+            <span className={'cometchat-outgoing-call__button-icon'} aria-hidden="true" />
+          </button>
+        )}
       </div>
-
-      {avatarView ?? (
-        <div className={'cometchat-outgoing-call__avatar'}>
-          <CometChatAvatar name={receiverName} image={receiverAvatar} size="large" />
-        </div>
-      )}
-
-      {cancelButtonView ?? (
-        <button
-          type="button"
-          className={'cometchat-outgoing-call__button'}
-          onClick={handleCancel}
-          aria-label={getLocalizedString('outgoing_call_end')}
-        >
-          <span className={'cometchat-outgoing-call__button-icon'} aria-hidden="true" />
-        </button>
-      )}
-    </div>
+    </CometChatLayoutDirectionScope>
   );
 };
 

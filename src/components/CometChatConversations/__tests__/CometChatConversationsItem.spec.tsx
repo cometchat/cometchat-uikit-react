@@ -6,6 +6,8 @@ import { CometChatConversationsContext } from '../CometChatConversations.context
 import { CometChatLocalize } from '../../../resources/CometChatLocalize/CometChatLocalize';
 import { resolvePinSaveFeatures, resetPinSaveFeatures } from '../../../utils/pinSaveFeatures';
 import type { CometChatConversationsContextValue } from '../CometChatConversations.types';
+import { LocaleContext } from '../../../context/locale/LocaleContext';
+import { arabicLocaleContext } from '../../../testing/locale';
 
 // Mock IntersectionObserver
 vi.stubGlobal(
@@ -313,10 +315,10 @@ describe('CometChatConversationsItem', () => {
 
   it('renders the peer id when the peer is a plain object from the store', () => {
     // A row rebuilt from the device store: no accessors at all, just `{ uid }`.
-    const conv = {
-      ...createMockConversation({ id: 'e2e-user-3' }),
+    // The mock is a plain object, so overriding its accessor in place loses nothing.
+    const conv = Object.assign(createMockConversation({ id: 'e2e-user-3' }), {
       getConversationWith: () => ({ uid: 'e2e-user-3' }),
-    } as unknown as Parameters<typeof renderWithContext>[0];
+    }) as unknown as Parameters<typeof renderWithContext>[0];
     renderWithContext(conv);
 
     expect(screen.getByText('e2e-user-3')).toBeInTheDocument();
@@ -361,6 +363,23 @@ describe('CometChatConversationsItem', () => {
     renderWithContext(conv);
 
     expect(screen.getByText('99+')).toBeInTheDocument();
+  });
+
+  // RTL QA: the unread badge stayed in Latin digits in the Arabic UI, beside an Arabic time.
+  it("writes the unread count in the UI language's digits", () => {
+    const badges = [5, 150].map(unreadCount => {
+      const { container, unmount } = render(
+        <LocaleContext.Provider value={arabicLocaleContext}>
+          <CometChatConversationsContext.Provider value={createMockContext()}>
+            <CometChatConversationsItem conversation={createMockConversation({ unreadCount })} />
+          </CometChatConversationsContext.Provider>
+        </LocaleContext.Provider>
+      );
+      const text = container.querySelector('.cometchat-conversations__item-unread-badge')?.textContent;
+      unmount();
+      return text;
+    });
+    expect(badges).toEqual(['٥', '٩٩+']);
   });
 
   // 7. Shows receipt icon for messages sent by logged-in user
@@ -960,5 +979,66 @@ describe('CometChatConversationsItem — menu presentation', () => {
     expect(icons).toHaveLength(2);
     // Delete supplies its own colour rather than the menu's grey filter.
     expect(container.querySelector('.cometchat-conversations__item-delete-glyph')).toBeTruthy();
+  });
+});
+
+describe('CometChatConversationsItem — last message direction and group actions', () => {
+  const subtitleText = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>('.cometchat-conversations__item-subtitle-text');
+
+  it('gives the last message the direction of its first letter', () => {
+    const arabic = renderWithContext(
+      createMockConversation({ lastMessageText: 'مرحبا John' })
+    );
+    expect(subtitleText(arabic.container)?.getAttribute('dir')).toBe('rtl');
+    arabic.unmount();
+
+    const english = renderWithContext(createMockConversation({ lastMessageText: 'Hello' }));
+    expect(subtitleText(english.container)?.getAttribute('dir')).toBe('ltr');
+    english.unmount();
+
+    // No letter: left to right, as its bubble reads it, so "123 + 456 = 579" isn't reversed in a
+    // right-to-left list.
+    const digits = renderWithContext(createMockConversation({ lastMessageText: '123 + 456 = 579' }));
+    expect(subtitleText(digits.container)?.getAttribute('dir')).toBe('ltr');
+  });
+
+  /** A group conversation whose last message is "Ali kicked Omar". */
+  function kickedConversation() {
+    const base = createMockConversation({
+      type: 'group',
+      lastMessageType: 'groupMember',
+      lastMessageCategory: 'action',
+    });
+    const message = Object.assign(base.getLastMessage()!, {
+      action: 'kicked',
+      actionBy: { name: 'Ali' },
+      actionOn: { name: 'Omar' },
+      getAction: () => 'kicked',
+      getActionBy: () => ({ getName: () => 'Ali' }),
+      getActionOn: () => ({ getName: () => 'Omar' }),
+    });
+    (base as unknown as { getLastMessage: () => unknown }).getLastMessage = () => message;
+    return base;
+  }
+
+  const previous = CometChatLocalize.getSharedInstance();
+  afterEach(() => {
+    CometChatLocalize.setSharedInstance(previous!);
+  });
+
+  it('builds a group action from the same sentence template as the message list', () => {
+    CometChatLocalize.setSharedInstance(new CometChatLocalize({ language: 'en-us' }));
+    const { container } = renderWithContext(kickedConversation());
+    expect(subtitleText(container)?.textContent).toBe('Ali kicked Omar');
+  });
+
+  it("puts the names where the language's sentence puts them", () => {
+    CometChatLocalize.setSharedInstance(new CometChatLocalize({ language: 'ar' }));
+    const { container } = renderWithContext(kickedConversation());
+    // "طرد {actor} {member}": the verb first, then each name isolated.
+    expect(subtitleText(container)?.textContent).toBe(
+      'طرد ⁨Ali⁩ ⁨Omar⁩'
+    );
   });
 });

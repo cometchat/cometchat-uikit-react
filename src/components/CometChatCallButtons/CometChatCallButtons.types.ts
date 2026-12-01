@@ -33,4 +33,9 @@ export interface CometChatCallButtonsProps {
   voiceCallButtonView?: ReactNode;
   /** Custom video call button view. */
   videoCallButtonView?: ReactNode;
+  /**
+   * Layout direction for this component and the components inside it. Overrides the global
+   * setting (`UIKitSettingsBuilder.setLayoutDirection()`). Unset: inherit.
+   */
+  layoutDirection?: 'ltr' | 'rtl';
 }

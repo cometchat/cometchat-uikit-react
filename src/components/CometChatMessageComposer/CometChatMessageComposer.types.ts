@@ -265,6 +265,11 @@ export interface CometChatMessageComposerRootProps {
 
   // ==================== Composition ====================
 
+  /**
+   * Layout direction for this component and the components inside it. Overrides the global
+   * setting (`UIKitSettingsBuilder.setLayoutDirection()`). Unset: inherit.
+   */
+  layoutDirection?: 'ltr' | 'rtl';
   /** Children (sub-components for compound composition). */
   children?: ReactNode;
   /** Optional custom className. */

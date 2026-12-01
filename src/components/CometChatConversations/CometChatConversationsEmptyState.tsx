@@ -1,9 +1,9 @@
 import React from 'react';
 import { useCometChatConversationsContext } from './CometChatConversations.context';
+import { useLocale } from '../../context/locale/LocaleContext';
 import type { CometChatConversationsEmptyStateProps } from './CometChatConversations.types';
 import conversationsEmptyIcon from '../../assets/conversations_empty_state.svg';
 import './CometChatConversations.css';
-import { useLocale } from '../../context/locale/LocaleContext';
 import { OfflineListState } from '../../utils/offline/OfflineListState';
 
 /**
@@ -14,8 +14,8 @@ import { OfflineListState } from '../../utils/offline/OfflineListState';
 export const CometChatConversationsEmptyState: React.FC<CometChatConversationsEmptyStateProps> = ({
   children,
 }) => {
-  const { getLocalizedString } = useLocale();
   const { fetchState, connectToSearch } = useCometChatConversationsContext();
+  const { getLocalizedString } = useLocale();
 
   if (fetchState !== 'empty') return null;
 

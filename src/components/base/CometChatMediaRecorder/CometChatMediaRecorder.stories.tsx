@@ -55,13 +55,15 @@ export const Default = () => (
     onError={err => console.error('Error', err)}
   >
     <CometChatMediaRecorder.ErrorView />
-    <CometChatMediaRecorder.Controls />
-    <CometChatMediaRecorder.RecordingView>
-      <CometChatMediaRecorder.Timer />
-    </CometChatMediaRecorder.RecordingView>
-    <CometChatMediaRecorder.PreviewView>
-      <CometChatMediaRecorder.Timer />
-    </CometChatMediaRecorder.PreviewView>
+    <CometChatMediaRecorder.Strip>
+      <CometChatMediaRecorder.Controls />
+      <CometChatMediaRecorder.RecordingView>
+        <CometChatMediaRecorder.Timer />
+      </CometChatMediaRecorder.RecordingView>
+      <CometChatMediaRecorder.PreviewView>
+        <CometChatMediaRecorder.Timer />
+      </CometChatMediaRecorder.PreviewView>
+    </CometChatMediaRecorder.Strip>
   </CometChatMediaRecorder.Root>
 );
 
@@ -74,13 +76,15 @@ export const Idle = () => (
     onError={err => console.error('Error', err)}
   >
     <CometChatMediaRecorder.ErrorView />
-    <CometChatMediaRecorder.Controls />
-    <CometChatMediaRecorder.RecordingView>
-      <CometChatMediaRecorder.Timer />
-    </CometChatMediaRecorder.RecordingView>
-    <CometChatMediaRecorder.PreviewView>
-      <CometChatMediaRecorder.Timer />
-    </CometChatMediaRecorder.PreviewView>
+    <CometChatMediaRecorder.Strip>
+      <CometChatMediaRecorder.Controls />
+      <CometChatMediaRecorder.RecordingView>
+        <CometChatMediaRecorder.Timer />
+      </CometChatMediaRecorder.RecordingView>
+      <CometChatMediaRecorder.PreviewView>
+        <CometChatMediaRecorder.Timer />
+      </CometChatMediaRecorder.PreviewView>
+    </CometChatMediaRecorder.Strip>
   </CometChatMediaRecorder.Root>
 );
 
@@ -93,13 +97,15 @@ export const Recording = () => (
     onError={err => console.error('Error', err)}
   >
     <CometChatMediaRecorder.ErrorView />
-    <CometChatMediaRecorder.Controls />
-    <CometChatMediaRecorder.RecordingView>
-      <CometChatMediaRecorder.Timer />
-    </CometChatMediaRecorder.RecordingView>
-    <CometChatMediaRecorder.PreviewView>
-      <CometChatMediaRecorder.Timer />
-    </CometChatMediaRecorder.PreviewView>
+    <CometChatMediaRecorder.Strip>
+      <CometChatMediaRecorder.Controls />
+      <CometChatMediaRecorder.RecordingView>
+        <CometChatMediaRecorder.Timer />
+      </CometChatMediaRecorder.RecordingView>
+      <CometChatMediaRecorder.PreviewView>
+        <CometChatMediaRecorder.Timer />
+      </CometChatMediaRecorder.PreviewView>
+    </CometChatMediaRecorder.Strip>
   </CometChatMediaRecorder.Root>
 );
 
@@ -117,10 +123,12 @@ export const Paused = () => {
         className="cometchat-media-recorder--inline"
         style={{ display: 'flex', gap: 8, alignItems: 'center' }}
       >
-        <CometChatMediaRecorder.Controls />
-        <CometChatMediaRecorder.PreviewView>
-          <CometChatMediaRecorder.Timer />
-        </CometChatMediaRecorder.PreviewView>
+        <CometChatMediaRecorder.Strip>
+          <CometChatMediaRecorder.Controls />
+          <CometChatMediaRecorder.PreviewView>
+            <CometChatMediaRecorder.Timer />
+          </CometChatMediaRecorder.PreviewView>
+        </CometChatMediaRecorder.Strip>
       </div>
     </CometChatMediaRecorderContext.Provider>
   );
@@ -151,13 +159,15 @@ export const AutoRecording = () => (
     }}
   >
     <CometChatMediaRecorder.ErrorView />
-    <CometChatMediaRecorder.Controls />
-    <CometChatMediaRecorder.RecordingView>
-      <CometChatMediaRecorder.Timer />
-    </CometChatMediaRecorder.RecordingView>
-    <CometChatMediaRecorder.PreviewView>
-      <CometChatMediaRecorder.Timer />
-    </CometChatMediaRecorder.PreviewView>
+    <CometChatMediaRecorder.Strip>
+      <CometChatMediaRecorder.Controls />
+      <CometChatMediaRecorder.RecordingView>
+        <CometChatMediaRecorder.Timer />
+      </CometChatMediaRecorder.RecordingView>
+      <CometChatMediaRecorder.PreviewView>
+        <CometChatMediaRecorder.Timer />
+      </CometChatMediaRecorder.PreviewView>
+    </CometChatMediaRecorder.Strip>
   </CometChatMediaRecorder.Root>
 );
 

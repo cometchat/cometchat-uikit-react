@@ -130,6 +130,7 @@ function renderHeader(
           hideVideoCallButton={args.hideVideoCallButton}
           showSearchOption={args.showSearchOption}
           showConversationSummaryButton={args.showConversationSummaryButton}
+          layoutDirection={args.layoutDirection}
           onBack={() => {
             console.log('backClick');
           }}
@@ -190,6 +191,16 @@ const meta: Meta<CometChatMessageHeaderRootProps> = {
       table: {
         type: { summary: 'boolean' },
         defaultValue: { summary: 'false' },
+      },
+    },
+    layoutDirection: {
+      control: 'inline-radio',
+      options: [undefined, 'ltr', 'rtl'],
+      description:
+        "Layout direction for this component only; overrides the global setting. Unset: inherit (the toolbar's Direction).",
+      table: {
+        type: { summary: "'ltr' | 'rtl'" },
+        defaultValue: { summary: 'inherit' },
       },
     },
     hideBackButton: {

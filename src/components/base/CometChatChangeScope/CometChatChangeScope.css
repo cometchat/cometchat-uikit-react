@@ -114,7 +114,7 @@
   text-overflow: ellipsis;
   font: var(--cometchat-font-heading4-medium, 500 16px Roboto);
   flex: 1 0 0;
-  text-align: left;
+  text-align: start;
 }
 
 /* Button container */

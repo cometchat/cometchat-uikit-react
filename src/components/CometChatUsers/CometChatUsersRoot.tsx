@@ -9,6 +9,10 @@ import { CometChatUsersErrorState } from './CometChatUsersErrorState';
 import { CometChatUsersLoadingState } from './CometChatUsersLoadingState';
 import { CometChatUsersSelectedPreview } from './CometChatUsersSelectedPreview';
 import type { CometChatUsersRootProps, CometChatUsersContextValue } from './CometChatUsers.types';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatUsers.css';
 import { useLocale } from '../../context/locale/LocaleContext';
 import { useGlobalConfig } from '../../context/GlobalConfigContext';
@@ -38,7 +42,9 @@ export const CometChatUsersRoot: React.FC<CometChatUsersRootProps> = ({
   onError,
   onEmpty,
   children,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const { getLocalizedString } = useLocale();
   const globalConfig = useGlobalConfig();
   const hideUserStatus = hideUserStatusProp ?? globalConfig.hideUserStatus ?? false;
@@ -116,22 +122,25 @@ export const CometChatUsersRoot: React.FC<CometChatUsersRootProps> = ({
         className={'cometchat-users'}
         role="region"
         aria-label={getLocalizedString('user_title')}
+        dir={dir}
       >
-        {hasChildren ? (
-          children
-        ) : (
-          <>
-            <CometChatUsersHeader />
-            {!hideSearch && <CometChatUsersSearchBar />}
-            {showSelectedUsersPreview && <CometChatUsersSelectedPreview />}
-            <CometChatUsersLoadingState />
-            <CometChatUsersErrorState />
-            <CometChatUsersEmptyState />
-            {(hookReturn.fetchState === 'loaded' || hookReturn.users.length > 0) && (
-              <CometChatUsersList />
-            )}
-          </>
-        )}
+        <CometChatLayoutDirectionScope direction={dir}>
+          {hasChildren ? (
+            children
+          ) : (
+            <>
+              <CometChatUsersHeader />
+              {!hideSearch && <CometChatUsersSearchBar />}
+              {showSelectedUsersPreview && <CometChatUsersSelectedPreview />}
+              <CometChatUsersLoadingState />
+              <CometChatUsersErrorState />
+              <CometChatUsersEmptyState />
+              {(hookReturn.fetchState === 'loaded' || hookReturn.users.length > 0) && (
+                <CometChatUsersList />
+              )}
+            </>
+          )}
+        </CometChatLayoutDirectionScope>
       </div>
     </CometChatUsersContext.Provider>
   );

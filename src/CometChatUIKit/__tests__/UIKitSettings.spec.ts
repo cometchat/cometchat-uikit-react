@@ -112,6 +112,34 @@ describe('UIKitSettingsBuilder', () => {
   });
 });
 
+describe('UIKitSettingsBuilder.setLayoutDirection', () => {
+  it("defaults to 'auto' (follow the app)", () => {
+    expect(new UIKitSettingsBuilder().build().getLayoutDirection()).toBe('auto');
+  });
+
+  it.each(['auto', 'ltr', 'rtl'] as const)("stores '%s'", direction => {
+    const settings = new UIKitSettingsBuilder().setLayoutDirection(direction).build();
+    expect(settings.getLayoutDirection()).toBe(direction);
+  });
+
+  it('is chainable with the other setters', () => {
+    const settings = new UIKitSettingsBuilder()
+      .setAppId('app1')
+      .setLayoutDirection('rtl')
+      .setRegion('eu')
+      .build();
+    expect(settings.getAppId()).toBe('app1');
+    expect(settings.getRegion()).toBe('eu');
+    expect(settings.getLayoutDirection()).toBe('rtl');
+  });
+
+  it("falls back to 'auto' for a value outside the type (plain JS callers)", () => {
+    const builder = new UIKitSettingsBuilder();
+    builder.layoutDirection = 'sideways' as never;
+    expect(builder.build().getLayoutDirection()).toBe('auto');
+  });
+});
+
 describe('UIKitSettings.fromBuilder', () => {
   it('should create settings from a builder', () => {
     const builder = new UIKitSettingsBuilder();

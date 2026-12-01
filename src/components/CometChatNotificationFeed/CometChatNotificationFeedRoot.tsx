@@ -14,6 +14,10 @@ import type {
   NotificationFeedItem,
 } from './CometChatNotificationFeed.types';
 import { useLocale } from '../../context/locale/LocaleContext';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatNotificationFeed.css';
 
 /**
@@ -36,7 +40,9 @@ export const CometChatNotificationFeedRoot: React.FC<CometChatNotificationFeedRo
   cardThemeMode = 'auto',
   cardThemeOverride,
   children,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const { getLocalizedString } = useLocale();
   const title = titleProp ?? getLocalizedString('notifications_title');
 
@@ -114,21 +120,24 @@ export const CometChatNotificationFeedRoot: React.FC<CometChatNotificationFeedRo
         className="cometchat-notification-feed"
         role="region"
         aria-label={getLocalizedString('notifications_title')}
+        dir={dir}
       >
-        {hasChildren ? (
-          children
-        ) : (
-          <>
-            <CometChatNotificationFeedHeader />
-            <CometChatNotificationFeedFilterChips />
-            <CometChatNotificationFeedLoadingState />
-            <CometChatNotificationFeedErrorState />
-            <CometChatNotificationFeedEmptyState />
-            {(hookReturn.screenState === 'loaded' || hookReturn.items.length > 0) && (
-              <CometChatNotificationFeedList />
-            )}
-          </>
-        )}
+        <CometChatLayoutDirectionScope direction={dir}>
+          {hasChildren ? (
+            children
+          ) : (
+            <>
+              <CometChatNotificationFeedHeader />
+              <CometChatNotificationFeedFilterChips />
+              <CometChatNotificationFeedLoadingState />
+              <CometChatNotificationFeedErrorState />
+              <CometChatNotificationFeedEmptyState />
+              {(hookReturn.screenState === 'loaded' || hookReturn.items.length > 0) && (
+                <CometChatNotificationFeedList />
+              )}
+            </>
+          )}
+        </CometChatLayoutDirectionScope>
       </div>
     </CometChatNotificationFeedContext.Provider>
   );

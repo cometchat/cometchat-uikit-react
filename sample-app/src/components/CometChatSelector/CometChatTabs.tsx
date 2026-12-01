@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useLocale } from '@cometchat/chat-uikit-react';
 import { useSettings } from '../../config/SettingsContext';
 import type { TabName } from '../../config/settings.types';
 import './CometChatTabs.css';
@@ -56,6 +57,7 @@ export const CometChatTabs = (props: CometChatTabsProps) => {
   const { onTabClicked = () => {}, activeTab, tabNames } = props;
   const [hoverTab, setHoverTab] = useState('');
   const { layout } = useSettings();
+  const { getLocalizedString } = useLocale();
 
   // Keep the default ordering and filter down to the enabled tabs, rather than following the
   // order in settings — matches how the v6 builder behaved.
@@ -63,7 +65,7 @@ export const CometChatTabs = (props: CometChatTabsProps) => {
     .filter((tab) => layout.tabs.includes(tab.id as TabName))
     .map((tab) => ({
       ...tab,
-      name: tabNames?.[tab.id] ?? tab.name,
+      name: tabNames?.[tab.id] ?? getLocalizedString(`sample_tab_${tab.id}`),
     }));
 
   // A single tab is not a choice — hide the bar entirely. With default settings all four tabs
@@ -71,7 +73,7 @@ export const CometChatTabs = (props: CometChatTabsProps) => {
   if (tabItems.length <= 1) return null;
 
   return (
-    <div className="cometchat-tab-component">
+    <div className="cometchat-tab-component" role="tablist">
       {tabItems.map((tabItem) => {
         const isActive = activeTab === tabItem.id || hoverTab === tabItem.id;
         const Icon = iconMap[tabItem.id];
@@ -79,7 +81,18 @@ export const CometChatTabs = (props: CometChatTabsProps) => {
           <div
             key={tabItem.id}
             className="cometchat-tab-component__tab"
+            // A stable handle for tests: the tab's name is translated.
+            data-tab-id={tabItem.id}
+            // Keyboard users reach each tab with Tab and open it with Enter or Space, as with a click.
+            role="tab"
+            tabIndex={0}
+            aria-selected={activeTab === tabItem.id}
             onClick={() => onTabClicked(tabItem)}
+            onKeyDown={event => {
+              if (event.key !== 'Enter' && event.key !== ' ') return;
+              event.preventDefault(); // Space would otherwise scroll the page
+              onTabClicked(tabItem);
+            }}
             onMouseEnter={() => setHoverTab(tabItem.id)}
             onMouseLeave={() => setHoverTab('')}
           >

@@ -11,8 +11,9 @@
  *        └─ GlobalConfigProvider   — hideReceipts, hideUserStatus, etc.
  *           └─ ThemeProvider        — data-theme attribute + CSS variables
  *              └─ LocaleProvider   — localization
- *                 └─ CometChatEventsProvider — SDK listeners + UI events
- *                    └─ {children}
+ *                 └─ CometChatLayoutDirectionProvider — global layoutDirection (RTL)
+ *                    └─ CometChatEventsProvider — SDK listeners + UI events
+ *                       └─ {children}
  *
  * Usage:
  * ```tsx
@@ -33,6 +34,7 @@ import { GlobalConfigProvider } from './GlobalConfigContext';
 import { CometChatThemeProvider } from './ThemeProvider';
 import { LocaleProvider } from './locale/LocaleProvider';
 import { CometChatEventsProvider } from './CometChatEventsProvider';
+import { CometChatLayoutDirectionProvider } from './LayoutDirectionContext';
 import { CometChatPluginRegistry } from '../plugins/CometChatPluginRegistry';
 import { defaultPlugins } from '../plugins/core';
 import { CometChatUIKit } from '../CometChatUIKit/CometChatUIKit';
@@ -43,6 +45,7 @@ export const CometChatProvider: React.FC<CometChatProviderProps> = ({
   config = {},
   theme = 'light',
   locale = 'en-us',
+  layoutDirection,
   children,
 }) => {
   const pluginRegistry = useMemo(() => {
@@ -65,11 +68,13 @@ export const CometChatProvider: React.FC<CometChatProviderProps> = ({
       <GlobalConfigProvider config={config}>
         <CometChatThemeProvider theme={theme}>
           <LocaleProvider locale={locale}>
-            {isInitialized ? (
-              <CometChatEventsProvider>{children}</CometChatEventsProvider>
-            ) : (
-              children
-            )}
+            <CometChatLayoutDirectionProvider layoutDirection={layoutDirection}>
+              {isInitialized ? (
+                <CometChatEventsProvider>{children}</CometChatEventsProvider>
+              ) : (
+                children
+              )}
+            </CometChatLayoutDirectionProvider>
           </LocaleProvider>
         </CometChatThemeProvider>
       </GlobalConfigProvider>

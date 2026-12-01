@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { CometChatOngoingCall } from '../CometChatOngoingCall';
+import { covers } from '../../../testing/covers';
 import { CometChat } from '@cometchat/chat-sdk-javascript';
 
 vi.mock('@cometchat/chat-sdk-javascript', () => ({
@@ -237,5 +238,26 @@ describe('CometChatOngoingCall', () => {
 
   it('has correct displayName', () => {
     expect(CometChatOngoingCall.displayName).toBe('CometChatOngoingCall');
+  });
+
+  describe('layoutDirection', () => {
+    it('writes dir on the root element when layoutDirection is set', () => {
+      covers('CometChatOngoingCall.layoutDirection', 'ltr', 'rtl');
+      const { unmount } = render(<CometChatOngoingCall sessionID="session-123" layoutDirection="ltr" />);
+      expect(document.querySelector('.cometchat-call-overlay--ongoing')).toHaveAttribute('dir', 'ltr');
+      unmount();
+
+      render(<CometChatOngoingCall sessionID="session-123" layoutDirection="rtl" />);
+      const overlay = document.querySelector('.cometchat-call-overlay--ongoing');
+      expect(overlay).toHaveAttribute('dir', 'rtl');
+    });
+
+    it('writes no dir when layoutDirection is not set', () => {
+      covers('CometChatOngoingCall.layoutDirection', 'default');
+      render(<CometChatOngoingCall sessionID="session-123" />);
+      const overlay = document.querySelector('.cometchat-call-overlay--ongoing');
+      expect(overlay).toBeInTheDocument();
+      expect(overlay).not.toHaveAttribute('dir');
+    });
   });
 });

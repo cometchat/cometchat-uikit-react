@@ -66,4 +66,9 @@ export interface CometChatCallLogsProps {
 
   /** Show scrollbar. Default: false. */
   showScrollbar?: boolean;
+  /**
+   * Layout direction for this component and the components inside it. Overrides the global
+   * setting (`UIKitSettingsBuilder.setLayoutDirection()`). Unset: inherit.
+   */
+  layoutDirection?: 'ltr' | 'rtl';
 }

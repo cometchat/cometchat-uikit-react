@@ -10,6 +10,10 @@ import { CometChatReactionListItems } from './CometChatReactionListItems';
 import { CometChatReactionListLoadingState } from './CometChatReactionListLoadingState';
 import { CometChatReactionListErrorState } from './CometChatReactionListErrorState';
 import { CometChatReactionListEmptyState } from './CometChatReactionListEmptyState';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatReactionList.css';
 import { useLocale } from '../../context/locale/LocaleContext';
 
@@ -43,7 +47,9 @@ export const CometChatReactionListRoot: React.FC<CometChatReactionListRootProps>
   onError,
   children,
   className,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const hookOptions: CometChatUseCometChatReactionListOptions = { message };
   if (reactionsRequestBuilder !== undefined)
     hookOptions.reactionsRequestBuilder = reactionsRequestBuilder;
@@ -73,8 +79,11 @@ export const CometChatReactionListRoot: React.FC<CometChatReactionListRootProps>
         role="dialog"
         aria-label={getLocalizedString('accessibility_reaction_list')}
         aria-modal="false"
+        dir={dir}
       >
-        {hasChildren ? children : <DefaultLayout />}
+        <CometChatLayoutDirectionScope direction={dir}>
+          {hasChildren ? children : <DefaultLayout />}
+        </CometChatLayoutDirectionScope>
       </div>
     </CometChatReactionListContext.Provider>
   );

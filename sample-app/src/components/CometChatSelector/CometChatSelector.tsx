@@ -6,6 +6,7 @@ import {
   CometChatGroups,
   CometChatCallLogs,
   CometChatContextMenu,
+  CometChatLocalize,
   useLocale,
   type CometChatContextMenuItemData,
 } from '@cometchat/chat-uikit-react';
@@ -14,13 +15,25 @@ import startChatIconAsset from '../../assets/start_chat.svg';
 import logoutIconAsset from '../../assets/logout.svg';
 import { useFeatureProps } from '../../config/useFeatureProps';
 import saveIconAsset from '../../assets/save.svg';
+import languageIconAsset from '../../assets/language.svg';
+import textDirectionLtrIconAsset from '../../assets/text_direction_l_to_r.svg';
+import textDirectionRtlIconAsset from '../../assets/text_direction_r_to_l.svg';
 import './CometChatSelector.css';
 import { assetUrl } from '../../utils/assetUrl';
+import { KIT_DIRECTIONS, useKitDirection } from '../../context/KitDirectionContext';
+import {
+  LANGUAGE_OPTIONS,
+  getLanguageOptionName,
+  useLanguage,
+} from '../../context/LanguageContext';
 
 const userIcon = assetUrl(userIconAsset);
 const startChatIcon = assetUrl(startChatIconAsset);
 const logoutIcon = assetUrl(logoutIconAsset);
 const saveIcon = assetUrl(saveIconAsset);
+const languageIcon = assetUrl(languageIconAsset);
+const textDirectionLtrIcon = assetUrl(textDirectionLtrIconAsset);
+const textDirectionRtlIcon = assetUrl(textDirectionRtlIconAsset);
 
 interface SelectorProps {
   activeTab?: string;
@@ -52,6 +65,8 @@ export const CometChatSelector = (props: SelectorProps) => {
 
   const { getLocalizedString } = useLocale();
   const featureProps = useFeatureProps();
+  const { kitDirection, setKitDirection } = useKitDirection();
+  const { language, appLanguage, setLanguage } = useLanguage();
 
   // `friendsOnly` restricts the users list to the logged-in user's friends. Built here rather
   // than in the config layer so that layer stays free of the Chat SDK.
@@ -92,6 +107,42 @@ export const CometChatSelector = (props: SelectorProps) => {
         },
       });
     }
+
+    // "Kit direction" switch (RTL plan, RE1.3): the kit's own direction, separate from the language.
+    // Its icon shows the direction the kit lays out in; "Auto" follows the page, which follows the language.
+    const effectiveKitDirection =
+      kitDirection === 'auto' ? CometChatLocalize.getDirection(appLanguage) : kitDirection;
+    options.push({
+      id: 'kit-direction',
+      title: `${getLocalizedString('kit_direction')}: ${getLocalizedString(`kit_direction_${kitDirection}`)}`,
+      iconURL: effectiveKitDirection === 'rtl' ? textDirectionRtlIcon : textDirectionLtrIcon,
+      onClick: () => {},
+      submenu: KIT_DIRECTIONS.map(direction => ({
+        id: `kit-direction-${direction}`,
+        title: getLocalizedString(`kit_direction_${direction}`),
+        disabled: direction === kitDirection,
+        onClick: () => {
+          setKitDirection(direction);
+        },
+      })),
+    });
+
+    // Language picker (RTL plan, RE6.1): English, Arabic, or the browser's language. Picking Arabic
+    // makes the app set `<html dir="rtl">` (App.tsx); the kit direction above stays as it is.
+    options.push({
+      id: 'language',
+      title: `${getLocalizedString('language')}: ${getLanguageOptionName(language, getLocalizedString)}`,
+      iconURL: languageIcon,
+      onClick: () => {},
+      submenu: LANGUAGE_OPTIONS.map(code => ({
+        id: `language-${code}`,
+        title: getLanguageOptionName(code, getLocalizedString),
+        disabled: code === language,
+        onClick: () => {
+          setLanguage(code);
+        },
+      })),
+    });
 
     options.push({
       id: 'log-out',
@@ -159,7 +210,7 @@ export const CometChatSelector = (props: SelectorProps) => {
                 <button
                   className="cometchat-groups__header-create-group-button"
                   onClick={() => onCreateGroupClicked?.()}
-                  aria-label="Create group"
+                  aria-label={getLocalizedString('create_group_button')}
                   type="button"
                 >
                   <span className="cometchat-groups__header-create-group-icon" />

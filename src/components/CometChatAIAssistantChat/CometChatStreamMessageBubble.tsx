@@ -28,15 +28,19 @@ import { sanitizeAIHtml } from './CometChatAISanitize';
 import { useCometChatFrameContext } from '../../context/CometChatFrameContext';
 import { useTheme } from '../../context/ThemeContext';
 import { usePublishEvent } from '../../hooks/usePublishEvent';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatStreamMessageBubble.css';
 import { useLocale } from '../../context/locale/LocaleContext';
+import { localizeWithFallback } from '../../utils/localizeWithFallback';
 import copyIcon from '../../assets/Copy.svg';
+import { MIRROR_ICON_CLASS } from '../../utils/mirroredIcons';
 
 // Singleton markdown formatter
 const markdownFormatter = new CometChatMarkdownFormatter();
 
-// Localized strings (fallback — real translations wired via CometChatLocalize)
-const THINKING_TEXT = 'Thinking...';
 
 export const CometChatStreamMessageBubble: React.FC<CometChatStreamMessageBubbleProps> = ({
   chatId,
@@ -44,11 +48,14 @@ export const CometChatStreamMessageBubble: React.FC<CometChatStreamMessageBubble
   alignment = 'left',
   className,
   message,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const { getLocalizedString } = useLocale();
   const { theme } = useTheme();
   const publish = usePublishEvent();
   const NO_INTERNET_TEXT = getLocalizedString('ai_assistant_chat_no_internet');
+  const THINKING_TEXT = localizeWithFallback(getLocalizedString, 'ai_assistant_chat_thinking', 'Thinking...');
   // Subscribe to stream state via useSyncExternalStore for tear-free reads
   const subscribe = useCallback(
     (listener: () => void) => subscribeToStreamState(chatId, listener),
@@ -167,98 +174,101 @@ export const CometChatStreamMessageBubble: React.FC<CometChatStreamMessageBubble
   const rootClasses = ['cometchat-stream-message-bubble', className].filter(Boolean).join(' ');
 
   return (
-    <div className={rootClasses} aria-live="polite" aria-atomic="true" data-alignment={alignment}>
-      {hasError ? (
-        <span className={'cometchat-stream-message-bubble__error'}>{NO_INTERNET_TEXT}</span>
-      ) : (
-        <>
-          {/* Thinking state — shown before first text chunk */}
-          {isThinking && (
-            <span className={'cometchat-stream-message-bubble__thinking'}>{THINKING_TEXT}</span>
-          )}
+    <CometChatLayoutDirectionScope direction={dir}>
+      <div dir={dir} className={rootClasses} aria-live="polite" aria-atomic="true" data-alignment={alignment}>
+        {hasError ? (
+          <span className={'cometchat-stream-message-bubble__error'}>{NO_INTERNET_TEXT}</span>
+        ) : (
+          <>
+            {/* Thinking state — shown before first text chunk */}
+            {isThinking && (
+              <span className={'cometchat-stream-message-bubble__thinking'}>{THINKING_TEXT}</span>
+            )}
 
-          {/* Tool execution state */}
-          {activeToolCall && (
-            <span className={'cometchat-stream-message-bubble__tool-execution'}>
-              {toolExecutionText || `Executing ${activeToolCall}...`}
-            </span>
-          )}
+            {/* Tool execution state */}
+            {activeToolCall && (
+              <span className={'cometchat-stream-message-bubble__tool-execution'}>
+                {toolExecutionText || `Executing ${activeToolCall}...`}
+              </span>
+            )}
 
-          {/* Streamed markdown content */}
-          {hasContent && (
-            <div
-              className={'cometchat-stream-message-bubble__content'}
-              dangerouslySetInnerHTML={{ __html: renderedHtml }}
-            />
-          )}
-
-          {/* Copy button — shown only once the response has finished streaming */}
-          {hasContent && isStreamComplete && (
-            <button
-              className={'cometchat-stream-message-bubble__copy'}
-              title={copied ? getLocalizedString('ai_copied') : getLocalizedString('ai_copy')}
-              aria-label={
-                copied
-                  ? getLocalizedString('ai_copied')
-                  : getLocalizedString('accessibility_copy_message')
-              }
-              onClick={handleCopy}
-              type="button"
-            >
-              <img
-                src={copyIcon}
-                alt=""
-                width={20}
-                height={20}
-                aria-hidden="true"
-                draggable={false}
-                style={{ opacity: copied ? 1 : 0.6 }}
-              />
-            </button>
-          )}
-
-          {/* Streamed cards — loader while generating, rendered card once it arrives */}
-          {streamCards.map((entry, index) =>
-            entry.card != null ? (
-              <div key={`card-${entry.cardId || String(index)}`} className="cometchat-card-bubble">
-                <CometChatCardView
-                  cardJson={JSON.stringify(entry.card)}
-                  themeMode={theme}
-                  onAction={handleCardAction}
-                />
-              </div>
-            ) : (
+            {/* Streamed markdown content */}
+            {hasContent && (
               <div
-                key={`card-loader-${entry.cardId || String(index)}`}
-                className={'cometchat-card-bubble cometchat-stream-message-bubble__card-loader'}
-                role="status"
-                aria-busy="true"
-                aria-label={entry.executionText || getLocalizedString('accessibility_loading_card')}
+                className={'cometchat-stream-message-bubble__content'}
+                dangerouslySetInnerHTML={{ __html: renderedHtml }}
+              />
+            )}
+
+            {/* Copy button — shown only once the response has finished streaming */}
+            {hasContent && isStreamComplete && (
+              <button
+                className={'cometchat-stream-message-bubble__copy'}
+                title={copied ? getLocalizedString('ai_copied') : getLocalizedString('ai_copy')}
+                aria-label={
+                  copied
+                    ? getLocalizedString('ai_copied')
+                    : getLocalizedString('accessibility_copy_message')
+                }
+                onClick={handleCopy}
+                type="button"
               >
-                {/* Card-shaped skeleton: image block, title/text lines, action buttons */}
-                <div className={'cometchat-stream-message-bubble__card-loader-image'} />
-                <div className={'cometchat-stream-message-bubble__card-loader-body'}>
-                  <div
-                    className={
-                      'cometchat-stream-message-bubble__card-loader-line cometchat-stream-message-bubble__card-loader-line--title'
-                    }
+                <img
+                  src={copyIcon}
+                  className={MIRROR_ICON_CLASS}
+                  alt=""
+                  width={20}
+                  height={20}
+                  aria-hidden="true"
+                  draggable={false}
+                  style={{ opacity: copied ? 1 : 0.6 }}
+                />
+              </button>
+            )}
+
+            {/* Streamed cards — loader while generating, rendered card once it arrives */}
+            {streamCards.map((entry, index) =>
+              entry.card != null ? (
+                <div key={`card-${entry.cardId || String(index)}`} className="cometchat-card-bubble">
+                  <CometChatCardView
+                    cardJson={JSON.stringify(entry.card)}
+                    themeMode={theme}
+                    onAction={handleCardAction}
                   />
-                  <div
-                    className={
-                      'cometchat-stream-message-bubble__card-loader-line cometchat-stream-message-bubble__card-loader-line--text'
-                    }
-                  />
-                  <div className={'cometchat-stream-message-bubble__card-loader-actions'}>
-                    <div className={'cometchat-stream-message-bubble__card-loader-button'} />
-                    <div className={'cometchat-stream-message-bubble__card-loader-button'} />
+                </div>
+              ) : (
+                <div
+                  key={`card-loader-${entry.cardId || String(index)}`}
+                  className={'cometchat-card-bubble cometchat-stream-message-bubble__card-loader'}
+                  role="status"
+                  aria-busy="true"
+                  aria-label={entry.executionText || getLocalizedString('accessibility_loading_card')}
+                >
+                  {/* Card-shaped skeleton: image block, title/text lines, action buttons */}
+                  <div className={'cometchat-stream-message-bubble__card-loader-image'} />
+                  <div className={'cometchat-stream-message-bubble__card-loader-body'}>
+                    <div
+                      className={
+                        'cometchat-stream-message-bubble__card-loader-line cometchat-stream-message-bubble__card-loader-line--title'
+                      }
+                    />
+                    <div
+                      className={
+                        'cometchat-stream-message-bubble__card-loader-line cometchat-stream-message-bubble__card-loader-line--text'
+                      }
+                    />
+                    <div className={'cometchat-stream-message-bubble__card-loader-actions'}>
+                      <div className={'cometchat-stream-message-bubble__card-loader-button'} />
+                      <div className={'cometchat-stream-message-bubble__card-loader-button'} />
+                    </div>
                   </div>
                 </div>
-              </div>
-            )
-          )}
-        </>
-      )}
-    </div>
+              )
+            )}
+          </>
+        )}
+      </div>
+    </CometChatLayoutDirectionScope>
   );
 };
 

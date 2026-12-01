@@ -2,6 +2,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import React from 'react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { CometChatCallLogs } from '../CometChatCallLogs';
 import { CometChat } from '@cometchat/chat-sdk-javascript';
 import { covers } from '../../../testing/covers';
@@ -131,6 +133,7 @@ vi.mock('../../../context/locale/LocaleContext', () => ({
         component_error_title: 'Something went wrong',
         accessibility_video_call: 'Video call',
         accessibility_voice_call: 'Voice call',
+        call_logs_empty_title: 'No Call Logs Yet',
       };
       return map[key] ?? key;
     },
@@ -247,6 +250,7 @@ describe('CometChatCallLogs', () => {
 
       render(<CometChatCallLogs />);
       expect(screen.getByText('No Call Logs Yet')).toBeInTheDocument();
+      expect(screen.getByText('Start a call to see your call history here')).toBeInTheDocument();
     });
 
     it('renders custom emptyView when provided', () => {
@@ -545,6 +549,48 @@ describe('CometChatCallLogs', () => {
       fireEvent.keyDown(callButton, { key: 'Enter' });
 
       expect(onCallButtonClicked).toHaveBeenCalledWith(calls[0]);
+    });
+  });
+
+  // ─── Call-direction icon ────────────────────────────────────────
+
+  describe('call-direction icon', () => {
+    // Missed and incoming calls showed each other's icon. Both halves are checked: the class each
+    // call gets, and the icon each class draws.
+    const ICON = {
+      outgoing: 'cometchat-call-logs__list-item-subtitle-icon-outgoing-call',
+      missed: 'cometchat-call-logs__list-item-subtitle-icon-missed-call',
+      incoming: 'cometchat-call-logs__list-item-subtitle-icon-incoming-call',
+    } as const;
+
+    it.each([
+      ['a call I made', 'outgoing', { initiatorUid: 'user-1', status: 'ended' }],
+      ['a call I missed', 'missed', { initiatorUid: 'user-2', status: 'unanswered' }],
+      ['a call I rejected', 'missed', { initiatorUid: 'user-2', status: 'rejected' }],
+      ['a call I answered', 'incoming', { initiatorUid: 'user-2', status: 'ended' }],
+    ] as const)('%s gets the %s-call icon class', (_label, kind, call) => {
+      mockUseCometChatCallLogs.mockReturnValue(
+        buildHookValue({ callList: [buildMockCallLog(call)], fetchState: 'loaded' })
+      );
+
+      const { container } = render(<CometChatCallLogs />);
+      const icon = container.querySelector('.cometchat-call-logs__list-item-subtitle-icon');
+      for (const [name, className] of Object.entries(ICON)) {
+        if (name === kind) expect(icon).toHaveClass(className);
+        else expect(icon).not.toHaveClass(className);
+      }
+    });
+
+    it.each([
+      [ICON.missed, 'missedCallIcon.svg'],
+      [ICON.incoming, 'call_received.svg'],
+      [ICON.outgoing, 'call_made.svg'],
+    ])('.%s draws %s', (className, asset) => {
+      const css = readFileSync(join(__dirname, '../CometChatCallLogs.css'), 'utf8');
+      const rule = new RegExp(`\\.${className}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+      const url = `url\\('[^']*/${asset.replace('.', '\\.')}'\\)`;
+      expect(rule).toMatch(new RegExp(`-webkit-mask-image:\\s*${url}`));
+      expect(rule).toMatch(new RegExp(`(^|[\\s;])mask-image:\\s*${url}`));
     });
   });
 

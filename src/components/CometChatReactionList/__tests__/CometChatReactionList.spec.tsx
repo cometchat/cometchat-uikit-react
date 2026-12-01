@@ -3,6 +3,8 @@ import { render, screen } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import type { CometChat } from '@cometchat/chat-sdk-javascript';
 import { CometChatReactionList } from '../CometChatReactionList';
+import { LocaleContext } from '../../../context/locale/LocaleContext';
+import { arabicLocaleContext } from '../../../testing/locale';
 
 function reaction(emoji: string, uid: string, name: string): CometChat.Reaction {
   return {
@@ -45,6 +47,24 @@ describe('CometChatReactionList', () => {
     expect(screen.getByRole('dialog', { name: 'Reaction list' })).toBeInTheDocument();
     expect(screen.getAllByRole('tab')).toHaveLength(3);
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
+  });
+
+  // RTL QA: "الكل 9" — the tab counts stayed in Latin digits in the Arabic UI.
+  it("writes the tab counts in the UI language's digits", () => {
+    const { container, unmount } = render(<CometChatReactionList message={message} />);
+    const counts = () =>
+      [...container.querySelectorAll('.cometchat-reaction-list__tabs-tab-count')].map(c => c.textContent);
+    expect(counts()).toEqual(['3', '2', '1']);
+    unmount();
+
+    const arabic = render(
+      <LocaleContext.Provider value={arabicLocaleContext}>
+        <CometChatReactionList message={message} />
+      </LocaleContext.Provider>
+    );
+    expect(
+      [...arabic.container.querySelectorAll('.cometchat-reaction-list__tabs-tab-count')].map(c => c.textContent)
+    ).toEqual(['٣', '٢', '١']);
   });
 
   it('names the current user "You" and offers to remove only their reaction', () => {

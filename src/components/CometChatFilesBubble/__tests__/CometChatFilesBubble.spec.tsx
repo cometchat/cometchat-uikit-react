@@ -3,6 +3,8 @@ import { describe, it, expect, vi } from 'vitest';
 import type { CometChat } from '@cometchat/chat-sdk-javascript';
 import { CometChatFilesBubble } from '../CometChatFilesBubble';
 import { buildUser } from '../../../testing/mock-builders';
+import { LocaleContext } from '../../../context/locale/LocaleContext';
+import { arabicLocaleContext } from '../../../testing/locale';
 
 // Mock downloadWithProgress to prevent actual downloads
 vi.mock('../../../utils/downloadWithProgress', () => ({
@@ -88,6 +90,33 @@ describe('CometChatFilesBubble', () => {
     );
   });
 
+  // RTL: the name takes its direction from its own text (unicode-bidi: plaintext, checked in
+  // styles/__tests__/textDirection.spec.ts), so a long English name in a right-to-left layout is cut
+  // at its end. That needs the text straight in the name element: inside a <bdi> it is an isolate
+  // and the element falls back to the layout's direction. The size keeps its <bdi>.
+  it('puts the file name straight in its element, the size in a <bdi>', () => {
+    const { container } = render(
+      <CometChatFilesBubble
+        message={buildFileMessage({
+          files: [
+            {
+              url: 'https://example.com/deck.pptx',
+              name: 'Quarterly-Business-Review-Presentation-Final.pptx',
+              size: 1048576,
+            },
+          ],
+        })}
+        alignment="right"
+      />
+    );
+    const name = container.querySelector('.cometchat-files-bubble__card-name');
+    expect(name).toHaveTextContent('Quarterly-Business-Review-Presentation-Final.pptx');
+    expect(name?.querySelector('bdi')).toBeNull();
+    expect(container.querySelector('.cometchat-files-bubble__card-meta bdi')).toHaveTextContent(
+      '1.0 MB'
+    );
+  });
+
   // --- >3 files expander ---
 
   it('shows only 3 files and +N more button when >3 files', () => {
@@ -103,6 +132,21 @@ describe('CometChatFilesBubble', () => {
     const toggle = container.querySelector('.cometchat-files-bubble__toggle');
     expect(toggle).toBeTruthy();
     expect(toggle?.textContent).toContain('Show 2 more');
+  });
+
+  // RTL QA: counts stayed in Latin digits in the Arabic UI.
+  it("writes the hidden files' count in the UI language's digits", () => {
+    const files = Array.from({ length: 5 }, (_, i) => ({
+      url: `https://example.com/f${String(i)}.pdf`,
+      name: `file${String(i)}.pdf`,
+      size: 1024,
+    }));
+    const { container } = render(
+      <LocaleContext.Provider value={arabicLocaleContext}>
+        <CometChatFilesBubble message={buildFileMessage({ files })} alignment="right" />
+      </LocaleContext.Provider>
+    );
+    expect(container.querySelector('.cometchat-files-bubble__toggle')?.textContent).toContain('عرض ٢ أخرى');
   });
 
   it('expands to show all files when +N more is clicked', () => {

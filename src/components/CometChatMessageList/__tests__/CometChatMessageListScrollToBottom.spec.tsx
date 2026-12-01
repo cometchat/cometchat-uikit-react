@@ -5,6 +5,8 @@ import { CometChatMessageListScrollToBottom } from '../CometChatMessageListScrol
 import { CometChatMessageListProvider } from '../CometChatMessageList.context';
 import type { CometChatUseMessageListReturn } from '../CometChatMessageList.types';
 import { initialMessageListState } from '../CometChatMessageList.types';
+import { LocaleContext } from '../../../context/locale/LocaleContext';
+import { arabicLocaleContext } from '../../../testing/locale';
 
 function buildCtx(
   overrides: Partial<CometChatUseMessageListReturn> = {}
@@ -137,6 +139,23 @@ describe('CometChatMessageListScrollToBottom', () => {
   it('caps the badge at 999+', () => {
     renderScrollToBottom(buildCtx({ isAtBottom: false, newMessageCount: 1234, unreadCount: 0 }));
     expect(screen.getByRole('button', { name: /1234 new messages/i })).toHaveTextContent('999+');
+  });
+
+  // RTL QA: badges stayed in Latin digits in the Arabic UI.
+  it("writes the badge in the UI language's digits", () => {
+    const badge = (newMessageCount: number) => {
+      const { container, unmount } = render(
+        <LocaleContext.Provider value={arabicLocaleContext}>
+          <CometChatMessageListProvider value={buildCtx({ isAtBottom: false, newMessageCount, unreadCount: 0 })}>
+            <CometChatMessageListScrollToBottom />
+          </CometChatMessageListProvider>
+        </LocaleContext.Provider>
+      );
+      const text = container.querySelector('.cometchat-message-list__scroll-to-bottom-badge')?.textContent;
+      unmount();
+      return text;
+    };
+    expect([badge(5), badge(1234)]).toEqual(['٥', '٩٩٩+']);
   });
 
   it('uses the "Scroll to bottom" label without count when no unread', () => {

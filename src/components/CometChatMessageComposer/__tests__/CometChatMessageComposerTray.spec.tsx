@@ -390,3 +390,18 @@ describe('CometChatMessageComposerTray', () => {
     });
   });
 });
+
+describe('audio card stays left-to-right (RTL plan RE4.1, QA row 31)', () => {
+  it('writes dir="ltr" on the audio card and lets the file name keep its own direction', () => {
+    const a = item('تسجيل.m4a', 'audio');
+    renderTray([a]);
+    const card = tile(a).matches('.cometchat-message-composer__tray-card--audio')
+      ? tile(a)
+      : tile(a).querySelector('.cometchat-message-composer__tray-card--audio');
+    expect(card).toHaveAttribute('dir', 'ltr');
+    expect(card?.querySelector('.cometchat-message-composer__tray-audio-name')).toHaveAttribute(
+      'dir',
+      'auto'
+    );
+  });
+});

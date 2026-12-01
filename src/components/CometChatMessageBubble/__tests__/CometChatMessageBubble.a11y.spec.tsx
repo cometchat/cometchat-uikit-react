@@ -86,3 +86,19 @@ describe('CometChatMessageBubble a11y', () => {
     expect(avatarButton).toHaveAttribute('tabindex', '0');
   });
 });
+
+describe('CometChatMessageBubble — label for other message types', () => {
+  it.each([
+    ['interactive', 'form', /John, Form/],
+    ['interactive', 'scheduler', /John, Scheduler/],
+    ['agentic', 'assistant', /John, AI Assistant/],
+  ])('names a %s %s message, not just "Message"', (category, type, label) => {
+    const message = {
+      ...(mockMessage() as unknown as Record<string, unknown>),
+      getType: () => type,
+      getCategory: () => category,
+    } as unknown as CometChat.BaseMessage;
+    render(<CometChatMessageBubble message={message} alignment="left" contentView={<span>x</span>} />);
+    expect(screen.getByRole('article').getAttribute('aria-label')).toMatch(label);
+  });
+});

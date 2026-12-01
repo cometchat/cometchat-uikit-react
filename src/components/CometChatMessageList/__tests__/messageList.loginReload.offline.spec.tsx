@@ -9,7 +9,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { CometChat } from '@cometchat/chat-sdk-javascript';
 import { CometChatEventsContext } from '../../../context/CometChatEventsContext';
-import type { CometChatEvent } from '../../../context/CometChatEvents.types';
 import { useMessageListEvents } from '../useMessageListEvents';
 import { offlineStateOf } from '../messageListOffline';
 import type { MessageListRefs } from '../messageListRefs';

@@ -5,6 +5,7 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import React from 'react';
 import { CometChatIncomingCall } from '../CometChatIncomingCall';
 import { CometChat } from '@cometchat/chat-sdk-javascript';
+import { covers } from '../../../testing/covers';
 
 vi.mock('@cometchat/chat-sdk-javascript', () => ({
   CometChat: {
@@ -64,6 +65,8 @@ vi.mock('../../../context/GlobalConfigContext', () => ({
   }),
 }));
 
+// A test can put other translations over these.
+const translations = vi.hoisted(() => ({ overrides: {} as Record<string, string> }));
 vi.mock('../../../context/locale/LocaleContext', () => ({
   useLocale: () => ({
     getLocalizedString: (key: string) => {
@@ -75,6 +78,7 @@ vi.mock('../../../context/locale/LocaleContext', () => ({
         incoming_call_video: 'Incoming Video Call',
         incoming_call_confirm_no: 'Decline',
         incoming_call_confirm_yes: 'Accept',
+        ...translations.overrides,
       };
       return map[key] ?? key;
     },
@@ -142,6 +146,21 @@ describe('CometChatIncomingCall', () => {
       expect(screen.getByText('Incoming Voice Call')).toBeInTheDocument();
       expect(screen.getByText('Accept')).toBeInTheDocument();
       expect(screen.getByText('Decline')).toBeInTheDocument();
+    });
+
+    // RTL QA: the buttons read "Accept"/"Decline" in the Arabic UI (only their labels were translated).
+    it('labels the buttons in the UI language', () => {
+      translations.overrides = { incoming_call_confirm_yes: 'قبول', incoming_call_confirm_no: 'رفض' };
+      try {
+        render(<CometChatIncomingCall />);
+        simulateIncomingCall(buildMockCall({ senderName: 'Bob' }));
+
+        expect(screen.getByRole('button', { name: 'قبول' })).toHaveTextContent(/^قبول$/);
+        expect(screen.getByRole('button', { name: 'رفض' })).toHaveTextContent(/^رفض$/);
+        expect(screen.queryByText('Accept')).not.toBeInTheDocument();
+      } finally {
+        translations.overrides = {};
+      }
     });
 
     it('renders video call subtitle for video calls', () => {
@@ -401,5 +420,30 @@ describe('CometChatIncomingCall', () => {
 
   it('has correct displayName', () => {
     expect(CometChatIncomingCall.displayName).toBe('CometChatIncomingCall');
+  });
+
+  describe('layoutDirection', () => {
+    it('writes dir on the root element when layoutDirection is set', () => {
+      covers('CometChatIncomingCall.layoutDirection', 'rtl');
+      render(<CometChatIncomingCall layoutDirection="rtl" />);
+      simulateIncomingCall();
+      expect(document.querySelector('.cometchat-incoming-call')).toHaveAttribute('dir', 'rtl');
+    });
+
+    it('writes dir="ltr" on the root element when layoutDirection is ltr', () => {
+      covers('CometChatIncomingCall.layoutDirection', 'ltr');
+      render(<CometChatIncomingCall layoutDirection="ltr" />);
+      simulateIncomingCall();
+      expect(document.querySelector('.cometchat-incoming-call')).toHaveAttribute('dir', 'ltr');
+    });
+
+    it('writes no dir when layoutDirection is not set', () => {
+      covers('CometChatIncomingCall.layoutDirection', 'default');
+      render(<CometChatIncomingCall />);
+      simulateIncomingCall();
+      const root = document.querySelector('.cometchat-incoming-call');
+      expect(root).toBeInTheDocument();
+      expect(root).not.toHaveAttribute('dir');
+    });
   });
 });

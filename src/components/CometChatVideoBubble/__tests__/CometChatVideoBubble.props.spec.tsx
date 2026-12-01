@@ -13,6 +13,7 @@ import { CometChatVideoBubble } from '../CometChatVideoBubble';
 import { CometChatTextFormatter } from '../../../formatters/CometChatTextFormatter';
 import { buildMediaMessage, buildUser } from '../../../testing/mock-builders';
 import { covers } from '../../../testing/covers';
+import { setGlobalLayoutDirection } from '../../../utils/layoutDirection';
 
 const me = buildUser({ uid: 'me', name: 'Me' }) as unknown as CometChat.User;
 let signedIn: Promise<CometChat.User>;
@@ -153,5 +154,49 @@ describe('CometChatVideoBubble props', () => {
       expect(right).not.toHaveClass('cometchat-video-bubble--incoming');
       expect(captionOf(right)).toHaveClass('cometchat-text-bubble--outgoing');
     });
+  });
+});
+
+describe('layoutDirection', () => {
+  it('writes dir on the root element when layoutDirection is set', async () => {
+    covers('CometChatVideoBubble.layoutDirection', 'ltr', 'rtl');
+    const ltr = await show(<CometChatVideoBubble message={video()} layoutDirection="ltr" />);
+    expect(bubbles(ltr.container)[0]).toHaveAttribute('dir', 'ltr');
+
+    const { container } = await show(
+      <CometChatVideoBubble message={video()} layoutDirection="rtl" />
+    );
+    expect(bubbles(container)[0]).toHaveAttribute('dir', 'rtl');
+  });
+
+  it('writes no dir when layoutDirection is not set', async () => {
+    covers('CometChatVideoBubble.layoutDirection', 'default');
+    const { container } = await show(<CometChatVideoBubble message={video()} />);
+    expect(bubbles(container)[0]).toBeInTheDocument();
+    expect(bubbles(container)[0]).not.toHaveAttribute('dir');
+  });
+});
+
+describe('players stay left-to-right (RTL plan RE4.1, QA row 31)', () => {
+  afterEach(() => {
+    setGlobalLayoutDirection('auto');
+  });
+
+  const player = (container: HTMLElement) => container.querySelector('video');
+
+  it('keeps the video player LTR when the component is set to rtl', async () => {
+    const { container } = await show(<CometChatVideoBubble message={video()} layoutDirection="rtl" />);
+    expect(player(container)).toHaveAttribute('dir', 'ltr');
+  });
+
+  it('keeps the video player LTR under a global rtl setting', async () => {
+    setGlobalLayoutDirection('rtl');
+    const { container } = await show(<CometChatVideoBubble message={video()} />);
+    expect(player(container)).toHaveAttribute('dir', 'ltr');
+  });
+
+  it('keeps the video player LTR with nothing set (QA row 32)', async () => {
+    const { container } = await show(<CometChatVideoBubble message={video()} />);
+    expect(player(container)).toHaveAttribute('dir', 'ltr');
   });
 });

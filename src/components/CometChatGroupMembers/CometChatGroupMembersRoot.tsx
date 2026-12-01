@@ -14,6 +14,10 @@ import type {
   CometChatGroupMembersRootProps,
   CometChatGroupMembersContextValue,
 } from './CometChatGroupMembers.types';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatGroupMembers.css';
 import { useLocale } from '../../context/locale/LocaleContext';
 import { useGlobalConfig } from '../../context/GlobalConfigContext';
@@ -45,7 +49,9 @@ export const CometChatGroupMembersRoot: React.FC<CometChatGroupMembersRootProps>
   onEmpty,
   onBack,
   children,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const { getLocalizedString } = useLocale();
   const globalConfig = useGlobalConfig();
   const hideUserStatus = hideUserStatusProp ?? globalConfig.hideUserStatus ?? false;
@@ -147,60 +153,64 @@ export const CometChatGroupMembersRoot: React.FC<CometChatGroupMembersRootProps>
         className={'cometchat-group-members'}
         role="region"
         aria-label={getLocalizedString('group_members_header')}
+        dir={dir}
       >
-        {hasChildren ? (
-          children
-        ) : (
-          <>
-            {!hideHeader && <CometChatGroupMembersHeader />}
-            {!hideSearch && <CometChatGroupMembersSearchBar />}
-            {hookReturn.fetchState === 'loading' && <CometChatGroupMembersLoadingState />}
-            {hookReturn.fetchState === 'error' && <CometChatGroupMembersErrorState />}
-            {hookReturn.fetchState === 'empty' && <CometChatGroupMembersEmptyState />}
-            {(hookReturn.fetchState === 'loaded' || hookReturn.members.length > 0) && (
-              <CometChatGroupMembersList />
-            )}
-          </>
-        )}
+        <CometChatLayoutDirectionScope direction={dir}>
+          {hasChildren ? (
+            children
+          ) : (
+            <>
+              {!hideHeader && <CometChatGroupMembersHeader />}
+              {!hideSearch && <CometChatGroupMembersSearchBar />}
+              {hookReturn.fetchState === 'loading' && <CometChatGroupMembersLoadingState />}
+              {hookReturn.fetchState === 'error' && <CometChatGroupMembersErrorState />}
+              {hookReturn.fetchState === 'empty' && <CometChatGroupMembersEmptyState />}
+              {(hookReturn.fetchState === 'loaded' || hookReturn.members.length > 0) && (
+                <CometChatGroupMembersList />
+              )}
+            </>
+          )}
 
-        {/* Change Scope dialog — rendered at Root level to cover entire component */}
-        {/* Portalled: `absolute` resolves against the nearest positioned ancestor, which here is
-            the members list itself — the backdrop covered only the list instead of the app. */}
-        {hookReturn.memberToChangeScope &&
-          changeScopeOptions.length > 0 &&
-          overlayContainer &&
-          createPortal(
-            <div
-              className={'cometchat-group-members__backdrop'}
-              onClick={handleChangeScopeClose}
-              onKeyDown={e => {
-                if (e.key === 'Escape') handleChangeScopeClose();
-              }}
-              role="presentation"
-            >
+          {/* Change Scope dialog — rendered at Root level to cover entire component */}
+          {/* Portalled: `absolute` resolves against the nearest positioned ancestor, which here is
+              the members list itself — the backdrop covered only the list instead of the app. */}
+          {hookReturn.memberToChangeScope &&
+            changeScopeOptions.length > 0 &&
+            overlayContainer &&
+            createPortal(
               <div
-                onClick={e => {
-                  e.stopPropagation();
-                }}
+                className={'cometchat-group-members__backdrop'}
+                dir={dir}
+                onClick={handleChangeScopeClose}
                 onKeyDown={e => {
-                  e.stopPropagation();
+                  if (e.key === 'Escape') handleChangeScopeClose();
                 }}
                 role="presentation"
               >
-                <CometChatChangeScope
-                  options={changeScopeOptions}
-                  defaultSelection={hookReturn.memberToChangeScope.getScope()}
-                  onScopeChanged={handleChangeScopeConfirm}
-                  onClose={handleChangeScopeClose}
-                  title={getLocalizedString('change_scope_title')}
-                  description={getLocalizedString('change_scope_subtitle')}
-                  submitText={getLocalizedString('change_scope_confirm_yes')}
-                  cancelText={getLocalizedString('change_scope_confirm_no')}
-                />
-              </div>
-            </div>,
-            overlayContainer
-          )}
+                <div
+                  onClick={e => {
+                    e.stopPropagation();
+                  }}
+                  onKeyDown={e => {
+                    e.stopPropagation();
+                  }}
+                  role="presentation"
+                >
+                  <CometChatChangeScope
+                    options={changeScopeOptions}
+                    defaultSelection={hookReturn.memberToChangeScope.getScope()}
+                    onScopeChanged={handleChangeScopeConfirm}
+                    onClose={handleChangeScopeClose}
+                    title={getLocalizedString('change_scope_title')}
+                    description={getLocalizedString('change_scope_subtitle')}
+                    submitText={getLocalizedString('change_scope_confirm_yes')}
+                    cancelText={getLocalizedString('change_scope_confirm_no')}
+                  />
+                </div>
+              </div>,
+              overlayContainer
+            )}
+        </CometChatLayoutDirectionScope>
       </div>
     </CometChatGroupMembersContext.Provider>
   );

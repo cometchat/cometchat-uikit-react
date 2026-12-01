@@ -149,3 +149,35 @@ describe('CometChatTextBubble props', () => {
     expect(textBox(container)).toHaveTextContent('Visit https://example.com **now**');
   });
 });
+
+describe('layoutDirection', () => {
+  it('writes dir on the root element when layoutDirection is set', () => {
+    covers('CometChatTextBubble.layoutDirection', 'ltr', 'rtl');
+    const ltr = render(<CometChatTextBubble text="Hi" layoutDirection="ltr" />);
+    expect(root(ltr.container)).toHaveAttribute('dir', 'ltr');
+
+    const { container } = render(<CometChatTextBubble text="Hi" layoutDirection="rtl" />);
+    expect(root(container)).toHaveClass('cometchat-text-bubble');
+    expect(root(container)).toHaveAttribute('dir', 'rtl');
+  });
+
+  it('writes no dir when layoutDirection is not set', () => {
+    covers('CometChatTextBubble.layoutDirection', 'default');
+    const { container } = render(<CometChatTextBubble text="Hi" />);
+    expect(root(container)).toHaveClass('cometchat-text-bubble');
+    expect(root(container)).not.toHaveAttribute('dir');
+  });
+});
+
+describe('message text direction (RTL plan RE3.2)', () => {
+  it('lets the text take its own direction, so the bubble stays on its side', () => {
+    const { container } = render(<CometChatTextBubble text="مرحبا بالعالم" />);
+    expect(textBox(container)).toHaveAttribute('dir', 'auto');
+  });
+
+  it('keeps an email address left-to-right inside right-to-left text', () => {
+    const { container } = render(<CometChatTextBubble text="راسلنا على help@example.com" />);
+    const isolated = textBox(container)?.querySelector('bdi[dir="ltr"]');
+    expect(isolated).toHaveTextContent('help@example.com');
+  });
+});

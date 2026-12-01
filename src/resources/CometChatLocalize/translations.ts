@@ -2,6 +2,7 @@
  * Barrel re-export of all translation JSON files.
  */
 import enUs from './resources/en-us/translation.json';
+import ar from './resources/ar/translation.json';
 import enGb from './resources/en-gb/translation.json';
 import de from './resources/de/translation.json';
 import es from './resources/es/translation.json';
@@ -24,6 +25,7 @@ import zhTw from './resources/zh-tw/translation.json';
 export const translationResources: Record<string, Record<string, Record<string, string>>> = {
   'en-us': { translation: enUs },
   'en-gb': { translation: enGb },
+  ar: { translation: ar },
   de: { translation: de },
   es: { translation: es },
   fr: { translation: fr },

@@ -36,7 +36,12 @@ export const CometChatMediaRecorderRecordingView: React.FC<
       <div className={'cometchat-media-recorder__recording-dot'} aria-hidden="true" />
 
       {/* Real-time waveform */}
-      <div className={`cometchat-media-recorder__waveform ${viewClass}`} aria-hidden="true">
+      {/* The waveform runs left to right in every layout direction, like the players (RE4.1). */}
+      <div
+        dir="ltr"
+        className={`cometchat-media-recorder__waveform ${viewClass}`}
+        aria-hidden="true"
+      >
         {waveformHeights.map((height, i) => (
           <div
             key={i}

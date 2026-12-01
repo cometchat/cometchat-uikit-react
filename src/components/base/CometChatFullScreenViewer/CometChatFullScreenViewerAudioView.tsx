@@ -14,7 +14,9 @@ export const CometChatFullScreenViewerAudioView: React.FC = () => {
   return (
     <div className={'cometchat-fullscreen-viewer__audio-container'}>
       <div className={'cometchat-fullscreen-viewer__audio-icon'} aria-hidden="true" />
+      {/* Players stay left-to-right in every layout direction (RTL plan, RE4.1). */}
       <audio
+        dir="ltr"
         className={'cometchat-fullscreen-viewer__body-audio'}
         src={currentUrl}
         controls

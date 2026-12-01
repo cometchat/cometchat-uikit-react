@@ -427,11 +427,11 @@
 }
 
 .cometchat-fullscreen-viewer__nav-button--prev {
-  left: var(--cometchat-spacing-4, 16px);
+  inset-inline-start: var(--cometchat-spacing-4, 16px);
 }
 
 .cometchat-fullscreen-viewer__nav-button--next {
-  right: var(--cometchat-spacing-4, 16px);
+  inset-inline-end: var(--cometchat-spacing-4, 16px);
 }
 
 .cometchat-fullscreen-viewer__nav-icon-prev,
@@ -579,11 +579,11 @@
   }
 
   .cometchat-fullscreen-viewer__nav-button--prev {
-    left: var(--cometchat-spacing-2, 8px);
+    inset-inline-start: var(--cometchat-spacing-2, 8px);
   }
 
   .cometchat-fullscreen-viewer__nav-button--next {
-    right: var(--cometchat-spacing-2, 8px);
+    inset-inline-end: var(--cometchat-spacing-2, 8px);
   }
 
   .cometchat-fullscreen-viewer__body {

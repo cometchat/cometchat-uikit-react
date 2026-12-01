@@ -14,6 +14,10 @@ import type {
   CometChatConversationsRootProps,
   CometChatConversationsContextValue,
 } from './CometChatConversations.types';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatConversations.css';
 import { useLocale } from '../../context/locale/LocaleContext';
 import { useGlobalConfig } from '../../context/GlobalConfigContext';
@@ -52,7 +56,9 @@ export const CometChatConversationsRoot: React.FC<CometChatConversationsRootProp
   searchView,
   textFormatters,
   children,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const { getLocalizedString } = useLocale();
   const globalConfig = useGlobalConfig();
   const hideUserStatus = hideUserStatusProp ?? globalConfig.hideUserStatus ?? false;
@@ -131,73 +137,76 @@ export const CometChatConversationsRoot: React.FC<CometChatConversationsRootProp
         className={'cometchat-conversations'}
         role="region"
         aria-label={getLocalizedString('conversation_chat_title')}
+        dir={dir}
       >
-        {hasChildren ? (
-          children
-        ) : (
-          <>
-            <CometChatConversationsHeader />
-            {showSearchBar &&
-              (searchView !== undefined ? searchView : <CometChatConversationsSearchBar />)}
-            <CometChatConversationsLoadingState />
-            <CometChatConversationsErrorState />
-            <CometChatConversationsEmptyState />
-            {(hookReturn.fetchState === 'loaded' || hookReturn.conversations.length > 0) && (
-              <CometChatConversationsList />
-            )}
-          </>
-        )}
+        <CometChatLayoutDirectionScope direction={dir}>
+          {hasChildren ? (
+            children
+          ) : (
+            <>
+              <CometChatConversationsHeader />
+              {showSearchBar &&
+                (searchView !== undefined ? searchView : <CometChatConversationsSearchBar />)}
+              <CometChatConversationsLoadingState />
+              <CometChatConversationsErrorState />
+              <CometChatConversationsEmptyState />
+              {(hookReturn.fetchState === 'loaded' || hookReturn.conversations.length > 0) && (
+                <CometChatConversationsList />
+              )}
+            </>
+          )}
 
-        {/* Offline support: unsent messages lost in a cache reset. */}
-        {!hideOfflineNotices && <CometChatConversationsOfflineNotices />}
+          {/* Offline support: unsent messages lost in a cache reset. */}
+          {!hideOfflineNotices && <CometChatConversationsOfflineNotices />}
 
-        {/* Delete confirmation dialog — scoped to the conversation list, not the app.
-            `container` points at this component's own root, so the dialog's backdrop dims exactly
-            the list where the action was taken and the rest of the UI stays usable. */}
-        {hookReturn.conversationToBeDeleted && (
-          <CometChatConfirmDialog.Root
-            isOpen={true}
-            onClose={handleDeleteCancel}
-            variant="danger"
-            className={'cometchat-conversations__delete-dialog'}
-            container={conversationsRoot}
-          >
-            <CometChatConfirmDialog.Icon />
-            <CometChatConfirmDialog.Content
-              title={getLocalizedString('conversation_delete_title')}
-              messageText={getLocalizedString('conversation_delete_subtitle')}
+          {/* Delete confirmation dialog — scoped to the conversation list, not the app.
+              `container` points at this component's own root, so the dialog's backdrop dims exactly
+              the list where the action was taken and the rest of the UI stays usable. */}
+          {hookReturn.conversationToBeDeleted && (
+            <CometChatConfirmDialog.Root
+              isOpen={true}
+              onClose={handleDeleteCancel}
+              variant="danger"
+              className={'cometchat-conversations__delete-dialog'}
+              container={conversationsRoot}
+            >
+              <CometChatConfirmDialog.Icon />
+              <CometChatConfirmDialog.Content
+                title={getLocalizedString('conversation_delete_title')}
+                messageText={getLocalizedString('conversation_delete_subtitle')}
+              />
+              <CometChatConfirmDialog.Actions
+                cancelButtonText={getLocalizedString('conversation_delete_confirm_no')}
+                confirmButtonText={getLocalizedString('conversation_delete_confirm_yes')}
+                onConfirm={handleDeleteConfirm}
+                onCancel={handleDeleteCancel}
+              />
+            </CometChatConfirmDialog.Root>
+          )}
+
+          {contextValue.pinConfirmState && (
+            <CometChatPinSaveConfirmDialog
+              action={contextValue.pinConfirmState.action}
+              onConfirm={contextValue.confirmPinAction}
+              onCancel={contextValue.cancelPinAction}
+              isBusy={contextValue.pinIsBusy}
             />
-            <CometChatConfirmDialog.Actions
-              cancelButtonText={getLocalizedString('conversation_delete_confirm_no')}
-              confirmButtonText={getLocalizedString('conversation_delete_confirm_yes')}
-              onConfirm={handleDeleteConfirm}
-              onCancel={handleDeleteCancel}
+          )}
+
+          {/* Pin/unpin acknowledgement. Lives here rather than in the row so it
+              survives the row being re-ordered out from under it. Keyed on the
+              toast id so a repeat of the same text remounts and restarts its
+              dismiss timer rather than reusing the previous one's. */}
+          {contextValue.pinToastText && (
+            <CometChatToast
+              key={contextValue.pinToastId}
+              text={contextValue.pinToastText}
+              variant={contextValue.pinToastVariant}
+              onClose={contextValue.clearPinToast}
+              showCloseButton={false}
             />
-          </CometChatConfirmDialog.Root>
-        )}
-
-        {contextValue.pinConfirmState && (
-          <CometChatPinSaveConfirmDialog
-            action={contextValue.pinConfirmState.action}
-            onConfirm={contextValue.confirmPinAction}
-            onCancel={contextValue.cancelPinAction}
-            isBusy={contextValue.pinIsBusy}
-          />
-        )}
-
-        {/* Pin/unpin acknowledgement. Lives here rather than in the row so it
-            survives the row being re-ordered out from under it. Keyed on the
-            toast id so a repeat of the same text remounts and restarts its
-            dismiss timer rather than reusing the previous one's. */}
-        {contextValue.pinToastText && (
-          <CometChatToast
-            key={contextValue.pinToastId}
-            text={contextValue.pinToastText}
-            variant={contextValue.pinToastVariant}
-            onClose={contextValue.clearPinToast}
-            showCloseButton={false}
-          />
-        )}
+          )}
+        </CometChatLayoutDirectionScope>
       </div>
     </CometChatConversationsContext.Provider>
   );

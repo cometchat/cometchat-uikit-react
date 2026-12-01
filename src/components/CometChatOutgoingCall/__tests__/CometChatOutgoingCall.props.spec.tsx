@@ -154,3 +154,22 @@ describe('CometChatOutgoingCall props', () => {
     expect(screen.getByRole('dialog', { name: 'Outgoing call' }).getAttribute('class')).toBe('cometchat-outgoing-call');
   });
 });
+
+describe('layoutDirection', () => {
+  it('writes dir on the root element when layoutDirection is set', () => {
+    covers('CometChatOutgoingCall.layoutDirection', 'ltr', 'rtl');
+    const { unmount } = render(<CometChatOutgoingCall call={call} layoutDirection="ltr" />);
+    expect(document.querySelector('.cometchat-outgoing-call')).toHaveAttribute('dir', 'ltr');
+    unmount();
+
+    render(<CometChatOutgoingCall call={call} layoutDirection="rtl" />);
+    expect(document.querySelector('.cometchat-outgoing-call')).toHaveAttribute('dir', 'rtl');
+  });
+
+  it('writes no dir when layoutDirection is not set', () => {
+    covers('CometChatOutgoingCall.layoutDirection', 'default');
+    render(<CometChatOutgoingCall call={call} />);
+    expect(document.querySelector('.cometchat-outgoing-call')).toBeInTheDocument();
+    expect(document.querySelector('.cometchat-outgoing-call')).not.toHaveAttribute('dir');
+  });
+});

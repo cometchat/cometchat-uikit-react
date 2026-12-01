@@ -236,3 +236,25 @@ describe('CometChatCallLogs props', () => {
     expect(onItemClick).not.toHaveBeenCalled();
   });
 });
+
+describe('layoutDirection', () => {
+  it('writes dir on the root element when layoutDirection is set', async () => {
+    covers('CometChatCallLogs.layoutDirection', 'ltr', 'rtl');
+    const { container, unmount } = render(<CometChatCallLogs layoutDirection="rtl" />);
+    await loaded();
+    expect(container.querySelector('.cometchat-call-logs')).toHaveAttribute('dir', 'rtl');
+    unmount();
+
+    const { container: ltr } = render(<CometChatCallLogs layoutDirection="ltr" />);
+    await loaded();
+    expect(ltr.querySelector('.cometchat-call-logs')).toHaveAttribute('dir', 'ltr');
+  });
+
+  it('writes no dir when layoutDirection is not set', async () => {
+    covers('CometChatCallLogs.layoutDirection', 'default');
+    const { container } = render(<CometChatCallLogs />);
+    await loaded();
+    expect(container.querySelector('.cometchat-call-logs')).toBeInTheDocument();
+    expect(container.querySelector('.cometchat-call-logs')).not.toHaveAttribute('dir');
+  });
+});

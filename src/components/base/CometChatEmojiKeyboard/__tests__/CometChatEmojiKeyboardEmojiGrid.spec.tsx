@@ -87,6 +87,23 @@ describe('CometChatEmojiKeyboardEmojiGrid', () => {
     expect(cells[0]).toHaveAttribute('title', 'grinning');
   });
 
+  // Review F27: the labels and titles are the same in every direction, as on dev-v7; only the
+  // arrow keys follow the layout.
+  it("keeps each gridcell's aria-label and title in a right-to-left layout, with mirrored arrows", () => {
+    const ctx = createMockContext();
+    renderWithContext(mockEmojis, ctx);
+    const cells = screen.getAllByRole('gridcell');
+    // jsdom does not inherit direction; each cell reads its own computed direction.
+    for (const cell of cells) cell.style.direction = 'rtl';
+    expect(cells.map(cell => cell.getAttribute('aria-label'))).toEqual(Object.keys(mockEmojis));
+    expect(cells.map(cell => cell.getAttribute('title'))).toEqual(Object.keys(mockEmojis));
+    expect(screen.getByRole('gridcell', { name: 'dog' })).toHaveTextContent('🐶');
+
+    cells[0]!.focus();
+    fireEvent.keyDown(cells[0]!, { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(cells[1]);
+  });
+
   it('sets aria-colcount on the grid', () => {
     const ctx = createMockContext();
     renderWithContext(mockEmojis, ctx);

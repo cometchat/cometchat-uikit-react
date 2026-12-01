@@ -28,7 +28,7 @@ export const CometChatNewChatView = ({
         <button
           className="cometchat-new-chat-view__header-back"
           onClick={onBack}
-          aria-label="Back"
+          aria-label={getLocalizedString('back')}
         >
           <span className="cometchat-new-chat-view__header-back-icon" />
         </button>

@@ -10,6 +10,10 @@ import { CometChatOngoingCall } from '../CometChatOngoingCall/CometChatOngoingCa
 import type { CometChatMessageListRootProps } from './CometChatMessageList.types';
 import { useCometChatEvents } from '../../hooks/useCometChatEvents';
 import { CometChat } from '@cometchat/chat-sdk-javascript';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatMessageList.css';
 import { useLocale } from '../../context/locale/LocaleContext';
 
@@ -32,8 +36,10 @@ import { useLocale } from '../../context/locale/LocaleContext';
 export const CometChatMessageListRoot: React.FC<CometChatMessageListRootProps> = ({
   children,
   className,
+  layoutDirection,
   ...hookOptionsProps
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const { getLocalizedString } = useLocale();
   const hookReturn = useCometChatMessageList(hookOptionsProps);
 
@@ -69,38 +75,41 @@ export const CometChatMessageListRoot: React.FC<CometChatMessageListRootProps> =
 
   return (
     <CometChatMessageListProvider value={contextValue}>
-      <div
-        className={['cometchat-message-list', 'cometchat-message-list', className]
-          .filter(Boolean)
-          .join(' ')}
-        role="region"
-        aria-label={getLocalizedString('accessibility_message_list')}
-      >
-        {hasChildren ? (
-          children
-        ) : (
-          <>
-            <CometChatMessageListLoadingState />
-            <CometChatMessageListErrorState />
-            <CometChatMessageListEmptyState />
-            <CometChatMessageListView />
-            <CometChatMessageListAIFooter />
-          </>
-        )}
-      </div>
+      <CometChatLayoutDirectionScope direction={dir}>
+        <div
+          className={['cometchat-message-list', 'cometchat-message-list', className]
+            .filter(Boolean)
+            .join(' ')}
+          role="region"
+          aria-label={getLocalizedString('accessibility_message_list')}
+          dir={dir}
+        >
+          {hasChildren ? (
+            children
+          ) : (
+            <>
+              <CometChatMessageListLoadingState />
+              <CometChatMessageListErrorState />
+              <CometChatMessageListEmptyState />
+              <CometChatMessageListView />
+              <CometChatMessageListAIFooter />
+            </>
+          )}
+        </div>
 
-      {/* OngoingCall — rendered when user clicks "Join" on a call bubble */}
-      {ongoingCallSessionId && (
-        <CometChatOngoingCall
-          sessionID={ongoingCallSessionId}
-          isAudioOnly={isAudioOnly}
-          isDirectCalling={true}
-          onCallEnded={() => {
-            CometChat.clearActiveCall();
-            setOngoingCallSessionId('');
-          }}
-        />
-      )}
+        {/* OngoingCall — rendered when user clicks "Join" on a call bubble */}
+        {ongoingCallSessionId && (
+          <CometChatOngoingCall
+            sessionID={ongoingCallSessionId}
+            isAudioOnly={isAudioOnly}
+            isDirectCalling={true}
+            onCallEnded={() => {
+              CometChat.clearActiveCall();
+              setOngoingCallSessionId('');
+            }}
+          />
+        )}
+      </CometChatLayoutDirectionScope>
     </CometChatMessageListProvider>
   );
 };

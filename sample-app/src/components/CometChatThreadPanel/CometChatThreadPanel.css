@@ -14,7 +14,7 @@
   max-width: 420px;
   /* No height: flex child of .cometchat-root, sized by the default align-items: stretch. */
   flex-shrink: 0;
-  border-left: 1px solid var(--cometchat-border-color-light, #f5f5f5);
+  border-inline-start: 1px solid var(--cometchat-border-color-light, #f5f5f5);
 }
 
 /* Wrapper: full-view when opened from search (expands to fill available space) */
@@ -22,7 +22,7 @@
   width: auto;
   flex-grow: 1;
   max-width: 100%;
-  border-left: none;
+  border-inline-start: none;
 }
 
 .cometchat-thread-panel__header {
@@ -96,7 +96,7 @@
   width: 100%;
   max-width: 100%;
   z-index: 4;
-  border-left: none;
+  border-inline-start: none;
 }
 
 @media (max-width: 768px) {

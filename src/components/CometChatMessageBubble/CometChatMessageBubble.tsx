@@ -11,6 +11,10 @@ import type { CometChatContextMenuItemData } from '../base/CometChatContextMenu/
 import type { CometChatMessageOption } from '../../plugins/plugin.types';
 import { isPinned, isSaved } from '../../utils/pinSaveUtils';
 import { CometChatUIKitConstants } from '../../constants/CometChatUIKitConstants';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatMessageBubble.css';
 
 import statusSent from '../../assets/status_sent.svg';
@@ -76,6 +80,61 @@ function getBubbleTypeClass(type: string, category: string): string {
 }
 
 /**
+ * The message's type as a screen reader should hear it, in the user's language: "Image",
+ * "Poll", "Video call". The same names the conversation list uses; never the SDK's internal
+ * type key ("groupMember", "extension_whiteboard").
+ */
+function messageTypeLabel(
+  message: CometChat.BaseMessage,
+  loc: (key: string, fallback: string) => string
+): string {
+  const type = message.getType();
+  const category = message.getCategory() as string;
+  if (category === 'call') {
+    return type === 'video'
+      ? loc('conversation_subtitle_video_call', 'Video call')
+      : loc('conversation_subtitle_voice_call', 'Voice call');
+  }
+  if (category === 'message') {
+    switch (type) {
+      case 'text':
+        return loc('text_message_fallback', 'Text message');
+      case 'image':
+        return loc('conversation_subtitle_image', 'Image');
+      case 'video':
+        return loc('conversation_subtitle_video', 'Video');
+      case 'audio':
+        return loc('conversation_subtitle_audio', 'Audio');
+      case 'file':
+        return loc('conversation_subtitle_file', 'File');
+    }
+  }
+  if (category === 'custom') {
+    switch (type) {
+      case 'extension_poll':
+        return loc('conversation_subtitle_poll', 'Poll');
+      case 'extension_sticker':
+        return loc('conversation_subtitle_sticker', 'Sticker');
+      case 'extension_whiteboard':
+        return loc('conversation_subtitle_collaborative_whiteboard', 'Collaborative Whiteboard');
+      case 'extension_document':
+        return loc('conversation_subtitle_collaborative_document', 'Collaborative Document');
+    }
+    // Not every custom message object carries it (AI assistant messages, plain test doubles).
+    const custom = message as Partial<Pick<CometChat.CustomMessage, 'getConversationText'>>;
+    const conversationText =
+      typeof custom.getConversationText === 'function' ? custom.getConversationText() : '';
+    if (conversationText) return conversationText;
+  }
+  if (category === 'agentic') return loc('alt_ai_assistant', 'AI Assistant');
+  if (category === 'card') return loc('card_message_fallback', 'Card Message');
+  // Interactive messages are named by their public SDK type ("Form", "Scheduler"); there is no
+  // translation for these yet. Internal keys (groupMember, app types) stay "Message".
+  if (category === 'interactive' && type) return type.charAt(0).toUpperCase() + type.slice(1);
+  return loc('accessibility_message', 'Message');
+}
+
+/**
  * CometChatMessageBubble — shared wrapper for all message types.
  *
  * Renders avatar, sender name, bubble background, content (from plugin),
@@ -118,7 +177,9 @@ export const CometChatMessageBubble: React.FC<CometChatMessageBubbleProps> = ({
   setRef,
   includeBottomViewHeight = false,
   toggleOptionsVisibility,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const globalConfig = useGlobalConfig();
   const { getLocalizedString } = useLocale();
   const effectiveHideReceipts = hideReceiptsProp ?? globalConfig.hideReceipts ?? false;
@@ -365,12 +426,13 @@ export const CometChatMessageBubble: React.FC<CometChatMessageBubbleProps> = ({
     [handleAvatarClick]
   );
 
-  const ariaLabel = useMemo(() => {
-    const parts: string[] = [];
-    parts.push(sender.getName());
-    parts.push(`${messageType} message`);
-    return parts.join(', ');
-  }, [sender, messageType]);
+  const ariaLabel = useMemo(
+    () =>
+      `${sender.getName()}, ${messageTypeLabel(message, (key, fallback) =>
+        localizeWithFallback(getLocalizedString, key, fallback)
+      )}`,
+    [sender, message, getLocalizedString]
+  );
 
   const bubbleTypeClass = getBubbleTypeClass(messageType, messageCategory);
 
@@ -436,245 +498,248 @@ export const CometChatMessageBubble: React.FC<CometChatMessageBubbleProps> = ({
   }, [receiptState, offlineState, getLocalizedString]);
 
   return (
-    <div
-      ref={setRef}
-      className={wrapperClasses}
-      role="article"
-      aria-label={ariaLabel}
-      aria-selected={isSelected || undefined}
-      aria-posinset={ariaPosinset}
-      aria-setsize={ariaSetsize}
-    >
-      {leadingView !== null && (shouldShowAvatar || leadingView) && (
-        <div className={'cometchat-message-bubble__leading-view'}>
-          {leadingView ? (
-            leadingView(message)
-          ) : (
-            <div
-              onClick={handleAvatarClick}
-              onKeyDown={handleAvatarKeyDown}
-              role="button"
-              tabIndex={0}
-              aria-label={getLocalizedString('accessibility_avatar_for').replace(
-                '{name}',
-                sender.getName()
-              )}
-            >
-              <CometChatAvatar.Root image={sender.getAvatar()} name={sender.getName()} size="small">
-                <CometChatAvatar.Image />
-                <CometChatAvatar.Initials />
-              </CometChatAvatar.Root>
-            </div>
-          )}
-        </div>
-      )}
-
-      <div className={bubbleClasses}>
-        {headerView !== null && (shouldShowSenderName || headerView) && (
-          <div className={'cometchat-message-bubble__header-view'}>
-            {headerView ? (
-              headerView(message)
+    <CometChatLayoutDirectionScope direction={dir}>
+      <div
+        ref={setRef}
+        className={wrapperClasses}
+        role="article"
+        aria-label={ariaLabel}
+        aria-selected={isSelected || undefined}
+        aria-posinset={ariaPosinset}
+        aria-setsize={ariaSetsize}
+        dir={dir}
+      >
+        {leadingView !== null && (shouldShowAvatar || leadingView) && (
+          <div className={'cometchat-message-bubble__leading-view'}>
+            {leadingView ? (
+              leadingView(message)
             ) : (
-              <span className={'cometchat-message-bubble__sender-name'}>{sender.getName()}</span>
+              <div
+                onClick={handleAvatarClick}
+                onKeyDown={handleAvatarKeyDown}
+                role="button"
+                tabIndex={0}
+                aria-label={getLocalizedString('accessibility_avatar_for').replace(
+                  '{name}',
+                  sender.getName()
+                )}
+              >
+                <CometChatAvatar.Root image={sender.getAvatar()} name={sender.getName()} size="small">
+                  <CometChatAvatar.Image />
+                  <CometChatAvatar.Initials />
+                </CometChatAvatar.Root>
+              </div>
             )}
           </div>
         )}
 
-        <div className={'cometchat-message-bubble__body-container'} onMouseLeave={handleMouseLeave}>
-          {contextMenuItems.length > 0 && !disableInteraction && !isAction && (
-            <div
-              className={[
-                'cometchat-message-bubble__options',
-                optionsVisible ? 'cometchat-message-bubble__options--visible' : '',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              style={
-                includeBottomViewHeight
-                  ? { height: 'stretch' }
-                  : bodyRef.current
-                    ? { height: `${String(bodyRef.current.clientHeight)}px` }
-                    : undefined
-              }
-              role="toolbar"
-              data-cc="message-options"
-              data-cc-options={options.map(option => option.id).join(',')}
-            >
-              <CometChatContextMenu
-                key={isHovering ? 'hovered' : 'not-hovered'}
-                items={contextMenuItems}
-                topMenuSize={quickOptionsCount ?? 2}
-                placement={isOutgoing ? 'left' : 'right'}
-                // submenuDirection is left at its default ('end'): fly out to the
-                // right for every bubble, and let the submenu flip itself when
-                // that side would overflow.
-                disableBackgroundInteraction
-                useParentContainer
-                onDropdownClose={handleDropdownClose}
-              />
+        <div className={bubbleClasses}>
+          {headerView !== null && (shouldShowSenderName || headerView) && (
+            <div className={'cometchat-message-bubble__header-view'}>
+              {headerView ? (
+                headerView(message)
+              ) : (
+                <span className={'cometchat-message-bubble__sender-name'}>{sender.getName()}</span>
+              )}
             </div>
           )}
 
-          <div
-            className={[
-              'cometchat-message-bubble__body-wrapper',
-              'cometchat-message-bubble__body-wrapper',
-            ].join(' ')}
-          >
+          <div className={'cometchat-message-bubble__body-container'} onMouseLeave={handleMouseLeave}>
+            {contextMenuItems.length > 0 && !disableInteraction && !isAction && (
+              <div
+                className={[
+                  'cometchat-message-bubble__options',
+                  optionsVisible ? 'cometchat-message-bubble__options--visible' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                style={
+                  includeBottomViewHeight
+                    ? { height: 'stretch' }
+                    : bodyRef.current
+                      ? { height: `${String(bodyRef.current.clientHeight)}px` }
+                      : undefined
+                }
+                role="toolbar"
+                data-cc="message-options"
+                data-cc-options={options.map(option => option.id).join(',')}
+              >
+                <CometChatContextMenu
+                  key={isHovering ? 'hovered' : 'not-hovered'}
+                  items={contextMenuItems}
+                  topMenuSize={quickOptionsCount ?? 2}
+                  placement={isOutgoing ? 'left' : 'right'}
+                  // submenuDirection is left at its default ('end'): fly out to the
+                  // right for every bubble, and let the submenu flip itself when
+                  // that side would overflow.
+                  disableBackgroundInteraction
+                  useParentContainer
+                  onDropdownClose={handleDropdownClose}
+                />
+              </div>
+            )}
+
             <div
-              ref={bodyRef}
-              className={bodyClasses}
-              onMouseEnter={handleMouseEnter}
-              role={disableInteraction ? undefined : 'presentation'}
+              className={[
+                'cometchat-message-bubble__body-wrapper',
+                'cometchat-message-bubble__body-wrapper',
+              ].join(' ')}
             >
-              {effectiveReplyContent && (
-                <div className={'cometchat-message-bubble__body-reply-view'}>
-                  {effectiveReplyContent}
+              <div
+                ref={bodyRef}
+                className={bodyClasses}
+                onMouseEnter={handleMouseEnter}
+                role={disableInteraction ? undefined : 'presentation'}
+              >
+                {effectiveReplyContent && (
+                  <div className={'cometchat-message-bubble__body-reply-view'}>
+                    {effectiveReplyContent}
+                  </div>
+                )}
+
+                <div
+                  className={[
+                    'cometchat-message-bubble__body-content-view',
+                    'cometchat-message-bubble__body-content-view',
+                  ].join(' ')}
+                >
+                  {contentView}
+                </div>
+
+                {statusInfoView !== null && !isAction && messageType !== 'meeting' && (
+                  <div
+                    className={[
+                      'cometchat-message-bubble__body-status-info-view',
+                      'cometchat-message-bubble__body-status-info-view',
+                    ].join(' ')}
+                    role="status"
+                    aria-live="polite"
+                  >
+                    {statusInfoView ? (
+                      statusInfoView(message)
+                    ) : (
+                      <div className={'cometchat-message-bubble__status-info-view'}>
+                        {isSavedMessage && (
+                          <>
+                            <span
+                              className={
+                                'cometchat-message-bubble__status-info-view-indicator cometchat-message-bubble__status-info-view-indicator--saved'
+                              }
+                              role="img"
+                              aria-label={locBubble('accessibility_message_saved', 'Saved')}
+                            />
+                            {/* Separators sit BETWEEN parts, never after the last
+                                one. */}
+                            {(isPinnedMessage || hasTrailingStatusContent) && (
+                              <span
+                                className={'cometchat-message-bubble__status-info-view-separator'}
+                                aria-hidden="true"
+                              >
+                                •
+                              </span>
+                            )}
+                          </>
+                        )}
+                        {isPinnedMessage && (
+                          <>
+                            <span
+                              className={
+                                'cometchat-message-bubble__status-info-view-indicator cometchat-message-bubble__status-info-view-indicator--pinned'
+                              }
+                              role="img"
+                              aria-label={locBubble('accessibility_message_pinned', 'Pinned')}
+                            />
+                            {hasTrailingStatusContent && (
+                              <span
+                                className={'cometchat-message-bubble__status-info-view-separator'}
+                                aria-hidden="true"
+                              >
+                                •
+                              </span>
+                            )}
+                          </>
+                        )}
+                        {isEdited && (
+                          <span className={'cometchat-message-bubble__status-info-view-helper-text'}>
+                            {getLocalizedString('message_list_action_edited')}
+                          </span>
+                        )}
+                        {!hideTimestamp && sentAt > 0 && (
+                          <CometChatDate
+                            timestamp={sentAt}
+                            variant="caption2"
+                            formatConfig={
+                              messageSentAtDateTimeFormat ?? {
+                                today: 'hh:mm a',
+                                yesterday: 'hh:mm a',
+                                lastWeek: 'hh:mm a',
+                                otherDays: 'hh:mm a',
+                              }
+                            }
+                          />
+                        )}
+                        {shouldShowReceipts && (
+                          <div
+                            className={['cometchat-receipts', `cometchat-receipts-${receiptState}`]
+                              .filter(Boolean)
+                              .join(' ')}
+                            role="img"
+                            aria-label={receiptLabel}
+                          >
+                            <img
+                              className={'cometchat-message-list__receipt'}
+                              src={receiptIcon}
+                              alt=""
+                              decoding="async"
+                              width={16}
+                              height={16}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {offlineState === 'failed' && (
+                // Offline support: a failed own message offers Retry whatever the
+                // reason (R162), user-invoked only; Delete is in the menu.
+                <button
+                  type="button"
+                  className={'cometchat-message-bubble__offline-retry'}
+                  data-testid="offline-retry"
+                  onClick={event => {
+                    event.stopPropagation();
+                    retryFailedMessageOnce(message);
+                  }}
+                >
+                  {getLocalizedString('message_list_not_sent_tap_to_retry')}
+                </button>
+              )}
+
+              {effectiveFooterContent && (
+                <div className={'cometchat-message-bubble__body-footer-view'}>
+                  {effectiveFooterContent}
                 </div>
               )}
 
-              <div
-                className={[
-                  'cometchat-message-bubble__body-content-view',
-                  'cometchat-message-bubble__body-content-view',
-                ].join(' ')}
-              >
-                {contentView}
-              </div>
+              {effectiveBottomContent && (
+                <div ref={bottomViewRef} className={'cometchat-message-bubble__body-bottom-view'}>
+                  {effectiveBottomContent}
+                </div>
+              )}
 
-              {statusInfoView !== null && !isAction && messageType !== 'meeting' && (
-                <div
-                  className={[
-                    'cometchat-message-bubble__body-status-info-view',
-                    'cometchat-message-bubble__body-status-info-view',
-                  ].join(' ')}
-                  role="status"
-                  aria-live="polite"
-                >
-                  {statusInfoView ? (
-                    statusInfoView(message)
-                  ) : (
-                    <div className={'cometchat-message-bubble__status-info-view'}>
-                      {isSavedMessage && (
-                        <>
-                          <span
-                            className={
-                              'cometchat-message-bubble__status-info-view-indicator cometchat-message-bubble__status-info-view-indicator--saved'
-                            }
-                            role="img"
-                            aria-label={locBubble('accessibility_message_saved', 'Saved')}
-                          />
-                          {/* Separators sit BETWEEN parts, never after the last
-                              one. */}
-                          {(isPinnedMessage || hasTrailingStatusContent) && (
-                            <span
-                              className={'cometchat-message-bubble__status-info-view-separator'}
-                              aria-hidden="true"
-                            >
-                              •
-                            </span>
-                          )}
-                        </>
-                      )}
-                      {isPinnedMessage && (
-                        <>
-                          <span
-                            className={
-                              'cometchat-message-bubble__status-info-view-indicator cometchat-message-bubble__status-info-view-indicator--pinned'
-                            }
-                            role="img"
-                            aria-label={locBubble('accessibility_message_pinned', 'Pinned')}
-                          />
-                          {hasTrailingStatusContent && (
-                            <span
-                              className={'cometchat-message-bubble__status-info-view-separator'}
-                              aria-hidden="true"
-                            >
-                              •
-                            </span>
-                          )}
-                        </>
-                      )}
-                      {isEdited && (
-                        <span className={'cometchat-message-bubble__status-info-view-helper-text'}>
-                          {getLocalizedString('message_list_action_edited')}
-                        </span>
-                      )}
-                      {!hideTimestamp && sentAt > 0 && (
-                        <CometChatDate
-                          timestamp={sentAt}
-                          variant="caption2"
-                          formatConfig={
-                            messageSentAtDateTimeFormat ?? {
-                              today: 'hh:mm a',
-                              yesterday: 'hh:mm a',
-                              lastWeek: 'hh:mm a',
-                              otherDays: 'hh:mm a',
-                            }
-                          }
-                        />
-                      )}
-                      {shouldShowReceipts && (
-                        <div
-                          className={['cometchat-receipts', `cometchat-receipts-${receiptState}`]
-                            .filter(Boolean)
-                            .join(' ')}
-                          role="img"
-                          aria-label={receiptLabel}
-                        >
-                          <img
-                            className={'cometchat-message-list__receipt'}
-                            src={receiptIcon}
-                            alt=""
-                            decoding="async"
-                            width={16}
-                            height={16}
-                          />
-                        </div>
-                      )}
-                    </div>
-                  )}
+              {effectiveThreadContent && (
+                <div className={'cometchat-message-bubble__body-thread-view'}>
+                  {effectiveThreadContent}
                 </div>
               )}
             </div>
-
-            {offlineState === 'failed' && (
-              // Offline support: a failed own message offers Retry whatever the
-              // reason (R162), user-invoked only; Delete is in the menu.
-              <button
-                type="button"
-                className={'cometchat-message-bubble__offline-retry'}
-                data-testid="offline-retry"
-                onClick={event => {
-                  event.stopPropagation();
-                  retryFailedMessageOnce(message);
-                }}
-              >
-                {getLocalizedString('message_list_not_sent_tap_to_retry')}
-              </button>
-            )}
-
-            {effectiveFooterContent && (
-              <div className={'cometchat-message-bubble__body-footer-view'}>
-                {effectiveFooterContent}
-              </div>
-            )}
-
-            {effectiveBottomContent && (
-              <div ref={bottomViewRef} className={'cometchat-message-bubble__body-bottom-view'}>
-                {effectiveBottomContent}
-              </div>
-            )}
-
-            {effectiveThreadContent && (
-              <div className={'cometchat-message-bubble__body-thread-view'}>
-                {effectiveThreadContent}
-              </div>
-            )}
           </div>
         </div>
       </div>
-    </div>
+    </CometChatLayoutDirectionScope>
   );
 };
 

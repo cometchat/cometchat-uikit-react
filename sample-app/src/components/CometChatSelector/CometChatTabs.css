@@ -5,7 +5,7 @@
   align-items: flex-start;
   gap: 8px;
   border-top: 1px solid var(--cometchat-border-color-light, #F5F5F5);
-  border-right: 1px solid var(--cometchat-border-color-light, #F5F5F5);
+  border-inline-end: 1px solid var(--cometchat-border-color-light, #F5F5F5);
   background: var(--cometchat-background-color-01, #FFF);
 }
 

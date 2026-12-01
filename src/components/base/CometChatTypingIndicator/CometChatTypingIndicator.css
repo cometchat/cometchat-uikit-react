@@ -30,7 +30,7 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  margin-left: var(--cometchat-spacing-1, 4px);
+  margin-inline-start: var(--cometchat-spacing-1, 4px);
 }
 
 /* Individual dot */

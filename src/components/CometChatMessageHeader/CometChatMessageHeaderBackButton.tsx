@@ -3,6 +3,7 @@ import type { CometChatMessageHeaderBackButtonProps } from './CometChatMessageHe
 import { useCometChatMessageHeaderContext } from './CometChatMessageHeader.context';
 import './CometChatMessageHeader.css';
 import { useLocale } from '../../context/locale/LocaleContext';
+import { MIRROR_ICON_CLASS } from '../../utils/mirroredIcons';
 
 /**
  * CometChatMessageHeaderBackButton — back navigation button.
@@ -44,7 +45,10 @@ export const CometChatMessageHeaderBackButton: React.FC<CometChatMessageHeaderBa
         onClick={handleClick}
         onKeyDown={handleKeyDown}
       >
-        <span className={'cometchat-message-header__back-button-icon'} aria-hidden="true" />
+        <span
+          className={`cometchat-message-header__back-button-icon ${MIRROR_ICON_CLASS}`}
+          aria-hidden="true"
+        />
       </button>
     </div>
   );

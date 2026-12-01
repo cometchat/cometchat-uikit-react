@@ -91,6 +91,11 @@ export interface CometChatConversationsRootProps {
   hidePinConversation?: boolean;
   /** Whether to show the search bar. Default: true. */
   showSearchBar?: boolean;
+  /**
+   * Layout direction for this component and the components inside it. Overrides the global
+   * setting (`UIKitSettingsBuilder.setLayoutDirection()`). Unset: inherit.
+   */
+  layoutDirection?: 'ltr' | 'rtl';
   /** Children (compound sub-components). If omitted, renders default layout. */
   children?: ReactNode;
 }

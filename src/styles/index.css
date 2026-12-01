@@ -55,6 +55,27 @@
     padding: 0px 2px;
   }
 
+  /* In right-to-left text, isolated like <bdi>, with its own direction taken from its text: a
+     name in another script never reorders the text around it, and "@" stays in front of a Latin
+     name. (`isolate` alone would inherit the paragraph's direction and put "@" after the name.)
+     Right-to-left text only: in left-to-right text a mention is as it was before RTL support,
+     so "@" stays in front of an Arabic name there too. The direction is in :where(), so an app's
+     rule on the class still wins. */
+  .cometchat-mentions:where(:dir(rtl)) {
+    unicode-bidi: plaintext;
+  }
+
+  /* Browsers without :dir() (Chrome < 120, Safari < 16.4): the nearest [dir] wins. */
+  @supports not selector(:dir(rtl)) {
+    :where([dir='rtl']) .cometchat-mentions {
+      unicode-bidi: plaintext;
+    }
+
+    :where([dir='rtl'] [dir='ltr']) .cometchat-mentions {
+      unicode-bidi: normal;
+    }
+  }
+
   /* Other user mentions — purple text with subtle purple background */
   .cometchat-mentions-other,
   .cometchat-mention:not(.cometchat-mention--self) {
@@ -120,4 +141,225 @@
     font-weight: inherit;
     font-style: inherit;
   }
+}
+
+/* ── Right-to-left: directional icons (RTL plan RE2.1) ─────────────────────────
+   Icons that point a direction (back/forward arrows, sideways chevrons, send, reply,
+   call-direction arrows, videocam, content_copy, chat, sticky_note_2) mirror in RTL.
+   A handset or videocam paired with a call-direction arrow mirrors too (design: phone_callback,
+   phone_missed). Media controls, a bare handset, mic, attach, emoji, close, search, ticks, pin,
+   file types and logos never do. :dir() so an icon inside a component set to ltr in an RTL page stays. */
+.cometchat-icon--mirror:dir(rtl) {
+  transform: scaleX(-1);
+}
+
+/* Browsers without :dir() (Chrome < 120, Safari < 16.4): the nearest [dir] wins. */
+@supports not selector(:dir(rtl)) {
+  [dir='rtl'] .cometchat-icon--mirror {
+    transform: scaleX(-1);
+  }
+
+  [dir='rtl'] [dir='ltr'] .cometchat-icon--mirror {
+    transform: none;
+  }
+
+  [dir='rtl'] [dir='ltr'] [dir='rtl'] .cometchat-icon--mirror {
+    transform: scaleX(-1);
+  }
+}
+
+/* ── Text direction of the kit's own labels ───────────────────────────────────
+   A label is written in the UI language, so it reads in that language's direction whatever the
+   layout direction is: an English label in a right-to-left layout keeps its full stop at the
+   end ("This action cannot be undone.", "2 Members", "You:"), an Arabic one in a left-to-right
+   layout reads right to left. The UI language's direction is on the kit's root, set by the
+   locale provider, as a custom property: without it "direction" is unset and so inherited.
+   Action messages ("Alice Johnson banned ليلى حسن", "Missed Call") are sentences in the UI
+   language with the names isolated, so they read in the UI language's order too, as do the
+   header's subtitles ("Last seen 7 minutes ago", "Typing...", the dots before the words). */
+:where(
+    .cometchat-action-bubble__text,
+    .cometchat-confirm-dialog__content-title,
+    .cometchat-confirm-dialog__content-message,
+    .cometchat-flag-message-dialog__header-title,
+    .cometchat-flag-message-dialog__header-subtitle,
+    .cometchat-flag-message-dialog__remark-label,
+    .cometchat-change-scope__description,
+    .cometchat-moderation-view__message,
+    .cometchat-thread-view__count,
+    .cometchat-thread-header__reply-count-text,
+    .cometchat-message-header__subtitle--members,
+    .cometchat-message-header__subtitle--last-active,
+    .cometchat-message-header__subtitle--typing,
+    .cometchat-groups__item-subtitle,
+    .cometchat-message-composer__reply-preview-media-label,
+    .cometchat-message-composer__edit-preview-media-label,
+    .cometchat-message-composer__input-placeholder,
+    .cometchat-fullscreen-viewer__index-display,
+    .cometchat-conversations__item-subtitle-sender,
+    .cometchat-conversations__item-subtitle-typing,
+    .cometchat-saved-messages__item-sender,
+    .cometchat-typing-indicator__text,
+    .cometchat-create-poll__add-button,
+    .cometchat-outgoing-call__subtitle,
+    .cometchat-stream-message-bubble__thinking,
+    .cometchat-stream-message-bubble__tool-execution,
+    .cometchat-stream-message-bubble__error,
+    .cometchat-ai-assistant-chat-history__empty-title,
+    .cometchat-ai-assistant-chat-history__empty-subtitle,
+    .cometchat-ai-assistant-chat-history__error-title,
+    .cometchat-ai-assistant-chat-history__error-subtitle,
+    .cometchat-audio-bubble__error-message,
+    .cometchat-call-logs__empty-state-view-body-title,
+    .cometchat-call-logs__empty-state-view-body-description,
+    .cometchat-call-logs__error-state-view-body-title,
+    .cometchat-call-logs__error-state-view-body-description,
+    .cometchat-conversations__empty-state-title,
+    .cometchat-conversations__empty-state-subtitle,
+    .cometchat-conversations__error-state-title,
+    .cometchat-conversations__error-state-subtitle,
+    .cometchat-create-poll__error-text,
+    .cometchat-fullscreen-viewer__error-text,
+    .cometchat-group-members__empty-state-title,
+    .cometchat-group-members__empty-state-subtitle,
+    .cometchat-group-members__error-state-title,
+    .cometchat-group-members__error-state-subtitle,
+    .cometchat-groups__empty-state-title,
+    .cometchat-groups__empty-state-subtitle,
+    .cometchat-groups__error-state-title,
+    .cometchat-groups__error-state-subtitle,
+    .cometchat-media-recorder__inline-error-text,
+    .cometchat-message-composer__validation-error-text,
+    .cometchat-message-information__empty-text,
+    .cometchat-message-information__error-text,
+    .cometchat-message-list__error-state-text,
+    .cometchat-notification-feed__empty-title,
+    .cometchat-notification-feed__empty-subtitle,
+    .cometchat-notification-feed__error-title,
+    .cometchat-notification-feed__error-subtitle,
+    .cometchat-notification-feed__loading-text,
+    .cometchat-notification-feed__loading-more-text,
+    .cometchat-notification-feed__pagination-error-text,
+    .cometchat-pinned-messages__empty-title,
+    .cometchat-pinned-messages__empty-subtitle,
+    .cometchat-pinned-messages__error-title,
+    .cometchat-pinned-messages__error-subtitle,
+    .cometchat-reaction-list__empty-text,
+    .cometchat-reaction-list__error-text,
+    .cometchat-saved-messages__empty-title,
+    .cometchat-saved-messages__empty-subtitle,
+    .cometchat-saved-messages__error-title,
+    .cometchat-saved-messages__error-subtitle,
+    .cometchat-search__initial-view-title,
+    .cometchat-search__initial-view-subtitle,
+    .cometchat-search__empty-view-body-title,
+    .cometchat-search__empty-view-body-description,
+    .cometchat-search__error-view-body-title,
+    .cometchat-search__error-view-body-description,
+    .cometchat-search__section-state-title,
+    .cometchat-search__section-state-description,
+    .cometchat-stickers-keyboard__empty-text,
+    .cometchat-stickers-keyboard__error-text,
+    .cometchat-users__empty-state-title,
+    .cometchat-users__empty-state-subtitle,
+    .cometchat-users__error-state-title,
+    .cometchat-users__error-state-subtitle
+  ) {
+  /* Unset (no locale provider): "direction" inherits as before. */
+  direction: var(--cometchat-language-direction);
+  unicode-bidi: isolate;
+}
+
+/* Labels aligned to the start: keep them on the layout's start side, not the start of their
+   own (language) direction. --cometchat-layout-start is the layout's start side: left, or right
+   under the nearest [dir="rtl"] (a kit component's own direction, or the page's). Everything here
+   has zero specificity, so a customer's text-align override still wins; the labels that already
+   set text-align in their own stylesheet use the variable there. Labels that had no text-align of
+   their own before RTL support are kept to the start side only in a right-to-left layout
+   (:dir(rtl)), so in a left-to-right one an app's text-align on a container still reaches them. */
+:where(:root),
+:where([dir='ltr']) {
+  --cometchat-layout-start: left;
+}
+
+:where([dir='rtl']) {
+  --cometchat-layout-start: right;
+}
+
+:where(
+    .cometchat-groups__item-subtitle:dir(rtl),
+    .cometchat-message-composer__input-placeholder:dir(rtl),
+    .cometchat-audio-bubble__error-message:dir(rtl)
+  ) {
+  text-align: var(--cometchat-layout-start, start);
+}
+
+[data-cometchat-language-direction='ltr'] {
+  --cometchat-language-direction: ltr;
+}
+
+[data-cometchat-language-direction='rtl'] {
+  --cometchat-language-direction: rtl;
+}
+
+/* ── Text direction of content the kit shows ───────────────────────────────────
+   Suggestions, AI replies, link previews, notification cards and summaries are content, not UI
+   labels: each paragraph takes its direction from its own text, as in a message bubble, so an
+   English reply keeps "Got it, thanks!" in order in a right-to-left layout. A link preview's
+   title and description use dir="auto" instead (CometChatTextBubble.tsx): they are
+   line-clamped, and plaintext there moves the "…" in Firefox and drops it in Safari. List items keep the
+   list's direction (their bullet is drawn in the text and would lose its spacing); an AI reply's
+   list takes its first letter's direction (dir, CometChatAISanitize.ts). The AI chat's greeting
+   and intro come from the agent ("I am here to assist you!"), so they are content too. */
+:where(
+    .cometchat-smart-replies__item,
+    .cometchat-ai-assistant-chat__empty-state-greeting-message,
+    .cometchat-ai-assistant-chat__empty-state-intro-message,
+    .cometchat-conversation-starter__item-button,
+    .cometchat-ai-assistant-chat__suggested-message-pill,
+    .cometchat-text-bubble__link-preview-domain,
+    .cometchat-ai-assistant-bubble__content,
+    .cometchat-stream-message-bubble__content,
+    .cometchat-conversation-summary__body
+  ),
+:where(
+    .cometchat-ai-assistant-bubble__content,
+    .cometchat-stream-message-bubble__content,
+    .cometchat-conversation-summary__body,
+    .cometchat-notification-feed__card-container
+  )
+  :where(p, h1, h2, h3, h4, h5, h6, blockquote, td, th) {
+  unicode-bidi: plaintext;
+}
+
+/* ── Text direction of what the user types ─────────────────────────────────────
+   Like the composer's lines, a text field takes its direction from the text typed into it, so
+   English typed in a right-to-left layout reads "hello world." with the caret after the last
+   letter, not ".hello world" with the caret at the far end. An empty field keeps the layout's
+   direction. */
+:where(
+    .cometchat-search-bar__input,
+    .cometchat-create-poll__question-input,
+    .cometchat-create-poll__option-input,
+    .cometchat-flag-message-dialog__remark-input,
+    .cometchat-link-dialog__input
+  ) {
+  unicode-bidi: plaintext;
+}
+
+/* Their placeholders are labels in the UI language. Chromium ignores `direction` on
+   ::placeholder, so a placeholder takes its direction from its own text ("Search...", not
+   "...Search") and is kept on the layout's start side: with its own direction, "start" would be
+   its text's start. The URL field is left to right (its own dir), so its placeholder stays left.
+   Right-to-left only: in a left-to-right layout a placeholder is as it was before RTL support and
+   follows its field's text-align. */
+:where(
+    .cometchat-search-bar__input:dir(rtl),
+    .cometchat-create-poll__question-input:dir(rtl),
+    .cometchat-create-poll__option-input:dir(rtl),
+    .cometchat-flag-message-dialog__remark-input:dir(rtl),
+    .cometchat-link-dialog__input:dir(rtl)
+  )::placeholder {
+  unicode-bidi: plaintext;
+  text-align: var(--cometchat-layout-start, start);
 }

@@ -16,8 +16,13 @@ import {
   extractVideoCaption,
   extractVideoSenderName,
 } from './CometChatVideoBubble.utils';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatVideoBubble.css';
 import { fillTemplate } from '../../utils/fillTemplate';
+import { formatLocaleNumber } from '../../resources/CometChatLocalize/dateFormat.utils';
 
 // Lazy-load the FullScreenViewer — only needed when user clicks to view fullscreen.
 const LazyCometChatFullScreenViewer = lazy(
@@ -69,7 +74,9 @@ export const CometChatVideoBubble: React.FC<CometChatVideoBubbleProps> = ({
   alignment,
   textFormatters = [],
   className,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const [showViewer, setShowViewer] = useState(false);
   const [viewerStartIndex, setViewerStartIndex] = useState(0);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -79,7 +86,7 @@ export const CometChatVideoBubble: React.FC<CometChatVideoBubbleProps> = ({
   const getCurrentDocument = useCallback(() => {
     return IframeContext.iframeDocument ?? document;
   }, [IframeContext.iframeDocument]);
-  const { getLocalizedString } = useLocale();
+  const { getLocalizedString, dateLocaleLanguage } = useLocale();
 
   // --- Self-extracted, message-derived data ---
   const variant: CometChatVideoBubbleVariant =
@@ -230,8 +237,10 @@ export const CometChatVideoBubble: React.FC<CometChatVideoBubbleProps> = ({
         style={{ backgroundImage: `url(${getDisplaySrc(fourthAttachment)})` }}
       >
         <div className={'cometchat-video-bubble__overflow-overlay'}>
-          <span className={'cometchat-video-bubble__overflow-text'} aria-hidden="true">
-            +{overflowCount}
+          {/* dir="ltr": "+2" keeps the plus in front in a right-to-left layout (RTL); the number is
+              in the locale's digits ("+٢" in Arabic), like the dates. */}
+          <span className={'cometchat-video-bubble__overflow-text'} dir="ltr" aria-hidden="true">
+            +{formatLocaleNumber(overflowCount, dateLocaleLanguage)}
           </span>
         </div>
       </div>
@@ -254,6 +263,7 @@ export const CometChatVideoBubble: React.FC<CometChatVideoBubbleProps> = ({
           <div className={'cometchat-video-bubble__container'}>
             <video
               ref={videoRef}
+              dir="ltr"
               className={'cometchat-video-bubble__video'}
               src={first.url}
               preload="metadata"
@@ -269,8 +279,10 @@ export const CometChatVideoBubble: React.FC<CometChatVideoBubbleProps> = ({
 
       return (
         <div className={'cometchat-video-bubble__container'}>
+          {/* Players stay left-to-right in every layout direction (RTL plan, RE4.1). */}
           <video
             ref={videoRef}
+            dir="ltr"
             className={'cometchat-video-bubble__video'}
             src={first.url}
             poster={first.thumbnail ?? ''}
@@ -334,34 +346,36 @@ export const CometChatVideoBubble: React.FC<CometChatVideoBubbleProps> = ({
   };
 
   return (
-    <div className={rootClasses}>
-      {renderContent()}
+    <CometChatLayoutDirectionScope direction={dir}>
+      <div dir={dir} className={rootClasses}>
+        {renderContent()}
 
-      {/* Caption */}
-      {caption && (
-        <div className={'cometchat-video-bubble__caption'}>
-          <CometChatTextBubble
-            text={caption}
-            isSentByMe={isSentByMe}
-            textFormatters={textFormatters}
-            message={message}
-          />
-        </div>
-      )}
+        {/* Caption */}
+        {caption && (
+          <div className={'cometchat-video-bubble__caption'}>
+            <CometChatTextBubble
+              text={caption}
+              isSentByMe={isSentByMe}
+              textFormatters={textFormatters}
+              message={message}
+            />
+          </div>
+        )}
 
-      {/* Fullscreen Viewer (lazy-loaded) */}
-      {showViewer && (
-        <Suspense fallback={null}>
-          <LazyCometChatFullScreenViewer
-            onClose={handleCloseViewer}
-            attachments={viewerAttachments}
-            startIndex={viewerStartIndex}
-            senderName={senderName}
-            mediaType="video"
-          />
-        </Suspense>
-      )}
-    </div>
+        {/* Fullscreen Viewer (lazy-loaded) */}
+        {showViewer && (
+          <Suspense fallback={null}>
+            <LazyCometChatFullScreenViewer
+              onClose={handleCloseViewer}
+              attachments={viewerAttachments}
+              startIndex={viewerStartIndex}
+              senderName={senderName}
+              mediaType="video"
+            />
+          </Suspense>
+        )}
+      </div>
+    </CometChatLayoutDirectionScope>
   );
 };
 

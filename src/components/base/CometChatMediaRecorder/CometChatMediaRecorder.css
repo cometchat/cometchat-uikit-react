@@ -22,7 +22,18 @@
   box-sizing: border-box;
   justify-content: flex-start;
   align-items: center;
-  margin-left: auto;
+  margin-inline-start: auto;
+}
+
+/* The recording strip (delete, record/play, waveform, timer): left to right in every layout
+   direction, like the audio players, while the recorder itself (and its send button) follows
+   the layout (design: Media Recorder in RTL; RE4.1). */
+.cometchat-media-recorder__strip {
+  display: flex;
+  flex: 1 1 auto;
+  gap: var(--cometchat-spacing-2, 8px);
+  align-items: center;
+  min-width: 0;
 }
 
 /* Controls wrapper — renders delete + action buttons inline */

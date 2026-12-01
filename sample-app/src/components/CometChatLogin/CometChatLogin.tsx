@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CometChatUIKit } from '@cometchat/chat-uikit-react';
+import { CometChatUIKit, useLocale } from '@cometchat/chat-uikit-react';
 import { sampleUsers } from './sampledata';
 import cometChatLogoAsset from '../../assets/cometchat_logo.svg';
 import cometChatLogoDarkAsset from '../../assets/cometchat_logo_dark.svg';
@@ -25,6 +25,7 @@ interface CometChatLoginProps {
 }
 
 const CometChatLogin = ({ onLoginSuccess, onChangeCredentials }: CometChatLoginProps) => {
+  const { getLocalizedString } = useLocale();
   const [defaultUsers, setDefaultUsers] = useState<User[]>([]);
   const [uid, setUid] = useState('');
   const [selectedUid, setSelectedUid] = useState('');
@@ -60,7 +61,7 @@ const CometChatLogin = ({ onLoginSuccess, onChangeCredentials }: CometChatLoginP
       onLoginSuccess(user);
     } catch (err) {
       console.log('login failed', err);
-      setError(err instanceof Error ? err.message : 'Login failed');
+      setError(err instanceof Error ? err.message : getLocalizedString('login_failed'));
       setSelectedUid('');
     }
   }
@@ -85,11 +86,8 @@ const CometChatLogin = ({ onLoginSuccess, onChangeCredentials }: CometChatLoginP
           </div>
         ) : null}
 
-        <img
-          src={avatar}
-          alt={`${name}'s avatar`}
-          className="cometchat-login__user-avatar"
-        />
+        {/* Decorative: the name is right beside it. */}
+        <img src={avatar} alt="" className="cometchat-login__user-avatar" />
         <div className="cometchat-login__user-name-and-uid cometchat-login__user-details">
           <div className="cometchat-login__user-name">{name}</div>
           <div className="cometchat-login__user-uid">{userUid}</div>
@@ -105,10 +103,10 @@ const CometChatLogin = ({ onLoginSuccess, onChangeCredentials }: CometChatLoginP
       </div>
       <div className="cometchat-login__content">
         <div className="cometchat-login__header">
-          <div className="cometchat-login__title">Sign in to CometChat</div>
+          <div className="cometchat-login__title">{getLocalizedString('sign_in_to_cometchat')}</div>
           <div className="cometchat-login__sample-users">
             <div className="cometchat-login__sample-users-title">
-              Using our sample users
+              {getLocalizedString('using_sample_users')}
             </div>
             <div className="cometchat-login__user-list">
               {defaultUsers.map(getUserBtnWithKeyAdded)}
@@ -118,7 +116,7 @@ const CometChatLogin = ({ onLoginSuccess, onChangeCredentials }: CometChatLoginP
 
         <div className="cometchat-login__divider-section">
           <div className="cometchat-login__divider" />
-          <span className="cometchat-login__divider-text">Or</span>
+          <span className="cometchat-login__divider-text">{getLocalizedString('or')}</span>
           <div className="cometchat-login__divider" />
         </div>
 
@@ -126,7 +124,7 @@ const CometChatLogin = ({ onLoginSuccess, onChangeCredentials }: CometChatLoginP
           <form onSubmit={handleLoginWithUidFormSubmit} className="cometchat-login__form">
             <div className="cometchat-login__input-group">
               <label className="cometchat-login__input-label" htmlFor="uid-input">
-                Your UID
+                {getLocalizedString('your_uid')}
               </label>
               <input
                 id="uid-input"
@@ -135,17 +133,20 @@ const CometChatLogin = ({ onLoginSuccess, onChangeCredentials }: CometChatLoginP
                 value={uid}
                 onChange={(e) => setUid(e.target.value)}
                 required
-                placeholder="Enter your UID"
+                placeholder={getLocalizedString('enter_your_uid')}
               />
             </div>
 
             <button className="cometchat-login__submit-button" type="submit">
-              Login
+              {getLocalizedString('login')}
             </button>
             {error && <div className="cometchat-login__error">{error}</div>}
             {onChangeCredentials && (
               <div className="cometchat-login__note">
-                Change <span className="cometchat-login__note-link" onClick={onChangeCredentials}>App Credentials</span>
+                {getLocalizedString('change')}{' '}
+                <span className="cometchat-login__note-link" onClick={onChangeCredentials}>
+                  {getLocalizedString('app_credentials')}
+                </span>
               </div>
             )}
           </form>

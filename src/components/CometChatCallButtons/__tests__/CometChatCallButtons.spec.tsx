@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { CometChat } from '@cometchat/chat-sdk-javascript';
 import { CometChatCallButtons } from '../CometChatCallButtons';
 import { buildUser } from '../../../testing/mock-builders';
+import { covers } from '../../../testing/covers';
 
 // The hook owns the SDK side (starting and tracking calls); this spec covers what the component
 // renders and how its buttons respond.
@@ -67,5 +68,23 @@ describe('CometChatCallButtons', () => {
     render(<CometChatCallButtons user={bob} />);
     expect(screen.getByRole('button', { name: 'Voice call' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Video call' })).toBeDisabled();
+  });
+});
+
+describe('layoutDirection', () => {
+  it('writes dir on the root element when layoutDirection is set', () => {
+    covers('CometChatCallButtons.layoutDirection', 'ltr', 'rtl');
+    const { container } = render(<CometChatCallButtons user={bob} layoutDirection="rtl" />);
+    expect(container.querySelector('.cometchat-call-buttons')).toHaveAttribute('dir', 'rtl');
+
+    const { container: ltr } = render(<CometChatCallButtons user={bob} layoutDirection="ltr" />);
+    expect(ltr.querySelector('.cometchat-call-buttons')).toHaveAttribute('dir', 'ltr');
+  });
+
+  it('writes no dir when layoutDirection is not set', () => {
+    covers('CometChatCallButtons.layoutDirection', 'default');
+    const { container } = render(<CometChatCallButtons user={bob} />);
+    expect(container.querySelector('.cometchat-call-buttons')).toBeInTheDocument();
+    expect(container.querySelector('.cometchat-call-buttons')).not.toHaveAttribute('dir');
   });
 });

@@ -1,0 +1,85 @@
+{
+  "components/base/CometChatButton/CometChatButton.css": ["border-right-color: transparent"],
+  "components/base/CometChatCheckbox/CometChatCheckbox.css": ["left: 50%"],
+  "components/base/CometChatDownloadButton/CometChatDownloadButton.css": ["left: 50%"],
+  "components/base/CometChatFullScreenViewer/CometChatFullScreenViewer.css": [
+    "left: 0",
+    "left: 50%"
+  ],
+  "components/base/CometChatLinkPopover/CometChatLinkPopover.css": ["left: 0"],
+  "components/base/CometChatPopover/CometChatPopover.css": [
+    "left: 50%",
+    "left: 50%",
+    "left: calc(-1 * var(--cometchat-popover-arrow-size, 8px))",
+    "right: calc(-1 * var(--cometchat-popover-arrow-size, 8px))"
+  ],
+  "components/base/CometChatRadioButton/CometChatRadioButton.css": ["left: 50%"],
+  "components/base/CometChatToast/CometChatToast.css": ["left: 50%"],
+  "components/base/CometChatTooltip/CometChatTooltip.css": [
+    "left: var(--cometchat-tooltip-arrow-left, 50%)"
+  ],
+  "components/CometChatAIAssistantChat/CometChatAIAssistantChat.css": ["left: 0", "left: 0"],
+  "components/CometChatAIAssistantChat/CometChatStreamMessageBubble.css": [
+    "left: -60%",
+    "left: -60%",
+    "left: 100%"
+  ],
+  "components/CometChatAudioBubble/CometChatAudioBubble.css": [
+    "border-left-color: var(--cometchat-primary-color, #6852d6)",
+    "border-left-color: var(--cometchat-primary-color, #6852d6)",
+    "border-left: 10px solid",
+    "left: 50%",
+    "margin-left: 2px",
+    "margin-right: 3px"
+  ],
+  "components/CometChatCallLogs/CometChatCallLogs.css": ["left: 0", "left: 0"],
+  "components/CometChatGroupMembers/CometChatGroupMembers.css": ["left: 0"],
+  "components/CometChatImageBubble/CometChatImageBubble.css": ["left: 0", "right: 0"],
+  "components/CometChatImagesBubble/CometChatImagesBubble.css": ["left: 0", "right: 0"],
+  "components/CometChatMessageComposer/CometChatMessageComposer.css": [
+    "left: 0",
+    "left: 0",
+    "left: 50%",
+    "right: 0",
+    "right: 0",
+    "text-align: left",
+    "text-align: left",
+    "text-align: right",
+    "text-align: right"
+  ],
+  "components/CometChatMessageComposer/CometChatMessageComposerTray.css": ["left: 50%"],
+  "components/CometChatMessageList/CometChatMessageList.css": ["left: 0", "left: 50%", "right: 0"],
+  "components/CometChatNotificationFeed/CometChatNotificationFeed.css": [
+    "border-left: 4px solid transparent",
+    "border-right: 4px solid transparent",
+    "right: 2px"
+  ],
+  "components/CometChatSearch/CometChatSearch.css": [
+    "border-left: 10px solid white",
+    "left: 50%",
+    "margin-left: 2px"
+  ],
+  "components/CometChatTextBubble/CometChatTextBubble.css": [
+    "text-align: left",
+    "text-align: right",
+    "text-align: right"
+  ],
+  "components/CometChatUsers/CometChatUsers.css": [
+    "left: 0",
+    "padding-left: var(--cometchat-padding-4, 16px)",
+    "padding-right: var(--cometchat-padding-4, 16px)",
+    "right: 0"
+  ],
+  "components/CometChatVideoBubble/CometChatVideoBubble.css": [
+    "left: 50%",
+    "margin-left: 2px",
+    "margin-left: 3px",
+    "margin-left: 4px"
+  ],
+  "components/CometChatVideosBubble/CometChatVideosBubble.css": [
+    "left: 0",
+    "left: 50%",
+    "margin-left: 3px",
+    "right: 0"
+  ]
+}

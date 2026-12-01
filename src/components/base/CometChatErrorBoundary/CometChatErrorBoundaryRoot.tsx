@@ -7,7 +7,28 @@ import type {
 import { CometChatErrorBoundaryContext } from './CometChatErrorBoundary.context';
 import { CometChatErrorBoundaryFallback } from './CometChatErrorBoundaryFallback';
 import { CometChatLogger } from '../../../utils/CometChatLogger';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatErrorBoundary.css';
+
+/**
+ * The boundary's root element. A function component, because the boundary itself is a class and
+ * the kit direction comes from a hook: like every base component, the boundary has no direction
+ * setting of its own and follows the kit component around it, else the global setting.
+ */
+function ErrorBoundaryRootElement({
+  className,
+  children,
+}: {
+  className: string | undefined;
+  children: React.ReactNode;
+}) {
+  const dir = useCometChatBaseLayoutDirection();
+  return (
+    <div dir={dir} className={className}>
+      {children}
+    </div>
+  );
+}
 
 interface State {
   hasError: boolean;
@@ -76,7 +97,7 @@ export class CometChatErrorBoundaryRoot extends React.Component<
 
     return (
       <CometChatErrorBoundaryContext.Provider value={ctxValue}>
-        <div className={rootClass || undefined}>
+        <ErrorBoundaryRootElement className={rootClass || undefined}>
           {hasError ? (
             errorContext && fallbackView ? (
               fallbackView(errorContext, this.retry)
@@ -86,7 +107,7 @@ export class CometChatErrorBoundaryRoot extends React.Component<
           ) : (
             children
           )}
-        </div>
+        </ErrorBoundaryRootElement>
       </CometChatErrorBoundaryContext.Provider>
     );
   }

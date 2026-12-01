@@ -7,6 +7,7 @@
  */
 import enUs from './en-us.json';
 import enGb from './en-gb.json';
+import ar from './ar.json';
 import de from './de.json';
 import es from './es.json';
 import fr from './fr.json';
@@ -28,6 +29,7 @@ import zhTw from './zh-tw.json';
 export const sampleAppTranslations: Record<string, Record<string, string>> = {
   'en-us': enUs,
   'en-gb': enGb,
+  ar,
   de,
   es,
   fr,

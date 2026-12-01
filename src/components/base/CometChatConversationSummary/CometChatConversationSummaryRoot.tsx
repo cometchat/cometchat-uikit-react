@@ -5,6 +5,7 @@ import type {
   CometChatConversationSummaryState,
 } from './CometChatConversationSummary.types';
 import { CometChatConversationSummaryContext } from './CometChatConversationSummary.context';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatConversationSummary.css';
 import { useLocale } from '../../../context/locale/LocaleContext';
 
@@ -18,6 +19,7 @@ export const CometChatConversationSummaryRoot: React.FC<CometChatConversationSum
   className,
   children,
 }) => {
+  const dir = useCometChatBaseLayoutDirection();
   const { getLocalizedString } = useLocale();
   const [state, setState] = useState<CometChatConversationSummaryState>('loading');
   const [summary, setSummary] = useState('');
@@ -81,6 +83,7 @@ export const CometChatConversationSummaryRoot: React.FC<CometChatConversationSum
         aria-busy={state === 'loading'}
         tabIndex={-1}
         onKeyDown={handleKeyDown}
+        dir={dir}
       >
         {children}
       </div>

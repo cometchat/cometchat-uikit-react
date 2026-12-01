@@ -148,3 +148,40 @@ describe('CometChatToolCallArgumentBubble', () => {
     expect(container.firstElementChild?.className).toBe('cometchat-toolcall-argument-bubble');
   });
 });
+
+describe('layoutDirection', () => {
+  it('writes dir on the root element when layoutDirection is set', () => {
+    const { container } = render(
+      <CometChatToolCallArgumentBubble
+        message={makeMessage([{ id: '1', displayName: 'Weather Lookup' }])}
+        layoutDirection="rtl"
+      />
+    );
+    const root = container.querySelector('.cometchat-toolcall-argument-bubble');
+    expect(root).toHaveAttribute('dir', 'rtl');
+  });
+
+  it('writes no dir when layoutDirection is not set', () => {
+    const { container } = render(
+      <CometChatToolCallArgumentBubble
+        message={makeMessage([{ id: '1', displayName: 'Weather Lookup' }])}
+      />
+    );
+    const root = container.querySelector('.cometchat-toolcall-argument-bubble');
+    expect(root).toBeInTheDocument();
+    expect(root).not.toHaveAttribute('dir');
+  });
+});
+
+describe('CometChatToolCallArgumentBubble — direction', () => {
+  it('keeps the arguments JSON left to right inside a right-to-left chat', () => {
+    const { container } = render(
+      <div dir="rtl">
+        <CometChatToolCallArgumentBubble
+          message={makeMessage([{ id: '1', displayName: 'Weather', function: { arguments: '{"city":"Paris"}' } }])}
+        />
+      </div>
+    );
+    expect(container.querySelector('pre')).toHaveAttribute('dir', 'ltr');
+  });
+});

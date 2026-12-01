@@ -98,6 +98,11 @@ export interface CometChatNotificationFeedRootProps {
   cardThemeMode?: 'auto' | 'light' | 'dark';
   /** Card theme override forwarded to @cometchat/cards-react */
   cardThemeOverride?: Record<string, unknown>;
+  /**
+   * Layout direction for this component and the components inside it. Overrides the global
+   * setting (`UIKitSettingsBuilder.setLayoutDirection()`). Unset: inherit.
+   */
+  layoutDirection?: 'ltr' | 'rtl';
   /** Children (compound sub-components). If omitted, renders default layout. */
   children?: ReactNode;
 }

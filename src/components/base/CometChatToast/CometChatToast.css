@@ -54,6 +54,17 @@
   overflow-wrap: break-word;
 }
 
+/* The text takes its direction from its own words, so an English message in a right-to-left
+   layout keeps its full stop at the end ("Message copied.", not ".Message copied"). Its lines
+   stay on the layout's start side (index.css), not its own text's.
+   Right-to-left only, and with zero specificity: in a left-to-right layout the text is as it
+   was before RTL support, so an app's own text-align on the list or its container still
+   reaches it, and an app's rule on this class always wins (RTL). */
+:where(.cometchat-toast__text:dir(rtl)) {
+  unicode-bidi: plaintext;
+  text-align: var(--cometchat-layout-start, start);
+}
+
 /* Close button */
 .cometchat-toast__close {
   display: flex;

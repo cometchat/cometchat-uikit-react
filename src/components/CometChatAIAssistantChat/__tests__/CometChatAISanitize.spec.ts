@@ -66,14 +66,14 @@ describe('CometChatAISanitize', () => {
 
     it('preserves lists', () => {
       const out = sanitizeAIHtml('<ul><li>a</li><li>b</li></ul>');
-      expect(out).toContain('<ul>');
+      expect(out).toContain('<ul dir="ltr">');
       expect(out).toContain('<li>a</li>');
       expect(out).toContain('<li>b</li>');
     });
 
     it('preserves ordered lists', () => {
       const out = sanitizeAIHtml('<ol><li>one</li></ol>');
-      expect(out).toContain('<ol>');
+      expect(out).toContain('<ol dir="ltr">');
       expect(out).toContain('<li>one</li>');
     });
 
@@ -131,6 +131,40 @@ describe('CometChatAISanitize', () => {
     it('keeps inline style attribute', () => {
       const out = sanitizeAIHtml('<span style="color:red">x</span>');
       expect(out).toContain('style="color:red"');
+    });
+  });
+
+  // RTL QA: an English numbered list in an Arabic UI read ".1 Wash the fruits", markers on the
+  // right: lists followed the layout instead of their first letter, as text bubbles do.
+  describe('sanitizeAIHtml - a list takes the direction of its first letter', () => {
+    it('gives an English list and an Arabic list their own direction', () => {
+      expect(sanitizeAIHtml('<ol><li>Wash the fruits</li><li>غسل</li></ol>')).toBe(
+        '<ol dir="ltr"><li>Wash the fruits</li><li>غسل</li></ol>'
+      );
+      expect(sanitizeAIHtml('<ul><li>اغسل الفاكهة</li><li>Cut</li></ul>')).toBe(
+        '<ul dir="rtl"><li>اغسل الفاكهة</li><li>Cut</li></ul>'
+      );
+    });
+
+    it('gives a nested list its own direction', () => {
+      expect(
+        sanitizeAIHtml('<ul><li>الفاكهة<ul><li>Apples</li></ul></li></ul><p>x</p>')
+      ).toBe('<ul dir="rtl"><li>الفاكهة<ul dir="ltr"><li>Apples</li></ul></li></ul><p>x</p>');
+    });
+
+    it('leaves a list with no letter to the layout', () => {
+      expect(sanitizeAIHtml('<ol><li>1</li><li>2</li></ol>')).toBe('<ol><li>1</li><li>2</li></ol>');
+    });
+
+    it('reads the direction from what is kept, still sanitized', () => {
+      const out = sanitizeAIHtml(
+        '<ol><li><script>alert(1)</script>غسل</li><li onclick="evil()">Cut</li></ol>'
+      );
+      expect(out).toBe('<ol dir="rtl"><li>غسل</li><li>Cut</li></ol>');
+    });
+
+    it('leaves content without lists as before', () => {
+      expect(sanitizeAIHtml('<p>Hello</p>')).toBe('<p>Hello</p>');
     });
   });
 

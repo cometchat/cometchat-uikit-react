@@ -2,6 +2,8 @@ import React from 'react';
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { CometChatReactionsOverflow } from '../CometChatReactionsOverflow';
+import { LocaleContext } from '../../../context/locale/LocaleContext';
+import { arabicLocaleContext } from '../../../testing/locale';
 
 describe('CometChatReactionsOverflow', () => {
   // ─── Rendering ──────────────────────────────────────────────────────
@@ -16,6 +18,22 @@ describe('CometChatReactionsOverflow', () => {
   it('displays the count with a + prefix', () => {
     render(<CometChatReactionsOverflow count={5} />);
     expect(screen.getByText('+5')).toBeInTheDocument();
+  });
+
+  // RTL: "+5" read "5+" in a right-to-left layout; the count is left to right.
+  it('keeps the plus in front in a right-to-left layout', () => {
+    render(<CometChatReactionsOverflow count={5} />);
+    expect(screen.getByText('+5')).toHaveAttribute('dir', 'ltr');
+  });
+
+  // RTL QA: "+4" stayed in Latin digits in the Arabic UI.
+  it("writes the count in the UI language's digits, plus in front", () => {
+    render(
+      <LocaleContext.Provider value={arabicLocaleContext}>
+        <CometChatReactionsOverflow count={4} />
+      </LocaleContext.Provider>
+    );
+    expect(screen.getByText('+٤')).toHaveAttribute('dir', 'ltr');
   });
 
   it('displays count of 1', () => {

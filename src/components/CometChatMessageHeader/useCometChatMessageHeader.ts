@@ -24,6 +24,9 @@ import {
 } from './CometChatMessageHeaderManager';
 import { useLoggedInUser } from '../../hooks/useLoggedInUser';
 import { useCometChatEvents } from '../../hooks/useCometChatEvents';
+import { useLocale } from '../../context/locale/LocaleContext';
+import { fillTemplate } from '../../utils/fillTemplate';
+import { formatLocaleNumber } from '../../resources/CometChatLocalize/dateFormat.utils';
 import { OfflineHub } from '../../utils/offline/hub';
 import {
   runGroupListener,
@@ -45,6 +48,7 @@ export function useCometChatMessageHeader(options: CometChatUseCometChatMessageH
   const [state, dispatch] = useReducer(messageHeaderReducer, initialMessageHeaderState);
   const instanceId = useId();
   const loggedInUser = useLoggedInUser();
+  const { getLocalizedString, dateLocaleLanguage } = useLocale();
   const loggedInUserIdRef = useRef<string | null>(null);
   loggedInUserIdRef.current = loggedInUser?.getUid() ?? null;
 
@@ -272,41 +276,36 @@ export function useCometChatMessageHeader(options: CometChatUseCometChatMessageH
   );
 
   // --- Compute typing text ---
+  // Every case is translated, and reads in English as on dev-v7: "typing"
+  // (`typing_indicator_typing`), "{name} is typing", "{first} and {second} are typing" and
+  // "{name} and {count} others are typing" (`typing_indicator_others`, the count in the locale's
+  // digits). fillTemplate isolates the names when right-to-left text is involved.
   const typingText = (() => {
     if (!state.typingIndicator) return '';
 
-    if (user) {
-      return 'typing';
+    const typing = getLocalizedString('typing_indicator_typing');
+    if (user || !group) return typing;
+
+    const names = state.typingUsers.map(typingUser => typingUser.getName());
+    if (names.length === 0) {
+      const senderName = state.typingIndicator.getSender().getName();
+      return senderName
+        ? fillTemplate(getLocalizedString('typing_indicator_one'), { name: senderName })
+        : typing;
     }
-
-    if (group) {
-      const { typingUsers } = state;
-      if (typingUsers.length === 0) {
-        const sender = state.typingIndicator.getSender();
-        const senderName = sender.getName();
-        if (senderName) {
-          return `${senderName} is typing`;
-        }
-        return 'typing';
-      }
-
-      if (typingUsers.length === 1) {
-        const firstName = typingUsers[0]?.getName() ?? '';
-        return `${firstName} is typing`;
-      }
-
-      if (typingUsers.length === 2) {
-        const firstName = typingUsers[0]?.getName() ?? '';
-        const secondName = typingUsers[1]?.getName() ?? '';
-        return `${firstName} and ${secondName} are typing`;
-      }
-
-      const othersCount = typingUsers.length - 1;
-      const firstName = typingUsers[0]?.getName() ?? '';
-      return `${firstName} and ${othersCount.toString()} others are typing`;
+    if (names.length === 1) {
+      return fillTemplate(getLocalizedString('typing_indicator_one'), { name: names[0] ?? '' });
     }
-
-    return 'typing';
+    if (names.length === 2) {
+      return fillTemplate(getLocalizedString('typing_indicator_two'), {
+        first: names[0] ?? '',
+        second: names[1] ?? '',
+      });
+    }
+    return fillTemplate(getLocalizedString('typing_indicator_others'), {
+      name: names[0] ?? '',
+      count: formatLocaleNumber(names.length - 1, dateLocaleLanguage),
+    });
   })();
 
   return {

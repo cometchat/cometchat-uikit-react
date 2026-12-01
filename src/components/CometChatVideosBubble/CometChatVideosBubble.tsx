@@ -10,6 +10,11 @@ import { getBubbleAlignment } from '../../utils/getBubbleAlignment';
 import { getReceiptStatus } from '../../utils/MessageReceiptUtils';
 import { useLoggedInUser } from '../../hooks/useLoggedInUser';
 import { useLocale } from '../../context/locale/LocaleContext';
+import {
+  formatLocaleDateTime,
+  formatLocaleNumber,
+  localizeDigits,
+} from '../../resources/CometChatLocalize/dateFormat.utils';
 import { useVideoMeta } from '../../hooks/useVideoMeta';
 import {
   extractVideoAttachments,
@@ -17,6 +22,10 @@ import {
   determineLayout,
 } from './CometChatVideosBubble.utils';
 import unsupportedIcon from '../../assets/unsupported.svg';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import { useCachedMedia, useQueuedFilePreviews } from '../../utils/offline/media';
 import { OfflineMediaUnavailable } from '../../utils/offline/OfflineMediaUnavailable';
 import './CometChatVideosBubble.css';
@@ -79,7 +88,7 @@ const VideoTile: React.FC<VideoTileProps> = ({
   ariaLabel,
   isPending,
 }) => {
-  const { getLocalizedString } = useLocale();
+  const { getLocalizedString, dateLocaleLanguage } = useLocale();
   // Probe the URL to confirm it's a real, playable video (not an audio file, an
   // image, or a broken link) and to read its duration. Re-probe once the message
   // is confirmed (isPending → false), since a just-uploaded CDN URL can fail the
@@ -187,7 +196,7 @@ const VideoTile: React.FC<VideoTileProps> = ({
       <div className="cometchat-videos-bubble__play-icon" aria-hidden="true" />
       {formatDuration(displayDuration) && (
         <span className="cometchat-videos-bubble__duration" aria-hidden="true">
-          {formatDuration(displayDuration)}
+          {localizeDigits(formatDuration(displayDuration) ?? '', dateLocaleLanguage)}
         </span>
       )}
     </div>
@@ -210,12 +219,14 @@ export const CometChatVideosBubble: React.FC<CometChatVideosBubbleProps> = ({
   textFormatters = [],
   className,
   onVideoClicked,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const [showViewer, setShowViewer] = useState(false);
   const [viewerStartIndex, setViewerStartIndex] = useState(0);
 
   const loggedInUser = useLoggedInUser();
-  const { getLocalizedString } = useLocale();
+  const { getLocalizedString, dateLocaleLanguage, timezone } = useLocale();
 
   // Self-extract everything message-derived.
   // Offline support: the SDK's cached copy when it has one (object URLs are
@@ -361,8 +372,10 @@ export const CometChatVideosBubble: React.FC<CometChatVideosBubbleProps> = ({
         }
       >
         <div className="cometchat-videos-bubble__overflow-overlay">
-          <span className="cometchat-videos-bubble__overflow-text" aria-hidden="true">
-            +{overflowCount}
+          {/* dir="ltr": "+2" keeps the plus in front in a right-to-left layout (RTL); the number is
+              in the locale's digits ("+٢" in Arabic), like the dates. */}
+          <span className="cometchat-videos-bubble__overflow-text" dir="ltr" aria-hidden="true">
+            +{formatLocaleNumber(overflowCount, dateLocaleLanguage)}
           </span>
         </div>
       </div>
@@ -422,39 +435,45 @@ export const CometChatVideosBubble: React.FC<CometChatVideosBubbleProps> = ({
   };
 
   return (
-    <div className={rootClasses}>
-      {/* Offline support: "Available when online" while offline with no cached copy. */}
-      {media.unavailable && <OfflineMediaUnavailable onDownload={media.download} />}
-      {renderContent()}
+    <CometChatLayoutDirectionScope direction={dir}>
+      <div dir={dir} className={rootClasses}>
+        {/* Offline support: "Available when online" while offline with no cached copy. */}
+        {media.unavailable && <OfflineMediaUnavailable onDownload={media.download} />}
+        {renderContent()}
 
-      {/* Caption rendered via CometChatTextBubble */}
-      {caption && (
-        <div className="cometchat-videos-bubble__caption">
-          <CometChatTextBubble
-            text={caption}
-            isSentByMe={isSentByMe}
-            textFormatters={textFormatters}
-            message={message}
-          />
-        </div>
-      )}
+        {/* Caption rendered via CometChatTextBubble */}
+        {caption && (
+          <div className="cometchat-videos-bubble__caption">
+            <CometChatTextBubble
+              text={caption}
+              isSentByMe={isSentByMe}
+              textFormatters={textFormatters}
+              message={message}
+            />
+          </div>
+        )}
 
-      {/* Fullscreen Video Viewer (lazy-loaded) */}
-      {showViewer && (
-        <Suspense fallback={null}>
-          <LazyCometChatFullScreenViewer
-            onClose={handleCloseViewer}
-            attachments={viewerAttachments}
-            startIndex={viewerStartIndex}
-            senderName={senderName}
-            senderAvatar={message.getSender().getAvatar() || undefined}
-            sentAt={new Date(message.getSentAt() * 1000).toLocaleString()}
-            onDownload={handleDownload}
-            mediaType="video"
-          />
-        </Suspense>
-      )}
-    </div>
+        {/* Fullscreen Video Viewer (lazy-loaded) */}
+        {showViewer && (
+          <Suspense fallback={null}>
+            <LazyCometChatFullScreenViewer
+              onClose={handleCloseViewer}
+              attachments={viewerAttachments}
+              startIndex={viewerStartIndex}
+              senderName={senderName}
+              senderAvatar={message.getSender().getAvatar() || undefined}
+              // In the kit's locale and timezone, like the kit's other dates (not the browser's).
+              sentAt={formatLocaleDateTime(message.getSentAt(), {
+                locale: dateLocaleLanguage,
+                timezone,
+              })}
+              onDownload={handleDownload}
+              mediaType="video"
+            />
+          </Suspense>
+        )}
+      </div>
+    </CometChatLayoutDirectionScope>
   );
 };
 

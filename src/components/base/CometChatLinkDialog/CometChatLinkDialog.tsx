@@ -3,6 +3,7 @@ import type { CometChatLinkDialogProps } from './CometChatLinkDialog.types';
 import { CometChatButton } from '../CometChatButton';
 import { useLocale } from '../../../context/locale/LocaleContext';
 import { useCometChatFrameContext } from '../../../context/CometChatFrameContext';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatLinkDialog.css';
 
 /**
@@ -46,6 +47,7 @@ export const CometChatLinkDialog = forwardRef<HTMLDivElement, CometChatLinkDialo
     },
     ref
   ) => {
+    const dir = useCometChatBaseLayoutDirection();
     const titleId = useId();
     const errorId = useId();
     const { getLocalizedString } = useLocale();
@@ -208,6 +210,7 @@ export const CometChatLinkDialog = forwardRef<HTMLDivElement, CometChatLinkDialo
           }
         }}
         className={rootClass}
+        dir={dir}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -251,6 +254,9 @@ export const CometChatLinkDialog = forwardRef<HTMLDivElement, CometChatLinkDialo
               ref={urlInputRef}
               id="link-url-input"
               type="text"
+              // A URL reads left to right in any layout; in a right-to-left one its placeholder
+              // would otherwise show as "/https://www.cometchat.com".
+              dir="ltr"
               className={'cometchat-link-dialog__input'}
               autoComplete="off"
               value={url}

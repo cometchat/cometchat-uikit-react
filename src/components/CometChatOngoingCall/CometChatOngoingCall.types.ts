@@ -69,4 +69,10 @@ export interface CometChatOngoingCallProps {
   onError?: ((error: CometChat.CometChatException) => void) | null;
   /** Optional className for the container. */
   className?: string;
+  /**
+   * Layout direction for this component's overlay. Overrides the global setting
+   * (`UIKitSettingsBuilder.setLayoutDirection()`). Unset: inherit. The call screen inside it is
+   * the Calls SDK's own UI and always stays left to right.
+   */
+  layoutDirection?: 'ltr' | 'rtl';
 }

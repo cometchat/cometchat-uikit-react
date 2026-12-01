@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockCometChat } from '../../../testing/mock-sdk';
+import { covers } from '../../../testing/covers';
 
 vi.mock('@cometchat/chat-sdk-javascript', () => ({ CometChat: mockCometChat }));
 
@@ -147,6 +148,37 @@ describe('CometChatSearch', () => {
       expect(screen.getByTestId('search-filter-links')).toBeInTheDocument();
       expect(screen.getByTestId('search-filter-groups')).toBeInTheDocument();
       expect(screen.getByTestId('search-filter-unread')).toBeInTheDocument();
+    });
+
+    // RTL (RE2.1): the videocam and the chat bubble are directional icons, so those chips mirror;
+    // the others (headphones, document, people, photo, link, two bubbles) stay as drawn.
+    it('mirrors the videos, unread and conversations chip icons, and only those', () => {
+      render(
+        <CometChatSearch
+          searchFilters={[
+            'conversations',
+            'messages',
+            'unread',
+            'groups',
+            'photos',
+            'videos',
+            'links',
+            'files',
+            'audio',
+          ]}
+        />
+      );
+      const mirrored = (filter: string) =>
+        screen
+          .getByTestId(`search-filter-${filter}`)
+          .querySelector('.cometchat-search__body-filter-icon')
+          ?.classList.contains('cometchat-icon--mirror');
+      for (const filter of ['videos', 'unread', 'conversations']) {
+        expect(mirrored(filter), filter).toBe(true);
+      }
+      for (const filter of ['messages', 'groups', 'photos', 'links', 'files', 'audio']) {
+        expect(mirrored(filter), filter).toBe(false);
+      }
     });
 
     it('renders the back button by default', () => {
@@ -401,5 +433,21 @@ describe('CometChatSearch', () => {
       const photosFilter = screen.getByTestId('search-filter-photos');
       expect(photosFilter).toHaveAttribute('aria-pressed', 'true');
     });
+  });
+});
+
+describe('layoutDirection', () => {
+  it('writes the prop as dir on the root, and no dir when unset', () => {
+    covers('CometChatSearch.layoutDirection', 'ltr', 'rtl', 'default');
+    const view = render(<CometChatSearch layoutDirection="rtl" />);
+    expect(document.querySelector('.cometchat-search')).toHaveAttribute('dir', 'rtl');
+    view.unmount();
+
+    const ltr = render(<CometChatSearch layoutDirection="ltr" />);
+    expect(document.querySelector('.cometchat-search')).toHaveAttribute('dir', 'ltr');
+    ltr.unmount();
+
+    render(<CometChatSearch />);
+    expect(document.querySelector('.cometchat-search')).not.toHaveAttribute('dir');
   });
 });

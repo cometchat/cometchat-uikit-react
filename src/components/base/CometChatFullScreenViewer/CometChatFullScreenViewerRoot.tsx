@@ -11,7 +11,9 @@ import { CometChatFullScreenViewerNavigation } from './CometChatFullScreenViewer
 import { useCometChatFrameContext } from '../../../context/CometChatFrameContext';
 import { useOverlayContainer } from '../../../context/OverlayContainerContext';
 import { useLocale } from '../../../context/locale/LocaleContext';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatFullScreenViewer.css';
+import { logicalArrowKey } from '../../../utils/layoutDirection';
 
 /**
  * Root overlay for the fullscreen viewer. Provides context, manages gallery state,
@@ -36,6 +38,7 @@ export const CometChatFullScreenViewerRoot: React.FC<CometChatFullScreenViewerRo
   children,
   className,
 }) => {
+  const dir = useCometChatBaseLayoutDirection(true);
   const containerRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const IframeContext = useCometChatFrameContext();
@@ -123,12 +126,14 @@ export const CometChatFullScreenViewerRoot: React.FC<CometChatFullScreenViewerRo
         const isFocusedOnMedia = activeTag === 'VIDEO' || activeTag === 'AUDIO';
 
         if (!isFocusedOnMedia) {
-          if (event.key === 'ArrowLeft') {
+          // In a right-to-left layout the next item is to the left.
+          const key = logicalArrowKey(event.key, event.currentTarget);
+          if (key === 'ArrowLeft') {
             event.preventDefault();
             navigatePrev();
             return;
           }
-          if (event.key === 'ArrowRight') {
+          if (key === 'ArrowRight') {
             event.preventDefault();
             navigateNext();
             return;
@@ -227,6 +232,7 @@ export const CometChatFullScreenViewerRoot: React.FC<CometChatFullScreenViewerRo
         aria-label={getAriaLabel(currentMediaType, getLocalizedString)}
         tabIndex={-1}
         onKeyDown={handleKeyDown}
+        dir={dir}
       >
         {children ?? (
           <>

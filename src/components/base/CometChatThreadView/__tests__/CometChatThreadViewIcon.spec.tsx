@@ -45,3 +45,25 @@ describe('CometChatThreadViewIcon', () => {
     expect(icon).toHaveAttribute('aria-hidden', 'true');
   });
 });
+
+describe('CometChatThreadViewIcon in RTL (RE2.1)', () => {
+  it('marks the default reply-in-thread arrow to mirror', () => {
+    render(
+      <CometChatThreadView.Root replyCount={1} onClick={() => {}}>
+        <CometChatThreadView.Icon />
+      </CometChatThreadView.Root>
+    );
+    const icon = screen.getByRole('button').querySelector('.cometchat-thread-view__icon');
+    expect(icon).toHaveClass('cometchat-icon--mirror');
+  });
+
+  it("leaves an app's own icon as drawn", () => {
+    render(
+      <CometChatThreadView.Root replyCount={1} onClick={() => {}}>
+        <CometChatThreadView.Icon iconURL="https://example.com/icon.svg" />
+      </CometChatThreadView.Root>
+    );
+    const icon = screen.getByRole('button').querySelector('.cometchat-thread-view__icon');
+    expect(icon).not.toHaveClass('cometchat-icon--mirror');
+  });
+});

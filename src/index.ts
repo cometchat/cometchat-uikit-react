@@ -9,6 +9,7 @@ import './styles/index.css';
 // CometChatUIKit (main entry point)
 export { CometChatUIKit, UIKitSettingsBuilder, UIKitSettings } from './CometChatUIKit';
 export type { CometChatPresenceSubscription, CometChatOfflineConfig } from './CometChatUIKit';
+export type { CometChatLayoutDirection } from './utils/layoutDirection';
 export { VERSION } from './version';
 
 // Root Provider

@@ -14,6 +14,7 @@ export const CometChatVoiceNoteBubble: React.FC<CometChatVoiceNoteBubbleProps> =
   alignment,
   textFormatters = [],
   className,
+  layoutDirection,
 }) => {
   return (
     <CometChatAudioBubble
@@ -21,6 +22,7 @@ export const CometChatVoiceNoteBubble: React.FC<CometChatVoiceNoteBubbleProps> =
       alignment={alignment}
       textFormatters={textFormatters}
       className={className}
+      layoutDirection={layoutDirection}
     />
   );
 };

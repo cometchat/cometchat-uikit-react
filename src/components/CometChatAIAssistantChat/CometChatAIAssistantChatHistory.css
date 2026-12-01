@@ -73,7 +73,7 @@
   border: none;
   border-bottom: 1px solid var(--cometchat-border-color-light, #e8e8e8);
   cursor: pointer;
-  text-align: left;
+  text-align: start;
   box-sizing: border-box;
 }
 

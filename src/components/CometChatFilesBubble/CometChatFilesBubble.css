@@ -44,7 +44,8 @@
   min-width: var(--cometchat-file-bubble-card-min-width, 280px);
   height: 64px;
   box-sizing: border-box;
-  padding: 0 14px 0 10px;
+  padding-block: 0;
+  padding-inline: 10px 14px;
   border-radius: var(--cometchat-radius-2, 8px);
   background: transparent;
 }
@@ -99,6 +100,17 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* The name takes its direction from its own text, so a long English name in a right-to-left
+   bubble keeps its start and is cut at its end with "…"; it stays on the layout's start side
+   (index.css), not its own text's.
+   Right-to-left only, and with zero specificity: in a left-to-right layout the name is as it
+   was before RTL support, so an app's own text-align on the list or its container still
+   reaches it, and an app's rule on this class always wins (RTL). */
+:where(.cometchat-files-bubble__card-name:dir(rtl)) {
+  unicode-bidi: plaintext;
+  text-align: var(--cometchat-layout-start, start);
 }
 
 .cometchat-message-bubble-incoming .cometchat-files-bubble__card-name {
@@ -158,7 +170,7 @@
 /* Chevron icon inside toggle */
 .cometchat-files-bubble__toggle-icon {
   flex-shrink: 0;
-  margin-left: 4px;
+  margin-inline-start: 4px;
   transition: transform 0.2s ease;
 }
 

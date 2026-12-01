@@ -25,11 +25,16 @@ import type {
 } from './CometChatPollBubble.types';
 import { extractPollData, processPollOptions } from './polls.utils';
 import { POLLS_CONSTANTS } from '../../constants/CometChatExtensionConstants';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import './CometChatPollBubble.css';
 import { useLocale } from '../../hooks/useLocale';
 import { useLoggedInUser } from '../../hooks/useLoggedInUser';
 import { getBubbleAlignment } from '../../utils/getBubbleAlignment';
 import { fillTemplate } from '../../utils/fillTemplate';
+import { formatLocaleNumber } from '../../resources/CometChatLocalize/dateFormat.utils';
 
 export const CometChatPollBubble: React.FC<CometChatPollBubbleProps> = ({
   message,
@@ -38,8 +43,10 @@ export const CometChatPollBubble: React.FC<CometChatPollBubbleProps> = ({
   onVoteSubmit,
   onVoteError,
   className,
+  layoutDirection,
 }) => {
-  const { getLocalizedString } = useLocale();
+  const dir = useCometChatLayoutDirection(layoutDirection);
+  const { getLocalizedString, dateLocaleLanguage } = useLocale();
   const loggedInUser = useLoggedInUser();
   const isOutgoing = (alignment ?? getBubbleAlignment(message, loggedInUser)) === 'right';
   const loggedInUserUid = loggedInUser?.getUid();
@@ -172,117 +179,128 @@ export const CometChatPollBubble: React.FC<CometChatPollBubbleProps> = ({
   const rootClasses = ['cometchat-poll-bubble', variantClass, className].filter(Boolean).join(' ');
 
   return (
-    <div
-      className={rootClasses}
-      role="group"
-      aria-label={fillTemplate(getLocalizedString('accessibility_poll_question'), { question: pollData.question })}
-    >
-      {/* Question */}
-      <div className={'cometchat-poll-bubble__question'}>{pollData.question}</div>
-
-      {/* Options */}
-      <ul
-        className={'cometchat-poll-bubble__options'}
-        role="radiogroup"
-        aria-label={getLocalizedString('accessibility_poll_options')}
+    <CometChatLayoutDirectionScope direction={dir}>
+      <div
+        className={rootClasses}
+        role="group"
+        aria-label={fillTemplate(getLocalizedString('accessibility_poll_question'), { question: pollData.question })}
+        dir={dir}
       >
-        {pollOptions.map(option => (
-          <li
-            key={option.id}
-            className={'cometchat-poll-bubble__option'}
-            role="radio"
-            aria-checked={option.selectedByLoggedInUser}
-            aria-label={`${option.text}, ${fillTemplate(getLocalizedString('accessibility_vote_count'), { count: String(option.count) })}, ${option.percent}`}
-            tabIndex={disableInteraction ? -1 : 0}
-            onClick={() => {
-              handleOptionClick(option);
-            }}
-            onKeyDown={e => {
-              handleOptionKeyDown(e, option);
-            }}
-          >
-            {/* Radio circle */}
-            <div className={'cometchat-poll-bubble__option-radio'} aria-hidden="true">
-              <div
-                className={[
-                  'cometchat-poll-bubble__option-radio-circle',
-                  option.selectedByLoggedInUser
-                    ? 'cometchat-poll-bubble__option-radio-circle--selected'
-                    : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
-              />
-            </div>
+        {/* Question */}
+        {/* <bdi>: the question and options are the sender's own text. Each keeps its own order
+            ("Lunch on Friday?") while the poll stays aligned to the layout's start (RTL). */}
+        <div className={'cometchat-poll-bubble__question'}>
+          <bdi>{pollData.question}</bdi>
+        </div>
 
-            {/* Body */}
-            <div className={'cometchat-poll-bubble__option-body'}>
-              {/* Content row: text + tail */}
-              <div className={'cometchat-poll-bubble__option-content'}>
-                <div className={'cometchat-poll-bubble__option-text'}>{option.text}</div>
-                <div className={'cometchat-poll-bubble__option-tail'} aria-hidden="true">
-                  {/* Voter avatars */}
-                  {option.voters.length > 0 && (
-                    <div className={'cometchat-poll-bubble__option-avatars'}>
-                      {option.voters.map((voter, index) => {
-                        const isLast = index === option.voters.length - 1;
-                        return (
-                          <div
-                            key={index}
-                            className={[
-                              'cometchat-poll-bubble__option-avatar',
-                              isLast ? 'cometchat-poll-bubble__option-avatar--last' : '',
-                            ]
-                              .filter(Boolean)
-                              .join(' ')}
-                            style={{ zIndex: index }}
-                          >
-                            {voter.avatar ? (
-                              <img
-                                src={voter.avatar}
-                                alt={voter.name}
-                                loading="lazy"
-                                decoding="async"
-                              />
-                            ) : (
-                              <span className={'cometchat-poll-bubble__option-avatar-initials'}>
-                                {voter.name.charAt(0).toUpperCase()}
-                              </span>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                  {/* Vote count */}
-                  <div className={'cometchat-poll-bubble__option-count'}>{option.count}</div>
-                </div>
-              </div>
-
-              {/* Progress bar */}
-              <div
-                className={'cometchat-poll-bubble__option-progress'}
-                role="progressbar"
-                aria-valuenow={parseInt(option.percent)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label={fillTemplate(getLocalizedString('accessibility_of_votes'), { percent: option.percent })}
-              >
+        {/* Options */}
+        <ul
+          className={'cometchat-poll-bubble__options'}
+          role="radiogroup"
+          aria-label={getLocalizedString('accessibility_poll_options')}
+        >
+          {pollOptions.map(option => (
+            <li
+              key={option.id}
+              className={'cometchat-poll-bubble__option'}
+              role="radio"
+              aria-checked={option.selectedByLoggedInUser}
+              aria-label={`${option.text}, ${fillTemplate(getLocalizedString('accessibility_vote_count'), { count: String(option.count) })}, ${option.percent}`}
+              tabIndex={disableInteraction ? -1 : 0}
+              onClick={() => {
+                handleOptionClick(option);
+              }}
+              onKeyDown={e => {
+                handleOptionKeyDown(e, option);
+              }}
+            >
+              {/* Radio circle */}
+              <div className={'cometchat-poll-bubble__option-radio'} aria-hidden="true">
                 <div
-                  className={'cometchat-poll-bubble__option-progress-bar'}
-                  style={{ width: option.percent }}
+                  className={[
+                    'cometchat-poll-bubble__option-radio-circle',
+                    option.selectedByLoggedInUser
+                      ? 'cometchat-poll-bubble__option-radio-circle--selected'
+                      : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
                 />
               </div>
-            </div>
-          </li>
-        ))}
-      </ul>
 
-      {/* Screen reader announcement */}
-      <div aria-live="polite" aria-atomic="true" className={'cometchat-poll-bubble__sr-only'}>
-        {announcement}
+              {/* Body */}
+              <div className={'cometchat-poll-bubble__option-body'}>
+                {/* Content row: text + tail */}
+                <div className={'cometchat-poll-bubble__option-content'}>
+                  <div className={'cometchat-poll-bubble__option-text'}>
+                    <bdi>{option.text}</bdi>
+                  </div>
+                  <div className={'cometchat-poll-bubble__option-tail'} aria-hidden="true">
+                    {/* Voter avatars */}
+                    {option.voters.length > 0 && (
+                      <div className={'cometchat-poll-bubble__option-avatars'}>
+                        {option.voters.map((voter, index) => {
+                          const isLast = index === option.voters.length - 1;
+                          return (
+                            <div
+                              key={index}
+                              className={[
+                                'cometchat-poll-bubble__option-avatar',
+                                isLast ? 'cometchat-poll-bubble__option-avatar--last' : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' ')}
+                              style={{ zIndex: index }}
+                            >
+                              {voter.avatar ? (
+                                <img
+                                  src={voter.avatar}
+                                  alt={voter.name}
+                                  loading="lazy"
+                                  decoding="async"
+                                />
+                              ) : (
+                                <span className={'cometchat-poll-bubble__option-avatar-initials'}>
+                                  {voter.name.charAt(0).toUpperCase()}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {/* Vote count, in the locale's digits ("٣" in Arabic), like the dates */}
+                    <div className={'cometchat-poll-bubble__option-count'}>
+                      {formatLocaleNumber(option.count, dateLocaleLanguage)}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Progress bar */}
+                <div
+                  className={'cometchat-poll-bubble__option-progress'}
+                  role="progressbar"
+                  aria-valuenow={parseInt(option.percent)}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label={fillTemplate(getLocalizedString('accessibility_of_votes'), { percent: option.percent })}
+                >
+                  <div
+                    className={'cometchat-poll-bubble__option-progress-bar'}
+                    style={{ width: option.percent }}
+                  />
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        {/* Screen reader announcement */}
+        <div aria-live="polite" aria-atomic="true" className={'cometchat-poll-bubble__sr-only'}>
+          {announcement}
+        </div>
       </div>
-    </div>
+    </CometChatLayoutDirectionScope>
   );
 };
 

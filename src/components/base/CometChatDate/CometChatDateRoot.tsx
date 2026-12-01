@@ -3,6 +3,7 @@ import { CometChatDateContext } from './CometChatDate.context';
 import { useCometChatDate } from './useCometChatDate';
 import { useLocale } from '../../../context/locale/LocaleContext';
 import { dateLiteral } from '../../../resources/CometChatLocalize/dateFormat.utils';
+import { useCometChatBaseLayoutDirection } from '../../../context/LayoutDirectionContext';
 import './CometChatDate.css';
 
 export function CometChatDateRoot({
@@ -13,6 +14,7 @@ export function CometChatDateRoot({
   className,
   children,
 }: CometChatDateRootProps) {
+  const dir = useCometChatBaseLayoutDirection();
   const { calendarObject, timezone, dateLocaleLanguage, getLocalizedString } = useLocale();
 
   // Use component-level formatConfig if provided; otherwise fall back to global calendarObject from context.
@@ -47,6 +49,7 @@ export function CometChatDateRoot({
         aria-label={fullDateLabel}
         title={fullDateLabel}
         data-variant={variant}
+        dir={dir}
       >
         {children ?? <span className={'cometchat-date__text'}>{formattedDate}</span>}
       </time>

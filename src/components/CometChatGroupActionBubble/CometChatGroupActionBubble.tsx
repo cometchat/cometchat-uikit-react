@@ -3,6 +3,10 @@ import type { CometChatGroupActionBubbleProps } from './CometChatGroupActionBubb
 import { CometChatActionBubble } from '../base/CometChatActionBubble/CometChatActionBubble';
 import { getActionMessageText } from '../../plugins/core/shared/CometChatActionMessageUtils';
 import { useLocale } from '../../hooks/useLocale';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 
 /**
  * CometChatGroupActionBubble — renders a group action system message
@@ -14,11 +18,17 @@ import { useLocale } from '../../hooks/useLocale';
 export const CometChatGroupActionBubble: React.FC<CometChatGroupActionBubbleProps> = ({
   message,
   className,
+  layoutDirection,
 }) => {
+  const dir = useCometChatLayoutDirection(layoutDirection);
   const { getLocalizedString } = useLocale();
   const messageText = getActionMessageText(message, getLocalizedString);
 
-  return <CometChatActionBubble messageText={messageText} className={className} />;
+  return (
+    <CometChatLayoutDirectionScope direction={dir}>
+      <CometChatActionBubble messageText={messageText} className={className} dir={dir} />
+    </CometChatLayoutDirectionScope>
+  );
 };
 
 CometChatGroupActionBubble.displayName = 'CometChatGroupActionBubble';

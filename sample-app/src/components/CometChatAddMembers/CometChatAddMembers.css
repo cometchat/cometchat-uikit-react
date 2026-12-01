@@ -106,3 +106,8 @@
   background: var(--cometchat-background-color-04, #E8E8E8);
   pointer-events: none;
 }
+
+/* A back arrow points the other way in a right-to-left layout. */
+.cometchat-add-members__back-icon:dir(rtl) {
+  transform: scaleX(-1);
+}

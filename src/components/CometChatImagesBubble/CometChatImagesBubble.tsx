@@ -11,11 +11,19 @@ import { getReceiptStatus } from '../../utils/MessageReceiptUtils';
 import { useLoggedInUser } from '../../hooks/useLoggedInUser';
 import { useLocale } from '../../context/locale/LocaleContext';
 import {
+  formatLocaleDateTime,
+  formatLocaleNumber,
+} from '../../resources/CometChatLocalize/dateFormat.utils';
+import {
   extractImageAttachments,
   extractCaption,
   determineLayout,
 } from './CometChatImagesBubble.utils';
 import unsupportedIcon from '../../assets/unsupported.svg';
+import {
+  CometChatLayoutDirectionScope,
+  useCometChatLayoutDirection,
+} from '../../context/LayoutDirectionContext';
 import { useCachedMedia, useQueuedFilePreviews } from '../../utils/offline/media';
 import { OfflineMediaUnavailable } from '../../utils/offline/OfflineMediaUnavailable';
 import './CometChatImagesBubble.css';
@@ -157,8 +165,10 @@ export const CometChatImagesBubble: React.FC<CometChatImagesBubbleProps> = ({
   className,
   placeholderImage,
   onImageClicked,
+  layoutDirection,
 }) => {
-  const { getLocalizedString } = useLocale();
+  const dir = useCometChatLayoutDirection(layoutDirection);
+  const { getLocalizedString, dateLocaleLanguage, timezone } = useLocale();
   const [showGalleryViewer, setShowGalleryViewer] = useState(false);
   const [galleryStartIndex, setGalleryStartIndex] = useState(0);
 
@@ -327,8 +337,10 @@ export const CometChatImagesBubble: React.FC<CometChatImagesBubbleProps> = ({
         style={{ backgroundImage: `url(${fourthAttachment.url})` }}
       >
         <div className={'cometchat-images-bubble__overflow-overlay'}>
-          <span className={'cometchat-images-bubble__overflow-text'} aria-hidden="true">
-            +{overflowCount}
+          {/* dir="ltr": "+2" keeps the plus in front in a right-to-left layout (RTL); the number is
+              in the locale's digits ("+٢" in Arabic), like the dates. */}
+          <span className={'cometchat-images-bubble__overflow-text'} dir="ltr" aria-hidden="true">
+            +{formatLocaleNumber(overflowCount, dateLocaleLanguage)}
           </span>
         </div>
       </div>
@@ -400,39 +412,45 @@ export const CometChatImagesBubble: React.FC<CometChatImagesBubbleProps> = ({
   };
 
   return (
-    <div className={rootClasses}>
-      {/* Offline support: "Available when online" while offline with no cached copy. */}
-      {media.unavailable && <OfflineMediaUnavailable onDownload={media.download} />}
-      {renderContent()}
+    <CometChatLayoutDirectionScope direction={dir}>
+      <div dir={dir} className={rootClasses}>
+        {/* Offline support: "Available when online" while offline with no cached copy. */}
+        {media.unavailable && <OfflineMediaUnavailable onDownload={media.download} />}
+        {renderContent()}
 
-      {/* Caption rendered via CometChatTextBubble */}
-      {caption && (
-        <div className={'cometchat-images-bubble__caption'}>
-          <CometChatTextBubble
-            text={caption}
-            isSentByMe={isSentByMe}
-            textFormatters={textFormatters}
-            message={message}
-          />
-        </div>
-      )}
+        {/* Caption rendered via CometChatTextBubble */}
+        {caption && (
+          <div className={'cometchat-images-bubble__caption'}>
+            <CometChatTextBubble
+              text={caption}
+              isSentByMe={isSentByMe}
+              textFormatters={textFormatters}
+              message={message}
+            />
+          </div>
+        )}
 
-      {/* Fullscreen Gallery Viewer (lazy-loaded) */}
-      {showGalleryViewer && (
-        <Suspense fallback={null}>
-          <LazyCometChatFullScreenViewer
-            onClose={handleCloseViewer}
-            attachments={viewerAttachments}
-            startIndex={galleryStartIndex}
-            senderName={senderName}
-            senderAvatar={message.getSender().getAvatar() || undefined}
-            sentAt={new Date(message.getSentAt() * 1000).toLocaleString()}
-            onDownload={handleDownload}
-            mediaType="image"
-          />
-        </Suspense>
-      )}
-    </div>
+        {/* Fullscreen Gallery Viewer (lazy-loaded) */}
+        {showGalleryViewer && (
+          <Suspense fallback={null}>
+            <LazyCometChatFullScreenViewer
+              onClose={handleCloseViewer}
+              attachments={viewerAttachments}
+              startIndex={galleryStartIndex}
+              senderName={senderName}
+              senderAvatar={message.getSender().getAvatar() || undefined}
+              // In the kit's locale and timezone, like the kit's other dates (not the browser's).
+              sentAt={formatLocaleDateTime(message.getSentAt(), {
+                locale: dateLocaleLanguage,
+                timezone,
+              })}
+              onDownload={handleDownload}
+              mediaType="image"
+            />
+          </Suspense>
+        )}
+      </div>
+    </CometChatLayoutDirectionScope>
   );
 };
 

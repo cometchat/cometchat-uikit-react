@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
 import type { CometChat } from '@cometchat/chat-sdk-javascript';
 import { CometChatFileBubble } from '../CometChatFileBubble';
+import { LocaleProvider } from '../../../context/locale/LocaleProvider';
 import type { CometChatFileBubbleAttachment } from '../CometChatFileBubble.types';
 
 function makeFile(
@@ -69,6 +70,16 @@ describe('CometChatFileBubble', () => {
     render(<CometChatFileBubble message={makeMessage()} alignment="right" />);
     expect(screen.getByText('document.pdf')).toBeInTheDocument();
     expect(screen.getByText('2.34 MB')).toBeInTheDocument();
+  });
+
+  it('shows the size in the UI language: Arabic digits and unit', () => {
+    render(
+      <LocaleProvider locale="ar">
+        <CometChatFileBubble message={makeMessage()} alignment="right" />
+      </LocaleProvider>
+    );
+    expect(screen.getByText('٢٫٣٤ ميغابايت')).toBeInTheDocument();
+    expect(screen.queryByText('2.34 MB')).toBeNull();
   });
 
   it('renders nothing when attachments is empty', () => {
