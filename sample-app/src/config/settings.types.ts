@@ -120,6 +120,15 @@ export interface CallFeatures {
 /** Which selector tabs are available. */
 export type TabName = 'chats' | 'calls' | 'users' | 'groups';
 
+/** The kit's layout direction. Mirrors the UI Kit's `CometChatLayoutDirection`. */
+export type LayoutDirection = 'auto' | 'ltr' | 'rtl';
+
+/**
+ * The app's language: English, Arabic, or `'system'` (the browser's language). The same choices
+ * as the sample app's language picker (`LANGUAGE_OPTIONS`).
+ */
+export type AppLanguage = 'en-us' | 'ar' | 'system';
+
 /** Default conversation kind when the app opens a chat directly. */
 export type ChatType = 'user' | 'group';
 
@@ -132,6 +141,20 @@ export interface LayoutSettings {
   chatType: ChatType;
   /** Use the compact composer layout. */
   compactMessageComposer: boolean;
+  /**
+   * The kit's layout direction. `'auto'` follows the page's own direction (`<html dir>`), so an
+   * app that sets `dir="rtl"` for Arabic gets a right-to-left kit; `'ltr'` and `'rtl'` force it.
+   * Each consumer's shell applies it through `<CometChatProvider layoutDirection>`. Optional, like
+   * `language`, so settings typed before it existed still compile; `resolveSettings` fills in
+   * `'auto'`.
+   */
+  layoutDirection?: LayoutDirection;
+  /**
+   * The app's language. Each consumer's shell passes it to `<CometChatProvider locale>` and lays
+   * its root out in that language's direction, so `layoutDirection: 'auto'` follows the language
+   * (Arabic: right to left). Optional; `resolveSettings` fills in `'en-us'`.
+   */
+  language?: AppLanguage;
 }
 
 /** Brand palette. Light/dark variants are picked by the active theme. */

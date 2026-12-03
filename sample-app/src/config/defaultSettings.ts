@@ -125,6 +125,8 @@ export const defaultSettings: CometChatSettingsInterface = {
     tabs: ['chats', 'calls', 'users', 'groups'],
     chatType: 'user',
     compactMessageComposer: true,
+    layoutDirection: 'auto',
+    language: 'en-us',
   },
   style: {
     theme: 'system',

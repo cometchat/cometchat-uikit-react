@@ -38,9 +38,12 @@ interface KitDirectionContextValue {
   setKitDirection: (direction: CometChatLayoutDirection) => void;
 }
 
-export const KitDirectionContext = createContext<KitDirectionContextValue>({
-  kitDirection: 'auto',
-  setKitDirection: () => {},
-});
+/**
+ * `null` when the shell renders no switch. The sample app's own `App.tsx` provides one; the Chat
+ * Builder and its exported app don't, because there the direction comes from the builder's
+ * `layout.layoutDirection` setting, and the menu hides the switch rather than show one that does
+ * nothing.
+ */
+export const KitDirectionContext = createContext<KitDirectionContextValue | null>(null);
 
 export const useKitDirection = () => useContext(KitDirectionContext);

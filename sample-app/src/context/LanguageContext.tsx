@@ -100,10 +100,10 @@ interface LanguageContextValue {
   setLanguage: (language: string) => void;
 }
 
-export const LanguageContext = createContext<LanguageContextValue>({
-  language: 'en-us',
-  appLanguage: 'en-us',
-  setLanguage: () => {},
-});
+/**
+ * `null` when the shell renders no picker (the Chat Builder and its exported app), so the menu
+ * hides it rather than show one that does nothing.
+ */
+export const LanguageContext = createContext<LanguageContextValue | null>(null);
 
 export const useLanguage = () => useContext(LanguageContext);

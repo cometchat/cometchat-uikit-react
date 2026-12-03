@@ -1,3 +1,14 @@
+# v7.4.1
+
+## New
+- The sample app's settings have two new layout options for apps built with the UI Kit Builder: `layout.layoutDirection` (`'auto'`, `'ltr'` or `'rtl'`, default `'auto'`) and `layout.language` (`'en-us'`, `'ar'` or `'system'`, default `'en-us'`). Both are optional, so settings saved without them load as before.
+
+## Enhancements
+- The sample app's chats header menu shows the Kit direction and Language switches only when the app provides them. The sample app itself still shows both. An app that sets its direction and language from its own settings, such as one exported from the UI Kit Builder, no longer shows two switches that do nothing.
+
+## Fixes
+- Fixed the sample app's home screen throwing while rendering in apps not built with Vite (native ESM, esbuild, Turbopack). It now reads `import.meta.env?.MODE`.
+
 # v7.4.0
 
 ## New

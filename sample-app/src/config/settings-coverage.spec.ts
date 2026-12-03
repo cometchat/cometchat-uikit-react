@@ -38,6 +38,12 @@ const NOT_SAMPLE_APP_CONCERNS = new Set([
   'primaryTextDark',
   'secondaryTextLight',
   'secondaryTextDark',
+  // Applied above the app, like `theme`: each consumer's shell passes it to
+  // `<CometChatProvider layoutDirection>`, which the sample app's own `App.tsx` renders.
+  'layoutDirection',
+  // Applied above the app too: the shell passes it to `<CometChatProvider locale>`. The sample
+  // app has its own language picker instead.
+  'language',
   // No-code widget chrome — consumed by @cometchat/chat-embed only.
   'docked',
   'buttonBackGround',
@@ -234,6 +240,24 @@ describe('resolveSettings', () => {
     expect(core.pinConversation).toBe(false);
     expect(core.threadSubscription).toBe(false);
     expect(core.multipleAttachments).toBe(false);
+  });
+
+  it('keeps a saved layout direction, and follows the page for a variant saved without one', () => {
+    // Variants saved before the setting existed must keep today's behaviour: the kit follows
+    // `<html dir>`, which is left to right unless the app says otherwise.
+    expect(resolveSettings({}).layout.layoutDirection).toBe('auto');
+    expect(resolveSettings({ layout: { withSideBar: false } }).layout.layoutDirection).toBe('auto');
+    expect(defaultSettings.layout.layoutDirection).toBe('auto');
+    expect(resolveSettings({ layout: { layoutDirection: 'rtl' } }).layout.layoutDirection).toBe('rtl');
+  });
+
+  it('keeps a saved language, and stays in English for a variant saved without one', () => {
+    // Variants saved before the setting existed were always shown in English.
+    expect(resolveSettings({}).layout.language).toBe('en-us');
+    expect(resolveSettings({ layout: { layoutDirection: 'rtl' } }).layout.language).toBe('en-us');
+    expect(defaultSettings.layout.language).toBe('en-us');
+    expect(resolveSettings({ layout: { language: 'ar' } }).layout.language).toBe('ar');
+    expect(resolveSettings({ layout: { language: 'system' } }).layout.language).toBe('system');
   });
 
   it('does not mutate the defaults', () => {

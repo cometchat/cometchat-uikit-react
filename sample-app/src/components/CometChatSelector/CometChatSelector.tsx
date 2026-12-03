@@ -65,8 +65,9 @@ export const CometChatSelector = (props: SelectorProps) => {
 
   const { getLocalizedString } = useLocale();
   const featureProps = useFeatureProps();
-  const { kitDirection, setKitDirection } = useKitDirection();
-  const { language, appLanguage, setLanguage } = useLanguage();
+  // Both are null when the shell offers no such switch (the Chat Builder sets the direction itself).
+  const kitDirectionSwitch = useKitDirection();
+  const languagePicker = useLanguage();
 
   // `friendsOnly` restricts the users list to the logged-in user's friends. Built here rather
   // than in the config layer so that layer stays free of the Chat SDK.
@@ -110,39 +111,47 @@ export const CometChatSelector = (props: SelectorProps) => {
 
     // "Kit direction" switch (RTL plan, RE1.3): the kit's own direction, separate from the language.
     // Its icon shows the direction the kit lays out in; "Auto" follows the page, which follows the language.
-    const effectiveKitDirection =
-      kitDirection === 'auto' ? CometChatLocalize.getDirection(appLanguage) : kitDirection;
-    options.push({
-      id: 'kit-direction',
-      title: `${getLocalizedString('kit_direction')}: ${getLocalizedString(`kit_direction_${kitDirection}`)}`,
-      iconURL: effectiveKitDirection === 'rtl' ? textDirectionRtlIcon : textDirectionLtrIcon,
-      onClick: () => {},
-      submenu: KIT_DIRECTIONS.map(direction => ({
-        id: `kit-direction-${direction}`,
-        title: getLocalizedString(`kit_direction_${direction}`),
-        disabled: direction === kitDirection,
-        onClick: () => {
-          setKitDirection(direction);
-        },
-      })),
-    });
+    if (kitDirectionSwitch) {
+      const { kitDirection, setKitDirection } = kitDirectionSwitch;
+      const effectiveKitDirection =
+        kitDirection === 'auto'
+          ? CometChatLocalize.getDirection(languagePicker?.appLanguage ?? 'en-us')
+          : kitDirection;
+      options.push({
+        id: 'kit-direction',
+        title: `${getLocalizedString('kit_direction')}: ${getLocalizedString(`kit_direction_${kitDirection}`)}`,
+        iconURL: effectiveKitDirection === 'rtl' ? textDirectionRtlIcon : textDirectionLtrIcon,
+        onClick: () => {},
+        submenu: KIT_DIRECTIONS.map(direction => ({
+          id: `kit-direction-${direction}`,
+          title: getLocalizedString(`kit_direction_${direction}`),
+          disabled: direction === kitDirection,
+          onClick: () => {
+            setKitDirection(direction);
+          },
+        })),
+      });
+    }
 
     // Language picker (RTL plan, RE6.1): English, Arabic, or the browser's language. Picking Arabic
     // makes the app set `<html dir="rtl">` (App.tsx); the kit direction above stays as it is.
-    options.push({
-      id: 'language',
-      title: `${getLocalizedString('language')}: ${getLanguageOptionName(language, getLocalizedString)}`,
-      iconURL: languageIcon,
-      onClick: () => {},
-      submenu: LANGUAGE_OPTIONS.map(code => ({
-        id: `language-${code}`,
-        title: getLanguageOptionName(code, getLocalizedString),
-        disabled: code === language,
-        onClick: () => {
-          setLanguage(code);
-        },
-      })),
-    });
+    if (languagePicker) {
+      const { language, setLanguage } = languagePicker;
+      options.push({
+        id: 'language',
+        title: `${getLocalizedString('language')}: ${getLanguageOptionName(language, getLocalizedString)}`,
+        iconURL: languageIcon,
+        onClick: () => {},
+        submenu: LANGUAGE_OPTIONS.map(code => ({
+          id: `language-${code}`,
+          title: getLanguageOptionName(code, getLocalizedString),
+          disabled: code === language,
+          onClick: () => {
+            setLanguage(code);
+          },
+        })),
+      });
+    }
 
     options.push({
       id: 'log-out',

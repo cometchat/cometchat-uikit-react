@@ -659,8 +659,10 @@ export const CometChatHome = ({
        from this hook rather than a media query: the hook measures the app container, a media
        query measures the viewport, and an embedded app makes those two different numbers. */
     <div className={`cometchat-root${isMobile ? ' cometchat-root--mobile' : ''}`}>
-      {/* Offline E2E only: records the kit's public send events for the suite. */}
-      {import.meta.env.MODE === 'offline-e2e' && <E2EEventRecorder />}
+      {/* Offline E2E only: records the kit's public send events for the suite. `?.` because
+          `import.meta.env` is Vite's: an app that bundles this file with anything else (native
+          ESM, esbuild, Turbopack) has no `env` there. */}
+      {import.meta.env?.MODE === 'offline-e2e' && <E2EEventRecorder />}
       {/* Kicked/Banned alert modal */}
       <CometChatConfirmDialog.Root
         isOpen={kickedBannedAlert.visible}
