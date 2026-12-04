@@ -104,7 +104,6 @@ export const CometChatMessageListRoot: React.FC<CometChatMessageListRootProps> =
             isAudioOnly={isAudioOnly}
             isDirectCalling={true}
             onCallEnded={() => {
-              CometChat.clearActiveCall();
               setOngoingCallSessionId('');
             }}
           />

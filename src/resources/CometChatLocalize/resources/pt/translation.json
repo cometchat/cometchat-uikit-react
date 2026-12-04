@@ -141,6 +141,7 @@
   "calls_outgoing": "Ligando...",
   "calls_outgoing_call": "Chamada de saída",
   "calls_rejected_call": "Chamada rejeitada",
+  "calls_ringing": "Tocando...",
   "calls_unanswered_call": "Chamada não atendida",
   "cancel": "Cancelar",
   "change_scope_confirm_no": "Cancelar",

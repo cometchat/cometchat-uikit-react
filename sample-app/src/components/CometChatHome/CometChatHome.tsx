@@ -15,6 +15,7 @@ import type {
   CometChatEvent,
 } from '@cometchat/chat-uikit-react';
 import { useAppContext } from '../../context/AppContext';
+import { useCardActionCall } from './useCardActionCall';
 import { CometChatTabs, type TabItem } from '../CometChatSelector/CometChatTabs';
 import { CometChatSelector } from '../CometChatSelector/CometChatSelector';
 import { CometChatMessages } from '../CometChatMessages/CometChatMessages';
@@ -152,6 +153,7 @@ export const CometChatHome = ({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [selectedCallLog, setSelectedCallLog] = useState<any>(undefined);
   const publish = usePublishEvent();
+  const { placeCall: placeCardCall, screens: cardCallScreens } = useCardActionCall();
   const [sidePanel, setSidePanel] = useState<{ visible: boolean; type: 'user' | 'group' }>({
     visible: false,
     type: 'user',
@@ -262,13 +264,14 @@ export const CometChatHome = ({
             });
             break;
           case 'initiateCall': {
-            // Start an audio/video call with the user or group.
-            const receiver = action.uid ?? action.guid;
-            const receiverType = action.guid ? 'group' : 'user';
-            if (receiver) {
-              const call = new CometChat.Call(receiver, action.callType, receiverType);
-              void CometChat.initiateCall(call).then(initiatedCall => {
-                publish({ type: 'ui:call/outgoing', call: initiatedCall as CometChat.Call });
+            // Start an audio/video call with the user or group, through the kit's call flow.
+            if (action.uid) {
+              void CometChat.getUser(action.uid).then(user => {
+                placeCardCall({ user }, action.callType);
+              });
+            } else if (action.guid) {
+              void CometChat.getGroup(action.guid).then(group => {
+                placeCardCall({ group }, action.callType);
               });
             }
             break;
@@ -1002,6 +1005,7 @@ export const CometChatHome = ({
 
       {/* Incoming call listener — renders at root level */}
       <CometChatIncomingCall />
+      {cardCallScreens}
 
       {/* Join password-protected group dialog */}
       {joinGroupInfo.visible && joinGroupInfo.group && (

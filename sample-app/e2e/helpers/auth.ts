@@ -96,8 +96,13 @@ export async function loginToApp(page: Page, uid?: string, options: { fresh?: bo
 
   const origin = new URL(page.url()).origin;
   const state = await page.context().storageState();
-  const entries = state.origins.find(o => o.origin === origin)?.localStorage ?? [];
-  if (entries.length > 0) savedSessions.set(userUid, entries);
+  // The sample's switches (cometchat-sample:*) belong to the test that set them, not to the user.
+  const entries = (state.origins.find(o => o.origin === origin)?.localStorage ?? []).filter(
+    entry => !entry.name.startsWith('cometchat-sample:')
+  );
+  // In session storage mode the user isn't in localStorage, so there is nothing to restore later.
+  const holdsUser = entries.some(entry => entry.name === `${appId}:common_store/user`);
+  if (holdsUser) savedSessions.set(userUid, entries);
 }
 
 /**
@@ -121,7 +126,9 @@ async function restoreSavedSession(page: Page, userUid: string, appId: string): 
   // first frame means realtime would be dead for the whole test, so that counts as a failed restore.
   const socketFrame = new Promise<'ok' | 'unauthorized'>(resolve => {
     page.on('websocket', socket => {
-      if (!/cometchat/i.test(socket.url())) return;
+      // The Chat SDK's socket, e.g. wss://<appId>.websocket-eu.cc-cluster-2.io. Matching on
+      // "cometchat" missed it, so every restore sat out the whole 10 s wait below.
+      if (!/(^|\.)websocket-[a-z]+\./i.test(new URL(socket.url()).hostname)) return;
       socket.once('framereceived', ({ payload }) =>
         resolve(/unauthori[sz]ed/i.test(String(payload)) ? 'unauthorized' : 'ok')
       );

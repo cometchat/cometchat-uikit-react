@@ -13,7 +13,8 @@
  *              └─ LocaleProvider   — localization
  *                 └─ CometChatLayoutDirectionProvider — global layoutDirection (RTL)
  *                    └─ CometChatEventsProvider — SDK listeners + UI events
- *                       └─ {children}
+ *                       └─ CometChatCallHost — draws the call buttons' call screens
+ *                          └─ {children}
  *
  * Usage:
  * ```tsx
@@ -34,6 +35,7 @@ import { GlobalConfigProvider } from './GlobalConfigContext';
 import { CometChatThemeProvider } from './ThemeProvider';
 import { LocaleProvider } from './locale/LocaleProvider';
 import { CometChatEventsProvider } from './CometChatEventsProvider';
+import { CometChatCallHost } from './calls/CometChatCallHost';
 import { CometChatLayoutDirectionProvider } from './LayoutDirectionContext';
 import { CometChatPluginRegistry } from '../plugins/CometChatPluginRegistry';
 import { defaultPlugins } from '../plugins/core';
@@ -70,7 +72,9 @@ export const CometChatProvider: React.FC<CometChatProviderProps> = ({
           <LocaleProvider locale={locale}>
             <CometChatLayoutDirectionProvider layoutDirection={layoutDirection}>
               {isInitialized ? (
-                <CometChatEventsProvider>{children}</CometChatEventsProvider>
+                <CometChatEventsProvider>
+                  <CometChatCallHost>{children}</CometChatCallHost>
+                </CometChatEventsProvider>
               ) : (
                 children
               )}

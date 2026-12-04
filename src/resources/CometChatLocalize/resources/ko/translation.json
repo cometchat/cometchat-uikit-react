@@ -141,6 +141,7 @@
   "calls_outgoing": "통화 중...",
   "calls_outgoing_call": "발신 통화",
   "calls_rejected_call": "통화 거절됨",
+  "calls_ringing": "벨이 울리는 중...",
   "calls_unanswered_call": "응답 없는 통화",
   "cancel": "취소",
   "change_scope_confirm_no": "취소",

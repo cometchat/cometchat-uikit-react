@@ -23,7 +23,7 @@ const hook = vi.hoisted(() => ({
     resetCallState: vi.fn(),
   },
 }));
-vi.mock('../useCometChatCallButtons', () => ({ useCometChatCallButtons: () => hook.state }));
+vi.mock('../useCometChatCallButtons', () => ({ useCallButtonsController: () => hook.state }));
 
 const bob = buildUser({ uid: 'bob', name: 'Bob' }) as unknown as CometChat.User;
 

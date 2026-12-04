@@ -82,6 +82,11 @@ vi.mock('../CometChatEventsProvider', () => ({
     <div data-testid="events-provider">{children}</div>
   ),
 }));
+vi.mock('../calls/CometChatCallHost', () => ({
+  CometChatCallHost: ({ children }: { children: React.ReactNode }) => (
+    <div data-testid="call-host">{children}</div>
+  ),
+}));
 
 import { CometChatProvider } from '../CometChatProvider';
 import { CometChatUIKit } from '../../CometChatUIKit/CometChatUIKit';
@@ -182,6 +187,9 @@ describe('CometChatProvider', () => {
       </CometChatProvider>
     );
     expect(screen.getByTestId('events-provider')).toBeInTheDocument();
+    // The call host sits inside it, around the app, so it hears the UI's call events.
+    expect(screen.getByTestId('events-provider')).toContainElement(screen.getByTestId('call-host'));
+    expect(screen.getByTestId('call-host')).toContainElement(screen.getByTestId('child'));
 
     vi.mocked(CometChatUIKit.isInitialized).mockReturnValue(false);
     rerender(
@@ -190,6 +198,7 @@ describe('CometChatProvider', () => {
       </CometChatProvider>
     );
     expect(screen.queryByTestId('events-provider')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('call-host')).not.toBeInTheDocument();
     // children still rendered directly
     expect(screen.getByTestId('child')).toBeInTheDocument();
   });

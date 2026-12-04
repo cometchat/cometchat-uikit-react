@@ -236,6 +236,29 @@ describe('conversationsReducer', () => {
     });
   });
 
+  describe('PLACE_BY_ACTIVITY', () => {
+    const at = (id: string, sentAt: number) =>
+      Object.assign(createMockConversation(id), {
+        getLastMessage: () => ({ getSentAt: () => sentAt }),
+      }) as unknown as CometChat.Conversation;
+
+    it("places a call's late outcome by its time, not above a newer chat", () => {
+      // The call's chat starts at the bottom, so it has to move, and only to between the two.
+      const stateWithConvs: CometChatConversationsState = {
+        ...initialConversationsState,
+        conversations: [at('newer', 900), at('older', 50), at('call', 10)],
+        fetchState: 'loaded',
+      };
+      const placed = at('call', 500);
+      const state = conversationsReducer(stateWithConvs, {
+        type: 'PLACE_BY_ACTIVITY',
+        conversation: placed,
+      });
+      expect(state.conversations.map(c => c.getConversationId())).toEqual(['newer', 'call', 'older']);
+      expect(state.conversations[1]).toBe(placed);
+    });
+  });
+
   describe('SET_SEARCH_TEXT', () => {
     it('updates search text', () => {
       const state = conversationsReducer(initialConversationsState, {

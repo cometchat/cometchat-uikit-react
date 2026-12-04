@@ -7,6 +7,7 @@ import {
   carryConversationPinForward,
   insertRespectingPinTiers,
   isConversationPinned,
+  placeByLastActivity,
   placeForNewActivity,
   repositionForPinChange,
   sortByPinTier,
@@ -56,6 +57,8 @@ export type CometChatConversationsAction =
   | { type: 'UPDATE_CONVERSATION'; conversation: CometChat.Conversation }
   | { type: 'REMOVE_CONVERSATION'; conversationId: string }
   | { type: 'MOVE_TO_TOP'; conversation: CometChat.Conversation }
+  /** Activity learned late (a call's outcome): placed by its time, not at the top. */
+  | { type: 'PLACE_BY_ACTIVITY'; conversation: CometChat.Conversation }
   /** Pin state changed — re-band the conversation, or ignore it if not listed. */
   | { type: 'CONVERSATION_PIN_CHANGED'; conversation: CometChat.Conversation }
   /** Offline (ON) pin event matched by (type, with) to the listed row `targetId` (UIK-CONV-01). */
@@ -191,7 +194,8 @@ export function conversationsReducer(
       };
     }
 
-    case 'MOVE_TO_TOP': {
+    case 'MOVE_TO_TOP':
+    case 'PLACE_BY_ACTIVITY': {
       // Top of its OWN tier, not of the list: a message in an unpinned chat must
       // not jump above the pinned block.
       //
@@ -212,9 +216,10 @@ export function conversationsReducer(
         carryConversationPinForward(existing, incoming);
       }
 
+      const place = action.type === 'MOVE_TO_TOP' ? placeForNewActivity : placeByLastActivity;
       return {
         ...state,
-        conversations: placeForNewActivity(state.conversations, incoming),
+        conversations: place(state.conversations, incoming),
         fetchState: 'loaded',
       };
     }

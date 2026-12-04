@@ -3,7 +3,7 @@
  * the right reducer action, conversations are fetched where the event only
  * carries a message, and events that must not touch the list are ignored.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 
 const mocks = vi.hoisted(() => ({
@@ -23,6 +23,7 @@ vi.mock('@cometchat/chat-sdk-javascript', () => ({
   CometChat: {
     getConversation: mocks.getConversation,
     CometChatHelper: { getConversationFromMessage: mocks.getConversationFromMessage },
+    RECEIVER_TYPE: { USER: 'user', GROUP: 'group' },
   },
 }));
 
@@ -32,11 +33,14 @@ vi.mock('../CometChatConversationsManager', () => ({
 
 import { useCometChatConversationsEvents } from '../useCometChatConversationsEvents';
 import { CometChatMessageStatus } from '../../../context/CometChatEvents.types';
+import { publishCallEvent, setCallEventsEmitter } from '../../../context/calls/callEvents';
+import { CALL_END_FETCH_DELAYS_MS, announceRingingCallEnded } from '../../../context/calls/callEndSync';
 
 function fakeConversation(id: string, unread = 4, withUid?: string) {
   const c = {
     unread,
     getConversationId: () => id,
+    getUnreadMessageCount: () => c.unread,
     setUnreadMessageCount: (n: number) => {
       c.unread = n;
     },
@@ -48,6 +52,17 @@ function fakeConversation(id: string, unread = 4, withUid?: string) {
 const group = (guid: string) => ({ getGuid: () => guid });
 const user = (uid: string) => ({ getUid: () => uid });
 const message = { id: 'm1' };
+
+/** A call/* event's call as the ringing flow publishes it (see callEvents.ts). */
+function kitPublishedCall(sessionId: string, status = 'rejected'): unknown {
+  let copy: unknown = null;
+  setCallEventsEmitter(event => {
+    copy = (event as { call: unknown }).call;
+  });
+  publishCallEvent('call/rejected', { getSessionId: () => sessionId } as never, status);
+  setCallEventsEmitter(null);
+  return copy;
+}
 
 describe('useCometChatConversationsEvents', () => {
   let dispatch: ReturnType<typeof vi.fn>;
@@ -207,16 +222,53 @@ describe('useCometChatConversationsEvents', () => {
   });
 
   describe('call events', () => {
-    it.each(['ui:call/outgoing', 'ui:call/accepted', 'ui:call/rejected', 'ui:call/ended'])('%s moves the conversation to the top', async type => {
-      const conv = fakeConversation('user_bob');
-      mocks.getConversationFromMessage.mockResolvedValue(conv);
-      emit({ type, call: message });
-      await waitFor(() => expect(dispatch).toHaveBeenCalledWith({ type: 'MOVE_TO_TOP', conversation: conv }));
+    it.each(['ui:call/outgoing', 'ui:call/accepted', 'ui:call/rejected', 'ui:call/ended'])(
+      '%s moves the conversation up unless call activities should not update the list',
+      async type => {
+        const conv = fakeConversation('user_bob');
+        mocks.getConversationFromMessage.mockResolvedValue(conv);
+        mocks.shouldUpdate.mockReturnValueOnce(false);
+        emit({ type, call: message });
+        expect(mocks.getConversationFromMessage).not.toHaveBeenCalled();
+
+        emit({ type, call: message });
+        await waitFor(() => expect(dispatch).toHaveBeenCalledWith({ type: 'MOVE_TO_TOP', conversation: conv }));
+      }
+    );
+
+    it("keeps the listed row's unread count when the user's own call moves it up", async () => {
+      conversations.push(fakeConversation('user_bob', 3));
+      const rebuilt = fakeConversation('user_bob', 0);
+      mocks.getConversationFromMessage.mockResolvedValue(rebuilt);
+      emit({ type: 'ui:call/outgoing', call: { getSender: () => user('me') } });
+      await waitFor(() => expect(dispatch).toHaveBeenCalledWith({ type: 'MOVE_TO_TOP', conversation: rebuilt }));
+      expect(rebuilt.unread).toBe(3);
+    });
+
+    it("adds one to the unread count for someone else's call, and none for the user's own", async () => {
+      conversations.push(fakeConversation('user_bob', 3));
+      const fromBob = fakeConversation('user_bob', 0);
+      mocks.getConversationFromMessage.mockResolvedValueOnce(fromBob);
+      emit({ type: 'call/incoming', call: { getSender: () => user('bob'), getReadAt: () => 0 } });
+      await waitFor(() => expect(dispatch).toHaveBeenCalledWith({ type: 'MOVE_TO_TOP', conversation: fromBob }));
+      expect(fromBob.unread).toBe(4);
+
+      const mine = fakeConversation('user_bob', 0);
+      mocks.getConversationFromMessage.mockResolvedValueOnce(mine);
+      emit({ type: 'call/ended', call: { getSender: () => user('me'), getReadAt: () => 0 } });
+      await waitFor(() => expect(dispatch).toHaveBeenCalledWith({ type: 'MOVE_TO_TOP', conversation: mine }));
+      expect(mine.unread).toBe(3);
     });
 
     it('a local call end without a call object is ignored', () => {
       emit({ type: 'ui:call/ended' });
       expect(mocks.getConversationFromMessage).not.toHaveBeenCalled();
+    });
+
+    it("ignores the ringing flow's own call/* copies: it fetches the conversation when the call ends", () => {
+      emit({ type: 'call/rejected', call: kitPublishedCall('conv-kit-copy') });
+      expect(mocks.getConversationFromMessage).not.toHaveBeenCalled();
+      expect(dispatch).not.toHaveBeenCalled();
     });
 
     it.each(['call/incoming', 'call/accepted', 'call/rejected', 'call/cancelled', 'call/ended'])(
@@ -232,6 +284,49 @@ describe('useCometChatConversationsEvents', () => {
         await waitFor(() => expect(dispatch).toHaveBeenCalledWith({ type: 'MOVE_TO_TOP', conversation: conv }));
       }
     );
+  });
+
+  describe('a ringing-flow call that ended', () => {
+    const endedCall = (sessionId: string) => ({
+      getReceiverType: () => 'user',
+      getSender: () => user('bob'),
+      getReceiver: () => user('me'),
+      getReceiverId: () => 'me',
+      getSessionId: () => sessionId,
+    });
+    const withOutcome = (sessionId: string) => ({
+      ...fakeConversation('user_bob'),
+      getLastMessage: () => ({ getCategory: () => 'call', getSessionId: () => sessionId, getStatus: () => 'ended' }),
+    });
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('fetches the conversation until it shows the call, and places it by its time', async () => {
+      const conv = withOutcome('ended-1');
+      mocks.getConversation.mockResolvedValue(conv);
+
+      announceRingingCallEnded(endedCall('ended-1') as never);
+      await vi.advanceTimersByTimeAsync(CALL_END_FETCH_DELAYS_MS[0]);
+
+      expect(mocks.getConversation).toHaveBeenCalledWith('bob', 'user');
+      expect(dispatch).toHaveBeenCalledWith({ type: 'PLACE_BY_ACTIVITY', conversation: conv });
+      expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'MOVE_TO_TOP' }));
+    });
+
+    it("fetches nothing when call activities don't update conversations", async () => {
+      mocks.shouldUpdate.mockReturnValue(false);
+
+      announceRingingCallEnded(endedCall('ended-2') as never);
+      await vi.advanceTimersByTimeAsync(CALL_END_FETCH_DELAYS_MS.at(-1)! + 1);
+
+      expect(mocks.getConversation).not.toHaveBeenCalled();
+      expect(dispatch).not.toHaveBeenCalled();
+    });
   });
 
   describe('typing', () => {

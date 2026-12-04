@@ -1,9 +1,0 @@
-{
-  "printWidth": 100,
-  "singleQuote": true,
-  "tabWidth": 2,
-  "semi": true,
-  "trailingComma": "es5",
-  "arrowParens": "avoid",
-  "endOfLine": "lf"
-}

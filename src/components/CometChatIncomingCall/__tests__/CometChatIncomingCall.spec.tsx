@@ -26,7 +26,15 @@ vi.mock('@cometchat/chat-sdk-javascript', () => ({
 vi.mock('../../../CometChatUIKit/CometChatUIKit', () => ({
   CometChatUIKit: {
     getLoggedInUser: vi.fn(() => ({ getUid: () => 'me-uid' })),
+    // A call an older app placed on today's flow, answered with the Chat SDK (the ringing flow's
+    // calls are in incomingRingingFlow.spec.tsx).
+    getSettings: vi.fn(() => null),
   },
+}));
+
+// Only the ringing flow draws these; its imports need more of the Chat SDK than is mocked here.
+vi.mock('../../CometChatCallButtons/CometChatCallButtonsScreens', () => ({
+  CometChatCallButtonsScreens: () => null,
 }));
 
 vi.mock('../../base/CometChatAvatar/CometChatAvatar', () => ({
@@ -65,11 +73,15 @@ vi.mock('../../../context/GlobalConfigContext', () => ({
   }),
 }));
 
+/** Strings a test puts in place of the English ones, as another language would. */
+const translated = vi.hoisted(() => ({ strings: {} as Record<string, string> }));
+
 // A test can put other translations over these.
 const translations = vi.hoisted(() => ({ overrides: {} as Record<string, string> }));
 vi.mock('../../../context/locale/LocaleContext', () => ({
   useLocale: () => ({
     getLocalizedString: (key: string) => {
+      if (translated.strings[key]) return translated.strings[key];
       const map: Record<string, string> = {
         accessibility_incoming_call_from: '{type} call from {name}',
         accessibility_incoming_voice_call_from: 'Voice call from {name}',
@@ -128,11 +140,23 @@ function simulateIncomingCall(call?: CometChat.Call) {
 describe('CometChatIncomingCall', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    translated.strings = {};
   });
 
   // ─── Rendering ──────────────────────────────────────────────────
 
   describe('rendering', () => {
+    it('labels the buttons in the user\'s language', () => {
+      translated.strings = { incoming_call_confirm_no: 'Refuser', incoming_call_confirm_yes: 'Accepter' };
+      render(<CometChatIncomingCall />);
+      simulateIncomingCall();
+
+      expect(screen.getByRole('button', { name: 'Refuser' })).toHaveTextContent('Refuser');
+      expect(screen.getByRole('button', { name: 'Accepter' })).toHaveTextContent('Accepter');
+      expect(screen.queryByText('Decline')).not.toBeInTheDocument();
+      expect(screen.queryByText('Accept')).not.toBeInTheDocument();
+    });
+
     it('renders nothing when there is no incoming call', () => {
       const { container } = render(<CometChatIncomingCall />);
       expect(container.firstChild).toBeNull();

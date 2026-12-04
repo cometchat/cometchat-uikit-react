@@ -1,12 +1,9 @@
 import React, { useCallback } from 'react';
-import { createPortal } from 'react-dom';
-import type { CometChat } from '@cometchat/chat-sdk-javascript';
 import type { CometChatCallButtonsProps } from './CometChatCallButtons.types';
-import { useCometChatCallButtons } from './useCometChatCallButtons';
-import { CometChatOutgoingCall } from '../CometChatOutgoingCall/CometChatOutgoingCall';
-import { CometChatOngoingCall } from '../CometChatOngoingCall/CometChatOngoingCall';
+import { useCallButtonsController } from './useCometChatCallButtons';
+import { CometChatCallButtonsScreens } from './CometChatCallButtonsScreens';
 import { useLocale } from '../../context/locale/LocaleContext';
-import { useOverlayContainer } from '../../context/OverlayContainerContext';
+import { useHasCallHost } from '../../context/calls/CometChatCallHost';
 import {
   CometChatLayoutDirectionScope,
   useCometChatLayoutDirection,
@@ -28,6 +25,9 @@ import { MIRROR_ICON_CLASS } from '../../utils/mirroredIcons';
  * This component is self-contained: clicking a button initiates the call,
  * shows the outgoing call UI, transitions to the ongoing call screen on acceptance,
  * and cleans up when the call ends.
+ *
+ * Inside `CometChatProvider`, the provider draws the call screens, so they stay up when this
+ * button unmounts mid-call. Without it, this button draws them.
  */
 export const CometChatCallButtons: React.FC<CometChatCallButtonsProps> = ({
   user,
@@ -47,6 +47,7 @@ export const CometChatCallButtons: React.FC<CometChatCallButtonsProps> = ({
   const dir = useCometChatLayoutDirection(layoutDirection);
   const { getLocalizedString } = useLocale();
   const entity = user ?? group;
+  const hasCallHost = useHasCallHost();
 
   const {
     callButtonsDisabled,
@@ -60,10 +61,14 @@ export const CometChatCallButtons: React.FC<CometChatCallButtonsProps> = ({
     initiateVideoCall,
     cancelOutgoingCall,
     resetCallState,
-  } = useCometChatCallButtons({ user, group, onError });
-
-  /** Nearest `.cometchat` root — the outgoing-call overlay portals here (see below). */
-  const overlayContainer = useOverlayContainer();
+  } = useCallButtonsController({
+    user,
+    group,
+    onError,
+    screens: hasCallHost ? 'host' : 'owner',
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+    screenOptions: { callSettings: callSettingsBuilder, onError, onCallEnded },
+  });
 
   const handleVoiceCall = useCallback(
     (event: React.MouseEvent) => {
@@ -192,45 +197,19 @@ export const CometChatCallButtons: React.FC<CometChatCallButtonsProps> = ({
         </div>
       )}
 
-      {/*
-        Outgoing Call — portalled to the app root rather than rendered in place.
-      */}
-      {showOutgoingCallScreen &&
-        activeCall &&
-        overlayContainer &&
-        createPortal(
-          <div dir={dir} className="cometchat-call-overlay cometchat-call-overlay--outgoing">
-            <CometChatOutgoingCall
-              call={activeCall}
-              onCallCanceled={() => void cancelOutgoingCall()}
-              onError={
-                onError
-                  ? (error: CometChat.CometChatException) => {
-                      onError(error);
-                    }
-                  : null
-              }
-            />
-          </div>,
-          overlayContainer
-        )}
-
-      {/* Ongoing Call — full-screen overlay when a call is active */}
-      {showOngoingCall && callSessionId && (
-        <CometChatOngoingCall
-          sessionID={callSessionId}
-          isAudioOnly={isGroupAudioCall || activeCall?.getType() === 'audio'}
+      {!hasCallHost && (
+        <CometChatCallButtonsScreens
+          activeCall={activeCall}
+          showOutgoingCallScreen={showOutgoingCallScreen}
+          showOngoingCall={showOngoingCall}
+          callSessionId={callSessionId}
           isDirectCalling={isDirectCalling}
+          isGroupAudioCall={isGroupAudioCall}
           // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
           callSettings={callSettingsBuilder}
+          onCancel={() => void cancelOutgoingCall()}
           onCallEnded={handleCallEnded}
-          onError={
-            onError
-              ? (error: CometChat.CometChatException) => {
-                  onError(error);
-                }
-              : null
-          }
+          onError={onError}
         />
       )}
     </CometChatLayoutDirectionScope>

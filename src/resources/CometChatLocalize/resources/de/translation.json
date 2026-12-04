@@ -141,6 +141,7 @@
   "calls_outgoing": "Anrufen...",
   "calls_outgoing_call": "Ausgehender Anruf",
   "calls_rejected_call": "Anruf abgelehnt",
+  "calls_ringing": "Es klingelt...",
   "calls_unanswered_call": "Anruf unbeantwortet",
   "cancel": "Abbrechen",
   "change_scope_confirm_no": "Abbrechen",

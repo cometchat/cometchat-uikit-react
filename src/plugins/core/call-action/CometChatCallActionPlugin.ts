@@ -2,6 +2,7 @@ import React from 'react';
 import type { CometChat } from '@cometchat/chat-sdk-javascript';
 import type { CometChatMessagePlugin, CometChatMessageOption } from '../../plugin.types';
 import { CometChatCallActionBubble } from '../../../components/CometChatCallActionBubble';
+import { getCallPreviewText } from '../../../components/CometChatCallActionBubble/CometChatCallActionBubble.utils';
 import { CometChatUIKitConstants } from '../../../constants/CometChatUIKitConstants';
 
 /**
@@ -31,13 +32,10 @@ export const CometChatCallActionPlugin: CometChatMessagePlugin = {
 
   getLastMessagePreview(
     message: CometChat.BaseMessage,
-    _loggedInUser: CometChat.User,
+    loggedInUser: CometChat.User,
     t?: (key: string) => string
   ): string {
-    const call = message as CometChat.Call;
-    const isVideo = call.getType() === CometChatUIKitConstants.MessageTypes.video;
-    return isVideo
-      ? (t?.('conversation_subtitle_video_call') ?? 'Video call')
-      : (t?.('conversation_subtitle_voice_call') ?? 'Voice call');
+    // How the call went, from the user's side ("Missed Call", "Call Canceled", ...).
+    return getCallPreviewText(message, loggedInUser.getUid(), (key, fallback) => t?.(key) ?? fallback);
   },
 };

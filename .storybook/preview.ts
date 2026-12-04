@@ -3,6 +3,7 @@ import React from 'react';
 import '../src/styles/index.css';
 import { LocaleProvider } from '../src/context/locale/LocaleProvider';
 import { withTheme } from './decorators/theme.decorator';
+import { withDirection, withKitDirection } from './decorators/direction.decorator';
 
 const preview: Preview = {
   parameters: {
@@ -41,6 +42,8 @@ const preview: Preview = {
   },
   decorators: [
     withTheme,
+    withDirection,
+    withKitDirection,
     (Story) => React.createElement(LocaleProvider, null, React.createElement(Story)),
   ],
   globalTypes: {
@@ -53,6 +56,36 @@ const preview: Preview = {
         items: [
           { value: 'light', title: 'Light', icon: 'sun' },
           { value: 'dark', title: 'Dark', icon: 'moon' },
+        ],
+        dynamicTitle: true,
+      },
+    },
+    direction: {
+      name: 'Direction',
+      description: 'Layout direction',
+      defaultValue: 'ltr',
+      toolbar: {
+        title: 'Direction',
+        icon: 'transfer',
+        items: [
+          { value: 'ltr', title: 'LTR' },
+          { value: 'rtl', title: 'RTL' },
+        ],
+        dynamicTitle: true,
+      },
+    },
+    kitDirection: {
+      name: 'Kit direction',
+      description:
+        "The kit's global layout direction (UIKitSettingsBuilder.setLayoutDirection / <CometChatProvider layoutDirection>). Auto follows Direction.",
+      defaultValue: 'auto',
+      toolbar: {
+        title: 'Kit direction',
+        icon: 'sidebaralt',
+        items: [
+          { value: 'auto', title: 'Kit: Auto' },
+          { value: 'ltr', title: 'Kit: LTR' },
+          { value: 'rtl', title: 'Kit: RTL' },
         ],
         dynamicTitle: true,
       },

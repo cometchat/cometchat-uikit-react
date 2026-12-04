@@ -1,3 +1,41 @@
+# v7.5.0
+
+## New
+- Added Calls SDK ringing for 1:1 calls. Outgoing and incoming 1:1 calls now ring, connect and end through the Calls SDK instead of the Chat SDK. Calls from apps still on legacy ringing are answered and declined as before. Group calls still start with a meeting message.
+- Added a "Ringing..." status to the outgoing call screen, shown once the other person's device starts ringing.
+- Added ringing sync across browser tabs. When a call is answered or declined in one tab, it stops ringing in the user's other tabs (within about 3 seconds in browsers without `BroadcastChannel`).
+- Added busy handling. A 1:1 call that arrives while the user is already in or ringing for a call is answered busy, and is not shown.
+- Added ring timeouts. The caller rings for 45 seconds before the call ends as unanswered, and the callee rings for up to 60 seconds.
+- Added the `CALL_NOT_PLACED` error, sent to `onError` when placing a call doesn't finish within 15 seconds.
+- Added the `callSettingsBuilder` option to `useCometChatCallButtons` and the `callSettings` option to `useOngoingCall`, for apps that build their own call screens.
+- Calls SDK ringing grows the kit: its gzipped entry budget moves from 764 kB to 779 kB (measured 769 kB for the ESM entry).
+
+## Enhancements
+- Updated `CometChatProvider` to draw the outgoing and ongoing call screens, so a call carries on when the user leaves the chat it was placed from.
+- Updated the call buttons so all of them are disabled while a call the UI Kit placed is in progress. Without `CometChatProvider`, unmounting the call buttons cancels a call that is still ringing.
+- Updated `CometChatUIKit.logout()` to cancel or leave a 1:1 call on the ringing flow, or leave a group call (waiting at most 3 seconds), then log out of the Calls SDK.
+- Improved call settings so your settings now apply on top of the UI Kit's defaults on every call screen, including group calls, meetings and `CometChatOngoingCall`. Set only what you want to change. If a component has no settings, `GlobalConfig.callSettingsBuilder` is used. A 1:1 call's settings are fixed when the call is placed or starts ringing.
+- Updated `CometChatOngoingCall` and `useOngoingCall` so `isAudioOnly`, when set, decides whether a call is voice or video, even when your call settings set `sessionType`.
+- Updated the UI Kit to publish `call/accepted`, `call/rejected`, `call/cancelled` and `call/ended` for 1:1 calls itself. While **Connect legacy ringing** is off in the dashboard (the default), the other side's call screen updates within a few seconds, and the call's message in the chat can take up to about 25 seconds.
+- Improved call previews in the conversation list to show how the call went, such as "Call Answered", "Call Rejected" or "Missed Call", instead of "Voice call" or "Video call".
+
+## Fixes
+- Fixed `callSettingsBuilder` being ignored by `CometChatIncomingCall` and `CometChatOngoingCall`.
+- Fixed calls moving a conversation to the top of the list even when your conversation update settings say call activities should not.
+- Fixed calls resetting a conversation's unread count.
+- Fixed the call bubble's text for a busy call, which was swapped: the caller now sees "Busy Call", and the person called sees "Missed Call".
+- Fixed `onError` not being called when joining a call failed, which left a blank call screen.
+- Fixed call messages appearing below messages still waiting to send when offline support is on.
+
+## Deprecations
+- Deprecated the `callSettingsBuilder` property on `CometChatOngoingCall`. Use `callSettings` instead.
+
+## Breaking Changes
+- Raised the minimum peer dependencies to Calls SDK JavaScript `^5.1.1` (was `^5.0.3`) and Chat SDK JavaScript `^4.2.1` (was `^4.2.0`). With an older Calls SDK, placing a 1:1 call fails with `CALLS_SDK_UNAVAILABLE`, and there is no fallback to Chat SDK calling. **Upgrade both SDKs before upgrading the UI Kit.**
+- Changed 1:1 calls to ring through the Calls SDK. Apps still on legacy ringing (older UI Kit versions, or mobile apps not on Calls SDK 5.1 with Push Notifications SDK 2.0) keep ringing after a caller on this version cancels. Move custom calling code built on the Chat SDK calling flow to the Calls SDK ringing flow.
+- Changed `CometChatIncomingCall` so that, for a call on the ringing flow, `onAccept` receives a call whose session is already prepared. Join it with `CometChatOngoingCall`, `useOngoingCall` or `getActiveSession().join()` instead of calling `CometChat.acceptCall`. A call from an app still on legacy ringing is still accepted with `CometChat.acceptCall`.
+- Changed a custom `onDecline` on `CometChatIncomingCall` so that, for a call on the ringing flow, the UI Kit only stops ringing. The caller sees the call as unanswered.
+
 # v7.4.1
 
 ## New

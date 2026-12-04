@@ -7,6 +7,10 @@ import { useGlobalConfig } from '../../context/GlobalConfigContext';
 import { useLocale } from '../../context/locale/LocaleContext';
 import { useCometChatEvents } from '../../hooks/useCometChatEvents';
 import { useOverlayContainer } from '../../context/OverlayContainerContext';
+import { isAlreadyPrepared, makeWayForJoin } from '../../context/calls/preparedSession';
+import { isKitPublishedCall } from '../../context/calls/callEvents';
+import { isLostForGood } from '../../context/calls/lostConnection';
+import { callSessionSettings } from '../../context/calls/sessionSettings';
 import { useCometChatLayoutDirection } from '../../context/LayoutDirectionContext';
 import './CometChatOngoingCall.css';
 
@@ -23,9 +27,12 @@ import './CometChatOngoingCall.css';
  */
 export const CometChatOngoingCall: React.FC<CometChatOngoingCallProps> = ({
   sessionID,
-  isAudioOnly = false,
+  isAudioOnly,
   isDirectCalling = false,
   callSettings: callSettingsProp,
+  // The older name for `callSettings`, still honoured.
+  // eslint-disable-next-line @typescript-eslint/no-deprecated
+  callSettingsBuilder,
   onCallEnded,
   onError,
   className,
@@ -38,9 +45,18 @@ export const CometChatOngoingCall: React.FC<CometChatOngoingCallProps> = ({
   const [loggedInUser, setLoggedInUser] = useState<CometChat.User | null>(null);
   const globalConfig = useGlobalConfig();
   const unsubscribersRef = useRef<(() => void)[]>([]);
+  /** Whether this join has ended (the ringing flow hears both onSessionLeft and onConnectionClosed). */
+  const endedRef = useRef(false);
+  /**
+   * Whether this join went through. The Calls SDK has one event bus, so a connection closing
+   * before then may be another session's, such as the prepared one left to make way for this join.
+   */
+  const joinedRef = useRef(false);
+  /** A connection closed before the join went through: it ends the call if the join then fails. */
+  const closedBeforeJoinRef = useRef(false);
 
   // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-  const effectiveCallSettings = callSettingsProp ?? globalConfig.callSettingsBuilder ?? null;
+  const appCallSettings = callSettingsProp ?? callSettingsBuilder ?? globalConfig.callSettingsBuilder;
 
   // Keep callbacks in refs to avoid stale closures
   const onCallEndedRef = useRef(onCallEnded);
@@ -62,24 +78,12 @@ export const CometChatOngoingCall: React.FC<CometChatOngoingCallProps> = ({
     );
   }, []);
 
+  // The app's settings over the kit's defaults. `isAudioOnly`, when given, is the call's type.
   const getCallSettings = useCallback(() => {
     if (!CometChatUIKitCalls) return null;
-
-    if (effectiveCallSettings) {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-return
-      return effectiveCallSettings;
-    }
-
-    return {
-      sessionType: isAudioOnly ? 'VOICE' : 'VIDEO',
-      startAudioMuted: false,
-      startVideoPaused: false,
-      hideControlPanel: false,
-      hideLeaveSessionButton: false,
-      hideToggleAudioButton: false,
-      hideToggleVideoButton: false,
-    };
-  }, [isAudioOnly, effectiveCallSettings]);
+    const type = isAudioOnly === undefined ? undefined : isAudioOnly ? 'audio' : 'video';
+    return callSessionSettings(appCallSettings, { type });
+  }, [isAudioOnly, appCallSettings]);
 
   // Register event listeners
   const registerEventListeners = useCallback(() => {
@@ -97,6 +101,22 @@ export const CometChatOngoingCall: React.FC<CometChatOngoingCallProps> = ({
       if (!isDirectCalling) {
         CometChat.clearActiveCall();
       }
+      // The connection closing below may have ended it already.
+      if (endedRef.current) return;
+      endedRef.current = true;
+      onCallEndedRef.current?.();
+    });
+
+    // The connection closing also ends the call: the backend can close the room (a hang-up for
+    // both on a ringing call) without this side hearing onSessionLeft. Only once joined: until
+    // then the close may be another session's.
+    const unsubConnectionClosed = CometChatUIKitCalls.addEventListener('onConnectionClosed', () => {
+      if (endedRef.current) return;
+      if (!joinedRef.current) {
+        closedBeforeJoinRef.current = true;
+        return;
+      }
+      endedRef.current = true;
       onCallEndedRef.current?.();
     });
 
@@ -121,10 +141,31 @@ export const CometChatOngoingCall: React.FC<CometChatOngoingCallProps> = ({
       }
     );
 
+    // A connection the Calls SDK gave up on. A 1:1 session the ringing flow prepared (an app's own
+    // onAccept joins one) then tries to end the room over that dead connection, which fails, and
+    // never reports leaving: the call ends here instead.
+    const unsubConnectionFailed = CometChatUIKitCalls.addEventListener(
+      'onConnectionFailed',
+      (failure: unknown) => {
+        if (!isLostForGood(failure) || endedRef.current || !joinedRef.current) return;
+        endedRef.current = true;
+        CometChatUIKitCalls.leaveSession();
+        if (!isDirectCalling) {
+          CometChat.clearActiveCall();
+        }
+        onCallEndedRef.current?.();
+      }
+    );
+
     /* eslint-enable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment */
 
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-    unsubscribersRef.current = [unsubSessionLeft, unsubLeaveButton];
+    unsubscribersRef.current = [
+      unsubSessionLeft,
+      unsubLeaveButton,
+      unsubConnectionClosed,
+      unsubConnectionFailed,
+    ];
   }, [isDirectCalling, sessionID]);
 
   // Start the call session once we have the logged-in user and a valid sessionID
@@ -147,19 +188,57 @@ export const CometChatOngoingCall: React.FC<CometChatOngoingCallProps> = ({
     }
 
     // Register event listeners before joining
+    endedRef.current = false;
+    joinedRef.current = false;
+    closedBeforeJoinRef.current = false;
     registerEventListeners();
 
     // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
     callsSDK.generateToken(sessionID, loggedInUser.getAuthToken()).then(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (res: any) => {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
-        callsSDK.joinSession(
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-          res?.token,
-          getCallSettings(),
-          callScreenFrameRef.current
-        );
+        const container = callScreenFrameRef.current;
+        const join = (): unknown =>
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
+          callsSDK.joinSession(
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+            res?.token,
+            getCallSettings(),
+            container
+          );
+        const joined = join();
+        /** Whether the join went through; if not, a connection that closed meanwhile ends it. */
+        const settle = (result: unknown): boolean => {
+          const error = (result as { error?: unknown } | null | undefined)?.error;
+          if (!error) {
+            joinedRef.current = true;
+            return true;
+          }
+          if (closedBeforeJoinRef.current && !endedRef.current) {
+            endedRef.current = true;
+            onCallEndedRef.current?.();
+          }
+          return false;
+        };
+        // A session prepared while a call rang is in the way: join it if it is this call's (an
+        // app's own onAccept), or end that ring and join this call.
+        void Promise.resolve(joined)
+          .then(async result => {
+            let final = result;
+            if (isAlreadyPrepared(result)) {
+              const prepared = await makeWayForJoin(sessionID);
+              // The prepared session that was left closed its connection: that didn't end this call.
+              closedBeforeJoinRef.current = false;
+              final = prepared && container ? await prepared.join(container) : await join();
+            }
+            if (settle(final)) return;
+            // A join that failed, the first or the retry, is reported.
+            const error = (final as { error?: unknown } | undefined)?.error;
+            onErrorRef.current?.(error as CometChat.CometChatException);
+          })
+          .catch((error: unknown) => {
+            onErrorRef.current?.(error as CometChat.CometChatException);
+          });
       },
       (err: unknown) => {
         console.error('[CometChatOngoingCall] generateToken error:', err);
@@ -186,6 +265,8 @@ export const CometChatOngoingCall: React.FC<CometChatOngoingCallProps> = ({
     event => {
       if (event.type === 'call/ended') {
         const call = event.call;
+        // The ringing flow publishes its own once the call has ended: nothing is left to end here.
+        if (isKitPublishedCall(call)) return;
         if (call.getSessionId() === sessionID) {
           if (!isDirectCalling) {
             // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access

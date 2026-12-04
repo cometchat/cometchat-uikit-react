@@ -20,6 +20,8 @@ import {
 import { noop, extractGroupFromEvent } from './messageListHelpers';
 import type { MessageListRefs, MessageListDispatch } from './messageListRefs';
 import { CometChatUIKitConstants } from '../../constants/CometChatUIKitConstants';
+import { fetchAfterCallEnd, isCallOutcome, onRingingCallEnded } from '../../context/calls/callEndSync';
+import { isKitPublishedCall } from '../../context/calls/callEvents';
 import {
   startStreamingMessage,
   isStreaming as isStreamingActive,
@@ -28,6 +30,7 @@ import {
 } from '../CometChatAIAssistantChat/CometChatAIStreamingService';
 import { createStreamingMessage } from '../../utils/CometChatStreamingMessageFactory';
 import { isOfflineOn } from '../../utils/offline/gate';
+import { newestServerId } from '../../utils/offline/reconcile';
 import { localIdOf } from '../../utils/offline/identity';
 import { OfflineHub } from '../../utils/offline/hub';
 import {
@@ -619,12 +622,19 @@ export function useMessageListEvents(
         case 'call/cancelled':
         case 'call/ended': {
           const callMsg = event.call;
+          // The ringing flow's own copy: the list fetches the call's messages when it ends.
+          if (isKitPublishedCall(callMsg)) break;
           if (
             isMessageForConversation(callMsg, user, group, parentMessageId, loggedInUser.getUid(), {
               excludeSender: false,
             })
           ) {
-            dispatch({ type: 'MESSAGE_RECEIVED', message: callMsg });
+            // With offline on, sorted by identity like other live messages: below the sent rows.
+            dispatch({
+              type: 'MESSAGE_RECEIVED',
+              message: callMsg,
+              ...(isOfflineOn() && { offline: { swept: false } }),
+            });
           }
           break;
         }
@@ -1032,4 +1042,81 @@ export function useMessageListEvents(
       refs.pendingMessagesMap = {};
     };
   }, [chatId, dispatch, refs]);
+
+  // A ringing-flow call in this chat ended: its later call messages reach no tab, so fetch the
+  // messages after the last one shown, as after a reconnect, until the call's outcome is there.
+  const loggedInUid = loggedInUser.getUid();
+  useEffect(() => {
+    const stops: (() => void)[] = [];
+    const unsubscribe = onRingingCallEnded(call => {
+      if (
+        !isMessageForConversation(call, user, group, parentMessageId, loggedInUid, {
+          excludeSender: false,
+        })
+      ) {
+        return;
+      }
+      const sessionId = call.getSessionId();
+      stops.push(
+        fetchAfterCallEnd(async () => {
+          const state = refs.stateRef.current;
+          const manager = refs.managerRef.current;
+          // From the newest message the server has: an own message still sending (id 0) or a
+          // streaming placeholder (a negative id) may be at the bottom.
+          const lastId = newestServerId(state.messages);
+          // Only when the newest messages are shown: otherwise they load on scrolling down.
+          if (!manager || !lastId || !state.hasReachedLatest) return true;
+          const generation = refs.generationRef.current;
+          manager.initNextRequest(lastId);
+          const newer = await manager.fetchNext();
+          if (refs.generationRef.current !== generation) return true;
+          if (newer.length > 0) {
+            const more = newer.length >= 30;
+            if (isOfflineOn()) {
+              // Offline support keeps unsent messages at the bottom: the call's rows go into their
+              // sorted place above them, not after them.
+              dispatch({ type: 'OFFLINE_UPSERT', messages: newer });
+              if (more) dispatch({ type: 'FETCH_NEXT_SUCCESS', messages: [], hasMoreNewer: true });
+            } else {
+              // A copy of a message still sending folds into its row (the reducer matches the muid).
+              dispatch({ type: 'FETCH_NEXT_SUCCESS', messages: newer, hasMoreNewer: more });
+            }
+            if (!more) dispatch({ type: 'SET_HAS_REACHED_LATEST', hasReachedLatest: true });
+          }
+          // Nothing marks a call's messages read as they land, so mark the chat read here, as a live
+          // message is marked: the list is at the bottom with the newest messages, the user hasn't
+          // marked it unread, and someone else's message is still unread.
+          const onScreen = !parentMessageId && state.isAtBottom && !state.markedUnreadByUser && newer.length < 30;
+          const unread = onScreen ? newestFromOthers([...state.messages, ...newer], loggedInUid) : undefined;
+          if (unread && !unread.getReadAt()) {
+            manager.markConversationAsRead().catch(noop);
+            unread.setReadAt(Math.floor(Date.now() / 1000));
+            dispatch({ type: 'SET_CONVERSATION_READ' });
+            publish({ type: 'ui:conversation/read', conversationId: unread.getConversationId() });
+            const onConversationRead = refs.optionsRef.current.onConversationMarkedAsRead;
+            if (onConversationRead) manager.getConversation().then(onConversationRead, noop);
+          }
+          return newer.some(message => isCallOutcome(message, sessionId));
+        })
+      );
+    });
+    return () => {
+      unsubscribe();
+      stops.forEach(stop => {
+        stop();
+      });
+    };
+  }, [user, group, parentMessageId, loggedInUid, dispatch, refs, publish]);
+}
+
+/** The newest of `messages` that someone other than `myUid` sent. */
+function newestFromOthers(
+  messages: CometChat.BaseMessage[],
+  myUid: string
+): CometChat.BaseMessage | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i];
+    if (message && message.getSender().getUid() !== myUid) return message;
+  }
+  return undefined;
 }

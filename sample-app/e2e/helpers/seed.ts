@@ -165,6 +165,7 @@ export async function ensureAgenticGroups(): Promise<void> {
  * Seed test data before the suite.
  *
  * - Verifies primary user exists
+ * - Verifies it owns the baseline groups the specs depend on (verifyBaselineGroupOwners)
  * - Sends a message to Strategy group to bring it to top of conversations list
  * - Tops up the Bob chat baseline if it has fallen off the first page (ensureBobChatBaseline)
  */
@@ -177,6 +178,8 @@ export async function seedTestData(): Promise<void> {
     );
   }
   console.log(`[seed] Primary user verified: ${PRIMARY_USER}`);
+
+  await verifyBaselineGroupOwners();
 
   // Send a message to Strategy group to bring it to top of conversations
   const strategyRes = await fetch(`${apiBase()}/messages`, {
@@ -193,6 +196,40 @@ export async function seedTestData(): Promise<void> {
   console.log(`[seed] Strategy group message: ${strategyRes.ok ? 'OK' : 'FAILED'}`);
 
   await ensureBobChatBaseline();
+}
+
+/**
+ * Baseline groups the specs need the primary user to own: Design Team (group details), the
+ * private Engineering group (its conversation, pinned and saved messages, the private-group
+ * badge) and Strategy (member roles and menus).
+ */
+const OWNED_BASELINE_GROUPS = ['e2e-group-1', 'e2e-group-2', STRATEGY_GROUP];
+
+/**
+ * Stop before any test when the baseline groups are not owned by the primary user.
+ *
+ * Without this, a group that lost its owner (or was recreated without one) fails about a dozen
+ * specs with errors that don't point here: missing controls, "not a member", too few
+ * conversations. The seed script repairs the ownership.
+ */
+async function verifyBaselineGroupOwners(): Promise<void> {
+  const problems: string[] = [];
+  for (const guid of OWNED_BASELINE_GROUPS) {
+    const res = await fetch(`${apiBase()}/groups/${guid}`, { headers: apiHeaders() });
+    if (!res.ok) {
+      problems.push(`${guid} could not be read (HTTP ${res.status})`);
+      continue;
+    }
+    const owner = ((await res.json()) as { data?: { owner?: string } }).data?.owner;
+    if (owner !== PRIMARY_USER) problems.push(`${guid} is owned by "${owner ?? 'nobody'}"`);
+  }
+  if (problems.length > 0) {
+    throw new Error(
+      `Baseline groups must be owned by "${PRIMARY_USER}": ${problems.join('; ')}. ` +
+        'Run "npm run e2e:seed" to repair them.'
+    );
+  }
+  console.log(`[seed] Baseline group owners verified: ${OWNED_BASELINE_GROUPS.join(', ')}`);
 }
 
 /** Messages the chat loads first; the Bob chat specs only see this page. */

@@ -86,7 +86,15 @@ const GROUP_NAMES = [
   'Localization', 'Testing', 'CI/CD', 'Onboarding', 'Strategy',
 ];
 
-const stats = { usersCreated: 0, usersSkipped: 0, groupsCreated: 0, groupsSkipped: 0, messagesSent: 0, messagesSkipped: 0 };
+const stats = {
+  usersCreated: 0,
+  usersSkipped: 0,
+  groupsCreated: 0,
+  groupsSkipped: 0,
+  groupsRepaired: 0,
+  messagesSent: 0,
+  messagesSkipped: 0,
+};
 
 // ─── Create User ─────────────────────────────────────────────────────────────
 
@@ -115,6 +123,36 @@ async function createGroup(guid: string, name: string, type: string, owner: stri
     stats.groupsSkipped++;
   } else {
     console.error(`  ❌ Failed to create group ${guid}:`, res.data?.error?.message ?? res.status);
+  }
+}
+
+// ─── Repair Group Ownership ──────────────────────────────────────────────────
+
+/**
+ * Make `owner` the owner of an existing group, adding it as a member first.
+ *
+ * `createGroup` skips a group that already exists, so a baseline group made some other way
+ * (for example without an owner, which leaves `app_system` as its owner) keeps whatever it had,
+ * and the tests that need the primary user to own it (scope menus, Add Members, Delete and Exit,
+ * the private group's conversation) fail. A new owner must be a member, and becomes an admin.
+ */
+async function ensureGroupOwner(guid: string, owner: string): Promise<void> {
+  const group = await apiCall('GET', `/groups/${guid}`);
+  if (!group.ok) {
+    console.error(`  ❌ Could not read group ${guid}:`, group.data?.error?.message ?? group.status);
+    return;
+  }
+  const previousOwner: string = group.data?.data?.owner ?? '';
+  if (previousOwner === owner) return;
+
+  // Harmless if it is already a member: the transfer below makes the owner an admin either way.
+  await addMembers(guid, [owner]);
+  const res = await apiCall('PUT', `/groups/${guid}`, { owner });
+  if (res.ok && res.data?.data?.owner === owner) {
+    stats.groupsRepaired++;
+    console.log(`  ✅ ${guid}: owner ${previousOwner || '(none)'} → ${owner}`);
+  } else {
+    console.error(`  ❌ Failed to make ${owner} the owner of ${guid}:`, res.data?.error?.message ?? res.status);
   }
 }
 
@@ -246,6 +284,15 @@ async function main() {
   }
   console.log(`   Done. ${stats.groupsCreated} created, ${stats.groupsSkipped} already existed.\n`);
 
+  // ─── Step 2b: Make e2e-user-1 the owner of every baseline group ────────────
+  // Groups that already existed keep their old owner and members, so repair them here. A new
+  // group is created with e2e-user-1 as its owner and is left alone.
+  console.log('🔑 Checking that e2e-user-1 owns the 35 groups...');
+  for (let i = 0; i < 35; i++) {
+    await ensureGroupOwner(`e2e-group-${i + 1}`, 'e2e-user-1');
+  }
+  console.log(`   Done. ${stats.groupsRepaired} repaired.\n`);
+
   // ─── Step 3: Add Members ───────────────────────────────────────────────────
   console.log('👥 Adding group members...');
   // First 5 groups get 4 extra members
@@ -343,8 +390,8 @@ async function main() {
     const guid = `e2e-group-${i}`;
     const hasMsg = await groupHasMessages(guid);
     if (!hasMsg) {
-      await sendMessage('e2e-user-1', guid, `Hello from ${GROUP_NAMES[i - 1]}!`, 'group');
-      console.log(`   ✅ Sent to ${guid} (${GROUP_NAMES[i - 1]})`);
+      const sent = await sendMessage('e2e-user-1', guid, `Hello from ${GROUP_NAMES[i - 1]}!`, 'group');
+      console.log(sent ? `   ✅ Sent to ${guid} (${GROUP_NAMES[i - 1]})` : `   ❌ Could not send to ${guid} (${GROUP_NAMES[i - 1]})`);
     } else {
       stats.messagesSkipped++;
     }
@@ -368,7 +415,7 @@ async function main() {
   console.log('═══════════════════════════════════════════════════════');
   console.log('📊 Summary:');
   console.log(`   Users:    ${stats.usersCreated} created, ${stats.usersSkipped} skipped (35 total)`);
-  console.log(`   Groups:   ${stats.groupsCreated} created, ${stats.groupsSkipped} skipped (35 total)`);
+  console.log(`   Groups:   ${stats.groupsCreated} created, ${stats.groupsSkipped} skipped (35 total), ${stats.groupsRepaired} repaired`);
   console.log(`   Messages: ${stats.messagesSent} sent, ${stats.messagesSkipped} skipped`);
   console.log('═══════════════════════════════════════════════════════');
   console.log('\n✅ Seed complete! App is ready for E2E testing.');

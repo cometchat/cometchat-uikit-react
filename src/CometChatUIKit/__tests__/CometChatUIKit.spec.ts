@@ -131,7 +131,7 @@ vi.mock('@cometchat/chat-sdk-javascript', () => ({
     },
     // eslint-disable-next-line @typescript-eslint/no-extraneous-class
     ConversationUpdateSettings: class ConversationUpdateSettings {},
-    StorageMode: { LOCAL: 'localStorage', NONE: 'none' },
+    StorageMode: { LOCAL: 'localStorage', SESSION: 'sessionStorage', NONE: 'none' },
     LoginListener: class LoginListener {
       constructor(public handlers: Record<string, unknown>) {}
     },
@@ -141,6 +141,8 @@ vi.mock('@cometchat/chat-sdk-javascript', () => ({
 const mockCallsInit = vi.fn();
 const mockCallsInitFromSettings = vi.fn();
 const mockCallsLoginWithAuthToken = vi.fn();
+const mockCallsGetLoggedInUser = vi.fn();
+const mockCallsLogout = vi.fn();
 const mockLoadCallsSDK = vi.fn();
 
 /**
@@ -152,17 +154,25 @@ const mockLoadCallsSDK = vi.fn();
  * The fix drops the persistent Calls session: `CometChatOngoingCall` now passes
  * `loggedInUser.getAuthToken()` straight to `callsSDK.generateToken(sessionID, authToken)`, so the
  * token is supplied per session instead. Keeping the spy lets the tests below assert the absence.
+ * The Calls SDK reads the Chat SDK's user itself, from the storage mode the kit passes to init.
  */
 const mockCallsSDK = {
   init: (...args: unknown[]) => mockCallsInit(...args),
   initFromSettings: (...args: unknown[]) => mockCallsInitFromSettings(...args),
   loginWithAuthToken: (...args: unknown[]) => mockCallsLoginWithAuthToken(...args),
+  getLoggedInUser: (...args: unknown[]) => mockCallsGetLoggedInUser(...args),
+  logout: (...args: unknown[]) => mockCallsLogout(...args),
 };
 
 vi.mock('../CometChatCalls', () => ({
   // Kept null so _initCalling() resolves the SDK via loadCallsSDK() (the ESM path).
   CometChatUIKitCalls: null,
   loadCallsSDK: (...args: unknown[]) => mockLoadCallsSDK(...args),
+}));
+
+const mockEndRingingCallsForLogout = vi.fn(() => Promise.resolve());
+vi.mock('../../context/calls/logoutCalls', () => ({
+  endRingingCallsForLogout: () => mockEndRingingCallsForLogout(),
 }));
 
 vi.mock('../../resources/CometChatLocalize/CometChatLocalize', () => {
@@ -193,6 +203,45 @@ function buildTestSettings() {
     .build();
 }
 
+function callingSettings() {
+  return new UIKitSettingsBuilder()
+    .setAppId('test-app-id')
+    .setRegion('us')
+    .setAuthKey('test-auth-key')
+    .setCallingEnabled(true)
+    .build();
+}
+
+function sessionSettings() {
+  return new UIKitSettingsBuilder()
+    .setAppId('test-app-id')
+    .setRegion('us')
+    .setAuthKey('test-auth-key')
+    .setCallingEnabled(true)
+    .setStorageMode(CometChatSDK.StorageMode.SESSION)
+    .build();
+}
+
+/** Init with an existing session, as a page load does. */
+async function restoreSession(settings: ReturnType<typeof callingSettings>) {
+  mockInit.mockResolvedValue(true);
+  mockGetLoggedinUser.mockResolvedValue({ getUid: () => 'user1', getAuthToken: () => 'tok' });
+  await CometChatUIKit.init(settings);
+}
+
+/** When a mock was first called, relative to the others. NaN, which fails any comparison, if never. */
+function firstCallOrder(mock: ReturnType<typeof vi.fn>) {
+  return mock.mock.invocationCallOrder[0] ?? Number.NaN;
+}
+
+/** Start from no session: the kit's calling state is static, so it outlives each test. */
+async function signOutForTest() {
+  mockLogout.mockResolvedValue(undefined);
+  await CometChatUIKit.logout();
+  vi.clearAllMocks();
+  mockGetConversationUpdateSettings.mockResolvedValue(null);
+}
+
 describe('CometChatUIKit', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -201,6 +250,7 @@ describe('CometChatUIKit', () => {
     mockCallsInit.mockResolvedValue(undefined);
     mockCallsInitFromSettings.mockResolvedValue(undefined);
     mockCallsLoginWithAuthToken.mockResolvedValue(undefined);
+    mockCallsLogout.mockResolvedValue('Logout successful');
   });
 
   describe('init', () => {
@@ -273,7 +323,11 @@ describe('CometChatUIKit', () => {
         .build();
       await CometChatUIKit.init(settings);
 
-      expect(mockCallsInit).toHaveBeenCalledWith({ appId: 'test-app-id', region: 'us' });
+      expect(mockCallsInit).toHaveBeenCalledWith({
+        appId: 'test-app-id',
+        region: 'us',
+        storageMode: CometChatSDK.StorageMode.LOCAL,
+      });
       expect(mockCallsInitFromSettings).not.toHaveBeenCalled();
     });
 
@@ -303,7 +357,11 @@ describe('CometChatUIKit', () => {
         .build();
       await CometChatUIKit.init(settings);
 
-      expect(mockCallsInit).toHaveBeenCalledWith({ appId: 'test-app-id', region: 'us' });
+      expect(mockCallsInit).toHaveBeenCalledWith({
+        appId: 'test-app-id',
+        region: 'us',
+        storageMode: CometChatSDK.StorageMode.LOCAL,
+      });
       expect(mockCallsInitFromSettings).not.toHaveBeenCalled();
     });
 
@@ -485,6 +543,211 @@ describe('CometChatUIKit', () => {
 
       expect(mockLogout).toHaveBeenCalled();
       expect(CometChatUIKit.getLoggedInUser()).toBeNull();
+    });
+
+    it('logs out of the Calls SDK after the Chat SDK', async () => {
+      await restoreSession(callingSettings());
+      mockLogout.mockResolvedValue(undefined);
+
+      await CometChatUIKit.logout();
+
+      expect(firstCallOrder(mockLogout)).toBeLessThan(firstCallOrder(mockCallsLogout));
+      expect(CometChatUIKit.isCallingReady()).toBe(false);
+    });
+
+    it("logs out of the Calls SDK when the Chat SDK's logout ends the session but rejects", async () => {
+      await restoreSession(callingSettings());
+      const offline = { code: 'ERROR_INTERNET_UNAVAILABLE' };
+      mockLogout.mockRejectedValue(offline);
+      mockGetLoggedinUser.mockResolvedValue(null);
+
+      await expect(CometChatUIKit.logout()).rejects.toBe(offline);
+
+      expect(mockCallsLogout).toHaveBeenCalled();
+    });
+
+    it('stays logged in to the Calls SDK when the Chat SDK logout fails with the user still in', async () => {
+      await restoreSession(callingSettings());
+      mockLogout.mockRejectedValue(new Error('failed'));
+      mockGetLoggedinUser.mockResolvedValue({ getUid: () => 'me' });
+
+      await expect(CometChatUIKit.logout()).rejects.toThrow('failed');
+
+      expect(mockCallsLogout).not.toHaveBeenCalled();
+    });
+
+    it('finishes when the Calls SDK has no user to log out', async () => {
+      await restoreSession(callingSettings());
+      mockLogout.mockResolvedValue(undefined);
+      mockCallsLogout.mockRejectedValue({ errorCode: 'ERROR_NO_USER_LOGGED_IN' });
+
+      await expect(CometChatUIKit.logout()).resolves.toBeUndefined();
+
+      expect(CometChatUIKit.getLoggedInUser()).toBeNull();
+    });
+
+    // The Calls SDK reads the user from the store the Chat SDK uses, session storage included.
+    it('logs out of the Calls SDK in session storage mode too, after the Chat SDK', async () => {
+      await restoreSession(sessionSettings());
+      mockLogout.mockResolvedValue(undefined);
+
+      await CometChatUIKit.logout();
+
+      expect(firstCallOrder(mockLogout)).toBeLessThan(firstCallOrder(mockCallsLogout));
+      expect(CometChatUIKit.isCallingReady()).toBe(false);
+    });
+
+    it('ends a call first, while the Calls SDK still has the user to end it as', async () => {
+      await restoreSession(callingSettings());
+      mockLogout.mockResolvedValue(undefined);
+      mockEndRingingCallsForLogout.mockClear();
+
+      await CometChatUIKit.logout();
+
+      expect(firstCallOrder(mockEndRingingCallsForLogout)).toBeLessThan(firstCallOrder(mockLogout));
+    });
+
+    it('leaves calls alone when calling is not enabled', async () => {
+      await restoreSession(buildTestSettings());
+      mockLogout.mockResolvedValue(undefined);
+      mockEndRingingCallsForLogout.mockClear();
+
+      await CometChatUIKit.logout();
+
+      expect(mockEndRingingCallsForLogout).not.toHaveBeenCalled();
+    });
+
+    it('leaves the Calls SDK alone when calling is not enabled', async () => {
+      await restoreSession(buildTestSettings());
+      mockLogout.mockResolvedValue(undefined);
+
+      await CometChatUIKit.logout();
+
+      expect(mockCallsLogout).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the Calls SDK user', () => {
+    it('lets the Calls SDK find the user itself: no login, no getter', async () => {
+      await restoreSession(callingSettings());
+
+      expect(mockCallsInit).toHaveBeenCalled();
+      expect(mockCallsGetLoggedInUser).not.toHaveBeenCalled();
+      expect(mockCallsLoginWithAuthToken).not.toHaveBeenCalled();
+      expect(CometChatUIKit.isCallingReady()).toBe(true);
+    });
+
+    it('tells the Calls SDK the session storage mode, so it reads the right storage', async () => {
+      await restoreSession(sessionSettings());
+
+      expect(mockCallsInit).toHaveBeenCalledWith({
+        appId: 'test-app-id',
+        region: 'us',
+        storageMode: CometChatSDK.StorageMode.SESSION,
+      });
+      expect(mockCallsGetLoggedInUser).not.toHaveBeenCalled();
+      expect(mockCallsLoginWithAuthToken).not.toHaveBeenCalled();
+      expect(CometChatUIKit.isCallingReady()).toBe(true);
+    });
+
+    it("keeps the app's own Calls settings, storage mode included", async () => {
+      const settings = new UIKitSettingsBuilder()
+        .setAppId('test-app-id')
+        .setRegion('us')
+        .setAuthKey('test-auth-key')
+        .setCallingEnabled(true)
+        .setStorageMode(CometChatSDK.StorageMode.SESSION)
+        .setCallAppSettings({ appId: 'test-app-id', region: 'eu', host: 'calls.example.com', storageMode: 'local' })
+        .build();
+
+      await restoreSession(settings);
+
+      expect(mockCallsInit).toHaveBeenCalledWith({
+        appId: 'test-app-id',
+        region: 'eu',
+        host: 'calls.example.com',
+        storageMode: 'local',
+      });
+    });
+
+    it('passes the ai-agent settings through as they are', async () => {
+      mockInitFromSettings.mockResolvedValue(true);
+      mockGetLoggedinUser.mockResolvedValue({ getUid: () => 'user1', getAuthToken: () => 'tok' });
+      const settings = {
+        appId: 'test-app-id',
+        region: 'us',
+        credentials: { authKey: 'test-auth-key' },
+        uiKit: { callsSDK: true },
+      } as unknown as CometChat.CometChatSettings;
+
+      await CometChatUIKit.initFromSettings(settings);
+
+      await vi.waitFor(() => {
+        expect(mockCallsInitFromSettings).toHaveBeenCalledWith(settings);
+      });
+      expect(mockCallsGetLoggedInUser).not.toHaveBeenCalled();
+      expect(mockCallsLoginWithAuthToken).not.toHaveBeenCalled();
+    });
+
+    it('still gets ready on an older SDK', async () => {
+      mockLoadCallsSDK.mockResolvedValue({ init: mockCallsInit });
+
+      await restoreSession(callingSettings());
+
+      expect(CometChatUIKit.isCallingReady()).toBe(true);
+    });
+
+    it('is not ready when the Calls SDK fails to initialize', async () => {
+      await signOutForTest();
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      mockCallsInit.mockRejectedValueOnce(new Error('init failed'));
+
+      await restoreSession(callingSettings());
+
+      expect(CometChatUIKit.isCallingReady()).toBe(false);
+      consoleError.mockRestore();
+    });
+
+    describe("another tab's logout and login", () => {
+      function loginListener() {
+        const calls = mockAddLoginListener.mock.calls;
+        return (
+          calls[calls.length - 1]?.[1] as {
+            handlers: { loginSuccess: (user: unknown) => void; logoutSuccess: () => void };
+          }
+        ).handlers;
+      }
+
+      it('is not ready after another tab logs out, and ready again when one logs in, without a new init', async () => {
+        await restoreSession(callingSettings());
+        const listener = loginListener();
+        mockCallsInit.mockClear();
+
+        listener.logoutSuccess();
+        expect(CometChatUIKit.isCallingReady()).toBe(false);
+
+        const user = { getUid: () => 'user2' };
+        listener.loginSuccess(user);
+        expect(CometChatUIKit.isCallingReady()).toBe(true);
+        expect(CometChatUIKit.getLoggedInUser()).toBe(user);
+        expect(mockCallsInit).not.toHaveBeenCalled();
+        expect(mockCallsLoginWithAuthToken).not.toHaveBeenCalled();
+      });
+
+      it('stays not ready on a login when the Calls SDK was never set up', async () => {
+        await signOutForTest();
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        // A fresh kit, as in a new page, whose Calls init fails.
+        (CometChatUIKit as unknown as { _callsInitialized: boolean })._callsInitialized = false;
+        mockCallsInit.mockRejectedValueOnce(new Error('init failed'));
+        await restoreSession(callingSettings());
+        const listener = loginListener();
+
+        listener.loginSuccess({ getUid: () => 'user2' });
+
+        expect(CometChatUIKit.isCallingReady()).toBe(false);
+        consoleError.mockRestore();
+      });
     });
   });
 

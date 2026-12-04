@@ -141,6 +141,7 @@
   "calls_outgoing": "Llamando...",
   "calls_outgoing_call": "Llamada saliente",
   "calls_rejected_call": "Llamada rechazada",
+  "calls_ringing": "Sonando...",
   "calls_unanswered_call": "Llamada sin respuesta",
   "cancel": "Cancelar",
   "change_scope_confirm_no": "Cancelar",

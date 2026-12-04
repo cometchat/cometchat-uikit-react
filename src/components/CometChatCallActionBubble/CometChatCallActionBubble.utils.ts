@@ -40,7 +40,7 @@ export function getCallStatusText(
       case CometChatUIKitConstants.calls.rejected:
         return t?.('call_action_rejected') ?? 'Rejected Call';
       case CometChatUIKitConstants.calls.busy:
-        return t?.('call_action_missed') ?? 'Missed Call';
+        return t?.('call_action_busy') ?? 'Busy Call';
       case CometChatUIKitConstants.calls.ended:
         return t?.('call_action_ended') ?? 'Call Ended';
       case CometChatUIKitConstants.calls.ongoing:
@@ -60,14 +60,66 @@ export function getCallStatusText(
         return t?.('call_action_ended') ?? 'Call Ended';
       case CometChatUIKitConstants.calls.unanswered:
       case CometChatUIKitConstants.calls.cancelled:
-        return t?.('call_action_missed') ?? 'Missed Call';
       case CometChatUIKitConstants.calls.busy:
-        return t?.('call_action_busy') ?? 'Busy Call';
+        return t?.('call_action_missed') ?? 'Missed Call';
       case CometChatUIKitConstants.calls.rejected:
         return t?.('call_action_rejected') ?? 'Rejected Call';
       default:
         return t?.('call_action_outgoing') ?? 'Outgoing Call';
     }
+  }
+}
+
+/**
+ * The conversation preview of a call message: how the call went, from the logged-in user's side.
+ * For the person called, a call they didn't take (unanswered, cancelled, busy or declined) is a
+ * missed call, as the conversation's call icon shows it; the caller sees which it was. A status
+ * this doesn't know reads "Voice call" or "Video call", as before.
+ */
+export function getCallPreviewText(
+  call: CometChat.BaseMessage,
+  loggedInUid: string | undefined,
+  t: (key: string, fallback: string) => string
+): string {
+  const message = call as unknown as {
+    getStatus?: () => string;
+    getType?: () => string;
+    getCallInitiator?: () => { getUid?: () => string } | undefined;
+  };
+  const status = message.getStatus?.() ?? '';
+  let initiatorUid = '';
+  try {
+    initiatorUid = message.getCallInitiator?.()?.getUid?.() ?? '';
+  } catch {
+    // A call without its initiator reads as the user's own.
+  }
+  const placedByMe = !initiatorUid || initiatorUid === loggedInUid;
+  const { calls } = CometChatUIKitConstants;
+  const missed: string[] = [calls.unanswered, calls.cancelled, calls.busy];
+  if (!placedByMe && missed.includes(status)) {
+    return t('conversation_subtitle_missed_call', 'Missed Call');
+  }
+  switch (status) {
+    case calls.initiated:
+      return placedByMe
+        ? t('conversation_subtitle_outgoing_call', 'Outgoing Call')
+        : t('conversation_subtitle_incoming_call', 'Incoming Call');
+    case calls.ongoing:
+      return t('conversation_subtitle_answered_call', 'Call Answered');
+    case calls.ended:
+      return t('conversation_subtitle_ended_call', 'Call Ended');
+    case calls.unanswered:
+      return t('conversation_subtitle_unasnwered_call', 'Call Unanswered');
+    case calls.cancelled:
+      return t('conversation_subtitle_cancelled_call', 'Call Canceled');
+    case calls.busy:
+      return t('conversation_subtitle_busy_call', 'Call Busy');
+    case calls.rejected:
+      return t('conversation_subtitle_rejected_call', 'Call Rejected');
+    default:
+      return message.getType?.() === CometChatUIKitConstants.MessageTypes.video
+        ? t('conversation_subtitle_video_call', 'Video call')
+        : t('conversation_subtitle_voice_call', 'Voice call');
   }
 }
 

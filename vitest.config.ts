@@ -38,13 +38,14 @@ export default defineConfig({
         'src/components/base/CometChatEmojiKeyboard/CometChatEmojiData.ts', // 7,000-line data table
         'src/components/CometChatAudioBubble/wavesurfer/**', // vendored third-party port, not modified here
       ],
-      // Floors just under the measured coverage on this denominator (lines 92.51%,
-      // branches 88.51%, functions 89.60%). They only ever go up; the target is 90% lines,
+      // Floors just under the measured coverage on this denominator, on Node 22 as CI
+      // runs it (lines 92.92%, branches 89.14%, functions 89.98%; Node 24 counts functions
+      // differently and reads higher). They only ever go up; the target is 90% lines,
       // 95% the stretch.
       thresholds: {
         lines: 92,
         functions: 89,
-        branches: 88,
+        branches: 89,
         statements: 92,
       },
     },

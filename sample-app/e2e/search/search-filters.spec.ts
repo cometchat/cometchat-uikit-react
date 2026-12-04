@@ -1,5 +1,5 @@
 import { test, expect, Page, Locator } from '../helpers/test';
-import { knownIssue, loginToApp, PRIMARY_USER, SECONDARY_USER } from '../helpers';
+import { loginToApp, PRIMARY_USER, SECONDARY_USER } from '../helpers';
 import { createThrowawayGroup, ThrowawayGroup } from '../helpers/fixtures';
 import { sendMessageToGroup } from '../helpers/pinSave';
 import { selectGroupByName, waitForChatOpen } from '../helpers/navigation';
@@ -213,12 +213,10 @@ test("a late answer for an earlier search doesn't replace the current filter's r
   await expectOnlyResult(messageResults(page), document);
   await late;
 
-  await knownIssue('a late search answer replaces the results of the filter chosen after it', async () => {
-    // The late answer has arrived; give the page a moment to render whatever it does with it.
-    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 1_000)));
-    await expect(messageResults(page)).toHaveCount(1);
-    await expect(messageResults(page).first()).toContainText(document);
-  });
+  // The late answer has arrived; give the page a moment to render whatever it does with it.
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 1_000)));
+  await expect(messageResults(page)).toHaveCount(1);
+  await expect(messageResults(page).first()).toContainText(document);
 });
 
 test('a query made of special characters gets an answer, not an error', async ({ page }) => {

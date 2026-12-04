@@ -5,7 +5,6 @@
  * call specs do). An accepted call opens the real ongoing-call screen; the ring tone is checked where
  * it reaches the browser, the audio element played.
  *
- * `callSettingsBuilder` 'set' is not claimed: the settings it builds never reach the call.
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -342,6 +341,31 @@ describe('CometChatIncomingCall props', () => {
       expect(settings).toEqual(defaults(sessionType));
       view.unmount();
     }
+  });
+
+  it('callSettingsBuilder builds the settings the accepted call joins with', async () => {
+    covers('CometChatIncomingCall.callSettingsBuilder', 'set');
+    const settings = { sessionType: 'VOICE', layout: 'SIDEBAR', startAudioMuted: true };
+    const callSettingsBuilder = vi.fn(() => settings);
+    render(<CometChatIncomingCall callSettingsBuilder={callSettingsBuilder} />);
+    const call = ring(incoming('audio'));
+    accept();
+    const [, joinedWith] = await joined();
+    expect(callSettingsBuilder).toHaveBeenCalledWith(call);
+    expect(joinedWith).toEqual({ ...defaults('VOICE'), layout: 'SIDEBAR', startAudioMuted: true });
+  });
+
+  it("without callSettingsBuilder, the app's global settings reach the accepted call, over the defaults", async () => {
+    render(
+      <GlobalConfigProvider config={{ callSettingsBuilder: { layout: 'SPOTLIGHT', sessionType: 'VIDEO' } }}>
+        <CometChatIncomingCall />
+      </GlobalConfigProvider>
+    );
+    ring(incoming('audio'));
+    accept();
+    const [, joinedWith] = await joined();
+    // The call is a voice call, whatever the settings say.
+    expect(joinedWith).toEqual({ ...defaults('VOICE'), layout: 'SPOTLIGHT' });
   });
 
   describe('views', () => {

@@ -3,7 +3,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import type { CometChat } from '@cometchat/chat-sdk-javascript';
 import type { CometChatEvent } from '../../../context/CometChatEvents.types';
-import { useCometChatCallButtons } from '../useCometChatCallButtons';
+import { useCallButtonsController, useCometChatCallButtons } from '../useCometChatCallButtons';
+import { callStore } from '../../../context/calls/callStore';
+import type { PlaceRingingCallOptions, PlaceRingingCallResult } from '../../../context/calls/ringingCall';
 
 interface CallHandlers {
   onIncomingCallReceived: (call: CometChat.Call) => void;
@@ -76,6 +78,21 @@ vi.mock('@cometchat/chat-sdk-javascript', () => ({
   },
 }));
 
+// The ringing controller, which its own specs cover: here it places the call on the store as the
+// real one does, and cancelling resets it.
+const ringing = vi.hoisted(() => ({
+  placeRingingCall: vi.fn<(options: PlaceRingingCallOptions) => Promise<PlaceRingingCallResult>>(),
+  endRingingCall: vi.fn<(status: string) => Promise<void>>(),
+  cancelCall: vi.fn<(onError?: ((error: unknown) => void) | null) => Promise<void>>(),
+}));
+
+vi.mock('../../../context/calls/ringingCall', () => ({
+  placeRingingCall: ringing.placeRingingCall,
+  endRingingCall: ringing.endRingingCall,
+  cancelCall: ringing.cancelCall,
+  ringingCallContext: () => ({ appId: 'app1', region: 'us', sender: null }),
+}));
+
 vi.mock('../../../constants/CometChatUIKitConstants', () => ({
   CometChatUIKitConstants: { calls: { meeting: 'meeting' } },
 }));
@@ -99,11 +116,30 @@ const BOB = { getUid: () => 'bob' } as unknown as CometChat.User;
 const CAROL = { getUid: () => 'carol' } as unknown as CometChat.User;
 const GROUP = { getGuid: () => 'g1' } as unknown as CometChat.Group;
 
-function call(sessionId: string, senderUid = 'bob'): CometChat.Call {
+function call(sessionId: string, senderUid = 'bob', id = 901): CometChat.Call {
   return {
+    getId: () => id,
     getSessionId: () => sessionId,
     getSender: () => ({ getUid: () => senderUid }),
   } as unknown as CometChat.Call;
+}
+
+/** The controller places `outgoing` on the store, ringing, as the real one does. */
+function place(options: PlaceRingingCallOptions, outgoing: CometChat.Call): Promise<PlaceRingingCallResult> {
+  callStore.dispatch({
+    type: 'OUTGOING_CALL_PLACED',
+    call: outgoing,
+    owner: options.owner,
+    screens: options.screens,
+    screenOptions: options.screenOptions,
+    flow: 'ringing',
+  });
+  return Promise.resolve({ status: 'placed', call: outgoing });
+}
+
+/** The next call placed is `outgoing`. */
+function placesCall(outgoing: CometChat.Call) {
+  ringing.placeRingingCall.mockImplementationOnce(options => place(options, outgoing));
 }
 
 function callListener(): CallHandlers {
@@ -123,7 +159,7 @@ function emit(event: CometChatEvent) {
 }
 
 async function renderInOutgoingCall(outgoing = call('s1')) {
-  sdk.initiateCall.mockResolvedValueOnce(outgoing);
+  placesCall(outgoing);
   const hook = renderHook(() => useCometChatCallButtons({ user: BOB }));
   await act(async () => {
     await hook.result.current.initiateAudioCall();
@@ -143,11 +179,21 @@ const IDLE = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  callStore.dispatch({ type: 'CALL_RESET' });
   sdk.listeners.clear();
   sdk.loggedInUser.current = ME;
   sdk.eventHandler.current = null;
   sdk.rejectCall.mockResolvedValue({});
   sdk.sendCustomMessage.mockImplementation(message => Promise.resolve(message));
+  ringing.placeRingingCall.mockImplementation(options => place(options, call('s1')));
+  ringing.endRingingCall.mockImplementation(() => {
+    callStore.dispatch({ type: 'CALL_RESET' });
+    return Promise.resolve();
+  });
+  ringing.cancelCall.mockImplementation(() => {
+    callStore.dispatch({ type: 'CALL_RESET' });
+    return Promise.resolve();
+  });
 });
 
 describe('setup', () => {
@@ -173,8 +219,8 @@ describe('setup', () => {
     expect(sdk.addCallListener).not.toHaveBeenCalled();
   });
 
-  it('resets the call state when the conversation changes', async () => {
-    sdk.initiateCall.mockResolvedValueOnce(call('s1'));
+  it('keeps a call in progress when the conversation changes', async () => {
+    placesCall(call('s1'));
     const { result, rerender } = renderHook(
       ({ user }: { user: CometChat.User }) => useCometChatCallButtons({ user }),
       { initialProps: { user: BOB } }
@@ -182,11 +228,99 @@ describe('setup', () => {
     await act(async () => {
       await result.current.initiateAudioCall();
     });
-    expect(result.current.showOutgoingCallScreen).toBe(true);
 
     rerender({ user: CAROL });
 
+    expect(result.current).toMatchObject({
+      showOutgoingCallScreen: true,
+      callButtonsDisabled: true,
+    });
+    expect(result.current.activeCall?.getSessionId()).toBe('s1');
+  });
+
+  it('re-enables the buttons a missed ring left disabled when the conversation changes', () => {
+    const { result, rerender } = renderHook(
+      ({ user }: { user: CometChat.User }) => useCometChatCallButtons({ user }),
+      { initialProps: { user: BOB } }
+    );
+    act(() => {
+      callListener().onIncomingCallReceived(call('in1', 'carol'));
+    });
+
+    rerender({ user: BOB });
+    expect(result.current.callButtonsDisabled).toBe(true);
+
+    rerender({ user: CAROL });
     expect(result.current).toMatchObject(IDLE);
+  });
+});
+
+describe('one call for every button', () => {
+  it("disables every button while one's call is in progress, and shows the call only on that one", async () => {
+    const { result: placing } = await renderInOutgoingCall(call('s1'));
+    const { result: other } = renderHook(() => useCometChatCallButtons({ user: CAROL }));
+
+    expect(placing.current.showOutgoingCallScreen).toBe(true);
+    expect(other.current).toMatchObject({ ...IDLE, callButtonsDisabled: true });
+
+    act(() => {
+      placing.current.resetCallState();
+    });
+    expect(other.current).toMatchObject(IDLE);
+  });
+
+  it('a button that mounts during a ring elsewhere starts enabled', () => {
+    renderHook(() => useCometChatCallButtons({ user: BOB }));
+    act(() => {
+      callListener().onIncomingCallReceived(call('in1', 'carol'));
+    });
+
+    sdk.listeners.clear();
+    const { result: later } = renderHook(() => useCometChatCallButtons({ user: CAROL }));
+
+    expect(later.current.callButtonsDisabled).toBe(false);
+  });
+
+  it('ends a call whose screens its button draws when that button unmounts', async () => {
+    const { unmount } = await renderInOutgoingCall(call('s1'));
+    const { result: other } = renderHook(() => useCometChatCallButtons({ user: CAROL }));
+    expect(other.current.callButtonsDisabled).toBe(true);
+
+    unmount();
+
+    expect(ringing.endRingingCall).toHaveBeenCalledWith('cancelled');
+    expect(callStore.getState().owner).toBe('');
+    expect(other.current.callButtonsDisabled).toBe(false);
+  });
+
+  it('keeps a call the host draws after its button unmounts, with the screen options it was given', async () => {
+    const onCallEnded = vi.fn();
+    const settings = { layout: 'TILE' };
+    placesCall(call('s1'));
+    const { result, unmount } = renderHook(() =>
+      useCallButtonsController({
+        user: BOB,
+        screens: 'host',
+        screenOptions: { callSettings: settings, onCallEnded },
+      })
+    );
+    await act(async () => {
+      await result.current.initiateVideoCall();
+    });
+
+    unmount();
+
+    expect(ringing.endRingingCall).not.toHaveBeenCalled();
+    expect(callStore.getState()).toMatchObject({
+      showOutgoingCallScreen: true,
+      screens: 'host',
+      screenOptions: { callSettings: settings, onCallEnded },
+    });
+  });
+
+  it('records the screens as drawn by the caller for the public hook', async () => {
+    await renderInOutgoingCall(call('s1'));
+    expect(callStore.getState()).toMatchObject({ screens: 'owner', screenOptions: {} });
   });
 });
 
@@ -196,20 +330,17 @@ describe('1-1 calls', () => {
     ['initiateVideoCall', 'video'],
   ] as const)('%s rings the user and shows the outgoing screen', async (method, type) => {
     const outgoing = call('s1');
-    sdk.initiateCall.mockResolvedValueOnce(outgoing);
+    placesCall(outgoing);
     const { result } = renderHook(() => useCometChatCallButtons({ user: BOB }));
 
     await act(async () => {
       await result.current[method]();
     });
 
-    expect(sdk.initiateCall).toHaveBeenCalledWith(
-      expect.objectContaining({
-        receiverId: 'bob',
-        type,
-        receiverType: 'user',
-      })
+    expect(ringing.placeRingingCall).toHaveBeenCalledWith(
+      expect.objectContaining({ receiver: BOB, type, screens: 'owner' })
     );
+    expect(sdk.initiateCall).not.toHaveBeenCalled();
     expect(sdk.publish).toHaveBeenCalledWith({
       type: 'ui:call/outgoing',
       call: outgoing,
@@ -222,9 +353,21 @@ describe('1-1 calls', () => {
     });
   });
 
+  it("doesn't announce a call the backend wrote no message for", async () => {
+    placesCall(call('s1', 'me', 0));
+    const { result } = renderHook(() => useCometChatCallButtons({ user: BOB }));
+
+    await act(async () => {
+      await result.current.initiateAudioCall();
+    });
+
+    expect(result.current.showOutgoingCallScreen).toBe(true);
+    expect(sdk.publish).not.toHaveBeenCalled();
+  });
+
   it('reports a failed initiation through onError and stays idle', async () => {
     const error = { code: 'ERR_CALL', message: 'busy' };
-    sdk.initiateCall.mockRejectedValueOnce(error);
+    ringing.placeRingingCall.mockResolvedValueOnce({ status: 'failed', error });
     const onError = vi.fn();
     const { result } = renderHook(() => useCometChatCallButtons({ user: BOB, onError }));
 
@@ -238,7 +381,7 @@ describe('1-1 calls', () => {
   });
 
   it('swallows a failed initiation when no onError is given', async () => {
-    sdk.initiateCall.mockRejectedValueOnce(new Error('busy'));
+    ringing.placeRingingCall.mockResolvedValueOnce({ status: 'failed', error: new Error('busy') });
     const { result } = renderHook(() => useCometChatCallButtons({ user: BOB, onError: null }));
 
     await act(async () => {
@@ -261,7 +404,7 @@ describe('group calls', () => {
         await result.current[method]();
       });
 
-      expect(sdk.initiateCall).not.toHaveBeenCalled();
+      expect(ringing.placeRingingCall).not.toHaveBeenCalled();
       expect(sdk.sendCustomMessage).toHaveBeenCalledWith(
         expect.objectContaining({
           receiverId: 'g1',
@@ -329,26 +472,29 @@ describe('cancelling and resetting', () => {
       await result.current.cancelOutgoingCall();
     });
 
-    expect(sdk.rejectCall).not.toHaveBeenCalled();
-    expect(sdk.clearActiveCall).not.toHaveBeenCalled();
+    expect(ringing.cancelCall).not.toHaveBeenCalled();
   });
 
-  it('cancels the ringing call, clears it from the SDK and resets', async () => {
+  it('cancels the ringing call and resets, without the Chat SDK', async () => {
     const { result } = await renderInOutgoingCall(call('s42'));
 
     await act(async () => {
       await result.current.cancelOutgoingCall();
     });
 
-    expect(sdk.rejectCall).toHaveBeenCalledWith('s42', 'cancelled');
-    expect(sdk.clearActiveCall).toHaveBeenCalled();
+    expect(ringing.cancelCall).toHaveBeenCalledTimes(1);
+    expect(sdk.rejectCall).not.toHaveBeenCalled();
     expect(result.current).toMatchObject(IDLE);
   });
 
   it('still resets the UI and reports the error when cancelling fails', async () => {
     const error = { code: 'ERR_CALL_ENDED' };
-    sdk.rejectCall.mockRejectedValueOnce(error);
-    sdk.initiateCall.mockResolvedValueOnce(call('s1'));
+    ringing.cancelCall.mockImplementationOnce(onError => {
+      callStore.dispatch({ type: 'CALL_RESET' });
+      onError?.(error);
+      return Promise.resolve();
+    });
+    placesCall(call('s1'));
     const onError = vi.fn();
     const { result } = renderHook(() => useCometChatCallButtons({ user: BOB, onError }));
     await act(async () => {
@@ -386,6 +532,16 @@ describe('SDK call listener', () => {
     act(() => {
       callListener().onIncomingCallCancelled(call('in1', 'carol'));
     });
+    expect(result.current.callButtonsDisabled).toBe(false);
+  });
+
+  it("stays enabled when the SDK reports the user's own call as incoming", () => {
+    const { result } = renderHook(() => useCometChatCallButtons({ user: BOB }));
+
+    act(() => {
+      callListener().onIncomingCallReceived(call('own', 'me'));
+    });
+
     expect(result.current.callButtonsDisabled).toBe(false);
   });
 
@@ -427,14 +583,14 @@ describe('SDK call listener', () => {
     expect(result.current.showOutgoingCallScreen).toBe(true);
   });
 
-  it('clears the call and resets when the callee rejects', async () => {
+  it('resets when the callee rejects, with Connect legacy ringing on', async () => {
     const { result } = await renderInOutgoingCall();
 
     act(() => {
       callListener().onOutgoingCallRejected(call('s1', 'bob'));
     });
 
-    expect(sdk.clearActiveCall).toHaveBeenCalled();
+    expect(sdk.clearActiveCall).not.toHaveBeenCalled();
     expect(result.current).toMatchObject(IDLE);
   });
 });
@@ -448,11 +604,11 @@ describe('UI call events', () => {
 
     emit({ type: 'ui:call/rejected', call: call('in1', 'carol') });
 
-    expect(sdk.clearActiveCall).toHaveBeenCalled();
+    expect(sdk.clearActiveCall).not.toHaveBeenCalled();
     expect(result.current.callButtonsDisabled).toBe(false);
   });
 
-  it('clears the call and resets when a call ends', async () => {
+  it('resets when a call ends', async () => {
     const { result } = renderHook(() => useCometChatCallButtons({ group: GROUP }));
     await act(async () => {
       await result.current.initiateVideoCall();
@@ -460,7 +616,7 @@ describe('UI call events', () => {
 
     emit({ type: 'ui:call/ended' });
 
-    expect(sdk.clearActiveCall).toHaveBeenCalled();
+    expect(sdk.clearActiveCall).not.toHaveBeenCalled();
     expect(result.current).toMatchObject(IDLE);
   });
 

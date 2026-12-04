@@ -16,3 +16,12 @@ Thumbs.db
 # E2E test credentials
 .env.e2e
 sample-app/.env.e2e
+sample-app/playwright-report-offline/
+sample-app/test-results-offline/
+
+# Lighthouse reports
+.lighthouseci/
+lighthouse-average.md
+
+# Playwright JSON results (sample-app/e2e-results/results.json)
+e2e-results/

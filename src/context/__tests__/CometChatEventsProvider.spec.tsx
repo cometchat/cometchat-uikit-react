@@ -55,6 +55,7 @@ vi.mock('../../utils/CometChatLogger', () => ({
 import { CometChatEventsProvider } from '../CometChatEventsProvider';
 import { useCometChatEventsContext } from '../CometChatEventsContext';
 import { CometChatMessageStatus } from '../CometChatEvents.types';
+import { publishCallEvent, trackRingingSession } from '../calls/callEvents';
 
 // Test component to access context
 function TestConsumer({
@@ -427,6 +428,50 @@ describe('CometChatEventsProvider', () => {
         callHandlers.onCallEndedMessageReceived?.({ id: 'c5' });
       });
       expect(handler).toHaveBeenCalledWith(expect.objectContaining({ type: 'call/ended' }));
+    });
+
+    it("tells a ringing-flow call's event once, whether the kit or the Chat SDK reports it first", () => {
+      let contextValue: ReturnType<typeof useCometChatEventsContext> | null = null;
+      render(
+        <CometChatEventsProvider>
+          <TestConsumer
+            onContext={ctx => {
+              contextValue = ctx;
+            }}
+          />
+        </CometChatEventsProvider>
+      );
+      const handler = vi.fn();
+      act(() => {
+        contextValue!.subscribe(handler);
+      });
+      const callHandlers = getListenerHandlers(mockAddCallListener);
+      const call = (sessionId: string) => ({ getSessionId: () => sessionId });
+
+      // The kit first: the provider is its emitter, and the Chat SDK's report is dropped.
+      trackRingingSession('provider-kit-first');
+      act(() => {
+        publishCallEvent('call/rejected', call('provider-kit-first') as never, 'rejected');
+        callHandlers.onOutgoingCallRejected?.(call('provider-kit-first'));
+      });
+      expect(handler.mock.calls.filter(([e]) => (e as { type: string }).type === 'call/rejected')).toHaveLength(1);
+
+      // The Chat SDK first: the kit's own is dropped.
+      handler.mockClear();
+      trackRingingSession('provider-sdk-first');
+      act(() => {
+        callHandlers.onIncomingCallCancelled?.(call('provider-sdk-first'));
+        publishCallEvent('call/cancelled', call('provider-sdk-first') as never, 'cancelled');
+      });
+      expect(handler).toHaveBeenCalledTimes(1);
+
+      // A call of today's flow is always told.
+      handler.mockClear();
+      act(() => {
+        callHandlers.onCallEndedMessageReceived?.(call('provider-legacy'));
+        callHandlers.onCallEndedMessageReceived?.(call('provider-legacy'));
+      });
+      expect(handler).toHaveBeenCalledTimes(2);
     });
 
     it('should emit connection events from SDK connection listener', () => {

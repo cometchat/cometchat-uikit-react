@@ -5,6 +5,7 @@ import {
   getPinTier,
   insertRespectingPinTiers,
   placeForNewActivity,
+  placeByLastActivity,
   repositionForPinChange,
   sortByPinTier,
   isConversationSystemPinned,
@@ -133,6 +134,32 @@ describe('repositionForPinChange', () => {
     const list = [conv('g1', 'global'), conv('u1', 'user'), conv('n1')];
     const next = repositionForPinChange(list, conv('u1', 'global'));
     expect(ids(next)).toEqual(['u1', 'g1', 'n1']);
+  });
+});
+
+describe('placeByLastActivity', () => {
+  it("places a call's late outcome by its time, below a chat with a newer message", () => {
+    const list = [conv('newer', 'none', 900), conv('call', 'none', 100), conv('older', 'none', 50)];
+    const next = placeByLastActivity(list, conv('call', 'none', 500));
+    expect(ids(next)).toEqual(['newer', 'call', 'older']);
+  });
+
+  it('moves it up past chats that are older than it', () => {
+    const list = [conv('a', 'none', 400), conv('b', 'none', 300), conv('call', 'none', 100)];
+    const next = placeByLastActivity(list, conv('call', 'none', 500));
+    expect(ids(next)).toEqual(['call', 'a', 'b']);
+  });
+
+  it('stays below the pinned block, and a pinned one holds its slot', () => {
+    const list = [conv('u1', 'user'), conv('u2', 'user'), conv('n1', 'none', 100)];
+    expect(ids(placeByLastActivity(list, conv('call', 'none', 999)))).toEqual(['u1', 'u2', 'call', 'n1']);
+    expect(ids(placeByLastActivity(list, conv('u2', 'user', 999)))).toEqual(['u1', 'u2', 'n1']);
+  });
+
+  it('keeps a pinned one in its slot even when its last activity is older than the unpinned ones', () => {
+    // Placed by time, it would go below every unpinned chat.
+    const list = [conv('u1', 'user'), conv('u2', 'user'), conv('n1', 'none', 100)];
+    expect(ids(placeByLastActivity(list, conv('u2', 'user', 1)))).toEqual(['u1', 'u2', 'n1']);
   });
 });
 

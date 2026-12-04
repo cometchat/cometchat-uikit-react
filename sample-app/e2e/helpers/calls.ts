@@ -31,8 +31,8 @@ export function callButton(page: Page, kind: 'voice' | 'video'): Locator {
   return page.locator('.cometchat-messages-wrapper').locator(selector).first();
 }
 
-/** Open the 1:1 chat with `calleeName` from the Users tab and start a voice or video call. */
-export async function startCall(caller: Page, calleeName: string, kind: 'voice' | 'video' = 'voice') {
+/** Open the 1:1 chat with `calleeName` from the Users tab. */
+export async function openUserChat(caller: Page, calleeName: string) {
   await caller.locator('.cometchat-tab-component__tab:has-text("Users")').first().click();
   const callee = caller.locator('.cometchat-users__item').filter({ hasText: calleeName }).first();
   await expect(callee).toBeVisible({ timeout: 30_000 });
@@ -41,6 +41,11 @@ export async function startCall(caller: Page, calleeName: string, kind: 'voice' 
     calleeName,
     { timeout: 15_000 }
   );
+}
+
+/** Open the 1:1 chat with `calleeName` from the Users tab and start a voice or video call. */
+export async function startCall(caller: Page, calleeName: string, kind: 'voice' | 'video' = 'voice') {
+  await openUserChat(caller, calleeName);
   await callButton(caller, kind).click();
   await expect(caller.locator('.cometchat-outgoing-call').first()).toBeVisible({ timeout: 15_000 });
 }
@@ -55,6 +60,48 @@ export async function acceptCall(callee: Page, caller: Page) {
 }
 
 export const ongoingCall = (page: Page) => page.locator('.cometchat-ongoing-call').first();
+
+/** The Calls SDK covers the call, controls included, until it has joined the conference. */
+const connectingOverlay = (page: Page) => page.getByTestId('connecting-overlay');
+
+/**
+ * Wait until each page's call has joined its conference. The call screen shows before that, and
+ * a click on its controls meanwhile lands on the overlay and times out.
+ */
+export async function waitUntilJoined(...pages: Page[]) {
+  for (const p of pages) {
+    await expect(ongoingCall(p)).toBeVisible({ timeout: 30_000 });
+    await expect(connectingOverlay(p)).toHaveCount(0, { timeout: 30_000 });
+  }
+}
+
+const CALL_SCREENS = '.cometchat-ongoing-call, .cometchat-outgoing-call, .cometchat-incoming-call';
+
+/**
+ * End whatever call each page still has (cancel, leave or decline), then wait until its call
+ * screens are gone, so no call of these users is left ringing or running for the next test. The
+ * leave click goes to the button itself: a call still joining has its controls under an overlay.
+ * Best effort: a page that can't end its call within 15 s is left to its context's close.
+ */
+export async function hangUpEverywhere(pages: Page[]) {
+  for (const p of pages) {
+    if (p.isClosed()) continue;
+    const cancel = p.locator('.cometchat-outgoing-call__button').first();
+    if (await cancel.isVisible().catch(() => false)) await cancel.click().catch(() => {});
+    const { leave } = callControls(p);
+    if (await leave.isVisible().catch(() => false)) await leave.dispatchEvent('click').catch(() => {});
+    const decline = p.locator('.cometchat-incoming-call__button-decline').first();
+    if (await decline.isVisible().catch(() => false)) await decline.click().catch(() => {});
+  }
+  for (const p of pages) {
+    if (p.isClosed()) continue;
+    await expect(p.locator(CALL_SCREENS))
+      .toHaveCount(0, { timeout: 15_000 })
+      .catch(() => {
+        test.info().annotations.push({ type: 'cleanup', description: `a call screen stayed open on ${p.url()}` });
+      });
+  }
+}
 
 /** The call's own controls (rendered by the Calls SDK inside the ongoing-call screen). */
 export const callControls = (page: Page) => ({

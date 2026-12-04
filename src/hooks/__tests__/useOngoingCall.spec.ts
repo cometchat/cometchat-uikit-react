@@ -3,23 +3,26 @@
  * the Calls SDK's leave events, ending a call for default and direct calling,
  * listener cleanup, and error reporting.
  */
+import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
+import { GlobalConfigProvider } from '../../context/GlobalConfigContext';
 
-type Listener = () => void;
+type Listener = (payload?: unknown) => void;
 type Fn = ReturnType<typeof vi.fn>;
 interface CallsSdkMock {
   generateToken: Fn;
   joinSession: Fn;
   leaveSession: Fn;
   addEventListener: Fn;
+  getActiveSession: Fn;
 }
 
 const mocks = vi.hoisted(() => {
   class CometChatException {
     constructor(public code: string) {}
   }
-  const listeners = new Map<string, () => void>();
+  const listeners = new Map<string, (payload?: unknown) => void>();
   const unsubscribe = vi.fn();
   return {
     CometChatException,
@@ -52,6 +55,7 @@ function installCallsSdk(): CallsSdkMock {
     generateToken: vi.fn().mockResolvedValue({ token: 'tok-1' }),
     joinSession: vi.fn(),
     leaveSession: vi.fn(),
+    getActiveSession: vi.fn(() => null),
     addEventListener: vi.fn((name: string, cb: Listener) => {
       mocks.listeners.set(name, cb);
       return mocks.unsubscribe;
@@ -61,11 +65,11 @@ function installCallsSdk(): CallsSdkMock {
   return calls;
 }
 
-function fire(name: string) {
+function fire(name: string, payload?: unknown) {
   const listener = mocks.listeners.get(name);
   if (!listener) throw new Error(`no "${name}" listener registered`);
   act(() => {
-    listener();
+    listener(payload);
   });
 }
 
@@ -105,6 +109,8 @@ describe('useOngoingCall', () => {
       );
       expect(result.current.isCallActive).toBe(true);
       expect([...mocks.listeners.keys()].sort()).toEqual([
+        'onConnectionClosed',
+        'onConnectionFailed',
         'onLeaveSessionButtonClicked',
         'onSessionLeft',
       ]);
@@ -119,6 +125,41 @@ describe('useOngoingCall', () => {
         expect.objectContaining({ sessionType: 'VOICE' }),
         frame
       );
+    });
+
+    it("joins with callSettings, else the app's global settings, over the defaults", async () => {
+      const global = { layout: 'SIDEBAR', sessionType: 'VIDEO' };
+      const wrapper = ({ children }: { children: React.ReactNode }) =>
+        React.createElement(GlobalConfigProvider, {
+          config: { callSettingsBuilder: global },
+          children,
+        });
+      const joinedWith = async (options: Partial<UseOngoingCallOptions>) => {
+        const calls = installCallsSdk();
+        const { result } = renderHook(() => useOngoingCall({ sessionId: 's1', ...options }), {
+          wrapper,
+        });
+        await act(() => result.current.startCall(frame));
+        return calls.joinSession.mock.calls[0]?.[1] as Record<string, unknown>;
+      };
+
+      // The global settings, with the call's type over theirs…
+      expect(await joinedWith({ isAudioOnly: true })).toMatchObject({
+        layout: 'SIDEBAR',
+        sessionType: 'VOICE',
+        startAudioMuted: false,
+      });
+      // …until the hook is given its own.
+      expect(
+        await joinedWith({ isAudioOnly: true, callSettings: { layout: 'SPOTLIGHT' } })
+      ).toMatchObject({
+        layout: 'SPOTLIGHT',
+        sessionType: 'VOICE',
+      });
+      // Without isAudioOnly, the settings' own session type decides.
+      expect(await joinedWith({ callSettings: { sessionType: 'VOICE' } })).toMatchObject({
+        sessionType: 'VOICE',
+      });
     });
 
     it('uses the latest session id', async () => {
@@ -161,6 +202,115 @@ describe('useOngoingCall', () => {
       const { result, onError } = setup();
       await act(() => result.current.startCall(frame));
       expect(onError).toHaveBeenCalled();
+    });
+  });
+
+  describe('a 1:1 call on the Calls SDK ringing flow', () => {
+    const refused = { error: { name: 'SESSION_ALREADY_PREPARED', message: 'prepared' } };
+    function preparedSession(joinResult: unknown = { error: null }) {
+      const session = {
+        sessionId: 's1',
+        isSessionActive: () => true,
+        join: vi.fn().mockResolvedValue(joinResult),
+      };
+      mocks.calls!.getActiveSession.mockReturnValue(session);
+      mocks.calls!.joinSession.mockResolvedValue(refused);
+      return session;
+    }
+
+    it('joins the session prepared for it when the direct join is refused', async () => {
+      const session = preparedSession();
+      const { result, onError } = setup();
+      await act(() => result.current.startCall(frame));
+      await waitFor(() => {
+        expect(session.join).toHaveBeenCalledWith(frame);
+      });
+      expect(result.current.isCallActive).toBe(true);
+      expect(onError).not.toHaveBeenCalled();
+    });
+
+    it('reports a failed join of the prepared session and stays inactive', async () => {
+      preparedSession({ error: { name: 'JOIN_FAILED', message: 'no' } });
+      const { result, onError } = setup();
+      await act(() => result.current.startCall(frame));
+      await waitFor(() => {
+        expect(onError).toHaveBeenCalledWith({ name: 'JOIN_FAILED', message: 'no' });
+      });
+      expect(result.current.isCallActive).toBe(false);
+    });
+
+    it('reports a failed first join too, and stays inactive', async () => {
+      mocks.calls!.joinSession.mockResolvedValue({ error: { name: 'JOIN_FAILED', message: 'no' } });
+      const { result, onError } = setup();
+      await act(() => result.current.startCall(frame));
+      await waitFor(() => {
+        expect(onError).toHaveBeenCalledWith({ name: 'JOIN_FAILED', message: 'no' });
+      });
+      expect(result.current.isCallActive).toBe(false);
+    });
+
+    it('ends the call once when its connection closes after joining', async () => {
+      const session = preparedSession();
+      const { result, onCallEnded } = setup();
+      await act(() => result.current.startCall(frame));
+      await waitFor(() => {
+        expect(session.join).toHaveBeenCalled();
+      });
+      await act(() => Promise.resolve());
+      fire('onConnectionClosed');
+      fire('onSessionLeft');
+      expect(result.current.isCallActive).toBe(false);
+      expect(onCallEnded).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not end the call for a connection that closes before it joined', async () => {
+      mocks.calls!.joinSession.mockReturnValue(new Promise(() => undefined));
+      const { result, onCallEnded } = setup();
+      await act(() => result.current.startCall(frame));
+      fire('onConnectionClosed');
+      expect(result.current.isCallActive).toBe(true);
+      expect(onCallEnded).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a connection lost for good', () => {
+    /** What the Calls SDK reports when it gives up on a connection; on a 1:1 session it reports nothing more. */
+    const lostForGood = {
+      name: 'connection.otherError',
+      message: 'item-not-found',
+      recoverable: false,
+    };
+
+    it('ends the call once, leaves the session and clears the active call, once joined', async () => {
+      const { result, onCallEnded } = setup();
+      await act(() => result.current.startCall(frame));
+      await act(() => Promise.resolve());
+      fire('onConnectionFailed', lostForGood);
+      fire('onConnectionFailed', lostForGood);
+      fire('onSessionLeft');
+      expect(onCallEnded).toHaveBeenCalledTimes(1);
+      expect(mocks.calls!.leaveSession).toHaveBeenCalledTimes(1);
+      expect(mocks.sdk.clearActiveCall).toHaveBeenCalled();
+      expect(result.current.isCallActive).toBe(false);
+    });
+
+    it('keeps the call through a failure the Calls SDK recovers from', async () => {
+      const { result, onCallEnded } = setup();
+      await act(() => result.current.startCall(frame));
+      await act(() => Promise.resolve());
+      fire('onConnectionFailed', { ...lostForGood, recoverable: true });
+      expect(onCallEnded).not.toHaveBeenCalled();
+      expect(mocks.calls!.leaveSession).not.toHaveBeenCalled();
+      expect(result.current.isCallActive).toBe(true);
+    });
+
+    it('leaves a failure before the join to the join', async () => {
+      mocks.calls!.joinSession.mockReturnValue(new Promise(() => undefined));
+      const { result, onCallEnded } = setup();
+      await act(() => result.current.startCall(frame));
+      fire('onConnectionFailed', lostForGood);
+      expect(onCallEnded).not.toHaveBeenCalled();
+      expect(mocks.calls!.leaveSession).not.toHaveBeenCalled();
     });
   });
 
@@ -225,7 +375,7 @@ describe('useOngoingCall', () => {
       await act(() => result.current.endCall());
       expect(mocks.sdk.endCall).toHaveBeenCalledWith('s1');
       expect(calls.leaveSession).toHaveBeenCalled();
-      expect(mocks.unsubscribe).toHaveBeenCalledTimes(2);
+      expect(mocks.unsubscribe).toHaveBeenCalledTimes(4);
       expect(result.current.isCallActive).toBe(false);
       expect(onCallEnded).toHaveBeenCalledTimes(1);
     });
@@ -261,8 +411,8 @@ describe('useOngoingCall', () => {
     const { result, unmount } = setup();
     await act(() => result.current.startCall(frame));
     await act(() => result.current.startCall(frame));
-    expect(mocks.unsubscribe).toHaveBeenCalledTimes(2);
-    unmount();
     expect(mocks.unsubscribe).toHaveBeenCalledTimes(4);
+    unmount();
+    expect(mocks.unsubscribe).toHaveBeenCalledTimes(8);
   });
 });

@@ -15,6 +15,7 @@ import { CometChatEventsContext } from '../../../context/CometChatEventsContext'
 import type { CometChatEvent } from '../../../context/CometChatEvents.types';
 import { GlobalConfigProvider } from '../../../context/GlobalConfigContext';
 import { covers } from '../../../testing/covers';
+import { publishCallEvent, setCallEventsEmitter } from '../../../context/calls/callEvents';
 
 const sdk = vi.hoisted(() => ({
   getLoggedinUser: vi.fn(),
@@ -107,6 +108,17 @@ function emit(event: CometChatEvent) {
 }
 const endedCall = (sessionId: string) => ({ getSessionId: () => sessionId }) as unknown as CometChat.Call;
 
+/** A call/* event's call as the ringing flow publishes it (see callEvents.ts). */
+function kitPublishedCall(sessionId: string, status = 'rejected'): unknown {
+  let copy: unknown = null;
+  setCallEventsEmitter(event => {
+    copy = (event as { call: unknown }).call;
+  });
+  publishCallEvent('call/rejected', { getSessionId: () => sessionId } as never, status);
+  setCallEventsEmitter(null);
+  return copy;
+}
+
 const callScreen = () => screen.getByRole('dialog', { name: 'Ongoing call' });
 
 beforeEach(() => {
@@ -136,6 +148,9 @@ describe('CometChatOngoingCall props', () => {
 
     emit({ type: 'call/ended', call: endedCall('another-session') });
     expect(onCallEnded).not.toHaveBeenCalled();
+    // The ringing flow publishes its own once the call has ended: nothing is left to end.
+    emit({ type: 'call/ended', call: kitPublishedCall('session-1', 'ended') as CometChat.Call });
+    expect(onCallEnded).not.toHaveBeenCalled();
     emit({ type: 'call/ended', call: endedCall('session-1') });
     expect(onCallEnded).toHaveBeenCalledTimes(1);
     expect(calls.leaveSession).toHaveBeenCalledTimes(1);
@@ -157,12 +172,50 @@ describe('CometChatOngoingCall props', () => {
   });
 
   describe('call settings', () => {
-    it('callSettings are the settings the call joins with', async () => {
+    it('callSettings are laid over the defaults the call joins with', async () => {
       covers('CometChatOngoingCall.callSettings', 'set');
       const settings = { sessionType: 'VOICE', layout: 'SIDEBAR', startAudioMuted: true } as const;
       render(<CometChatOngoingCall sessionID="session-1" callSettings={settings} />);
       const [, joinedWith] = await joined();
-      expect(joinedWith).toBe(settings);
+      expect(joinedWith).toEqual({ ...defaults('VOICE'), layout: 'SIDEBAR', startAudioMuted: true });
+    });
+
+    it("isAudioOnly is the call's type, over the session type in callSettings", async () => {
+      // Settings without a session type still join a voice call as a voice call…
+      const view = render(
+        <CometChatOngoingCall sessionID="session-1" isAudioOnly callSettings={{ layout: 'SIDEBAR' }} />
+      );
+      expect((await joined())[1]).toEqual({ ...defaults('VOICE'), layout: 'SIDEBAR' });
+      view.unmount();
+
+      // …and settings that say video don't turn it into one.
+      calls.joinSession.mockClear();
+      render(
+        <CometChatOngoingCall sessionID="session-1" isAudioOnly callSettings={{ sessionType: 'VIDEO' }} />
+      );
+      expect((await joined())[1]).toEqual(defaults('VOICE'));
+    });
+
+    it('callSettingsBuilder, the older name, is used when callSettings is not given', async () => {
+      covers('CometChatOngoingCall.callSettingsBuilder', 'set', 'default');
+      const older = { layout: 'SPOTLIGHT' } as const;
+      const view = render(
+        // eslint-disable-next-line @typescript-eslint/no-deprecated
+        <CometChatOngoingCall sessionID="session-1" callSettingsBuilder={older} />
+      );
+      expect((await joined())[1]).toEqual({ ...defaults('VIDEO'), layout: 'SPOTLIGHT' });
+      view.unmount();
+
+      calls.joinSession.mockClear();
+      render(
+        <CometChatOngoingCall
+          sessionID="session-1"
+          callSettings={{ layout: 'TILE' }}
+          // eslint-disable-next-line @typescript-eslint/no-deprecated
+          callSettingsBuilder={older}
+        />
+      );
+      expect((await joined())[1]).toEqual({ ...defaults('VIDEO'), layout: 'TILE' });
     });
 
     it('without callSettings, the call joins with default video settings', async () => {
@@ -183,7 +236,7 @@ describe('CometChatOngoingCall props', () => {
           <CometChatOngoingCall sessionID="session-1" />
         </GlobalConfigProvider>
       );
-      expect((await joined())[1]).toBe(global);
+      expect((await joined())[1]).toEqual({ ...defaults('VIDEO'), layout: 'TILE' });
       view.unmount();
 
       // …until the prop is set.
@@ -193,7 +246,7 @@ describe('CometChatOngoingCall props', () => {
           <CometChatOngoingCall sessionID="session-1" callSettings={own} />
         </GlobalConfigProvider>
       );
-      expect((await joined())[1]).toBe(own);
+      expect((await joined())[1]).toEqual({ ...defaults('VOICE'), layout: 'SPOTLIGHT' });
     });
 
     it('isAudioOnly makes the default session a voice call; it is a video call by default', async () => {

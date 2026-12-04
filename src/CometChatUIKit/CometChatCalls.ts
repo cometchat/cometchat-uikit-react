@@ -14,11 +14,11 @@
  * import { CometChatUIKitCalls } from '@cometchat/chat-uikit-react';
  *
  * if (CometChatUIKitCalls) {
- *   // Initialize with plain object
- *   await CometChatUIKitCalls.init({ appId: 'APP_ID', region: 'us' });
+ *   // Initialize with plain object. `CometChatUIKit.init()` does this when calling is enabled.
+ *   await CometChatUIKitCalls.init({ appId: 'APP_ID', region: 'us', storageMode: 'local' });
  *
- *   // Login (after Chat SDK login)
- *   await CometChatUIKitCalls.loginWithAuthToken(authToken);
+ *   // No Calls login: the Calls SDK uses the Chat SDK's logged-in user. Log in to the Calls SDK
+ *   // only in an app without the Chat SDK.
  *
  *   // Generate token and join session
  *   const { token } = await CometChatUIKitCalls.generateToken(sessionId);

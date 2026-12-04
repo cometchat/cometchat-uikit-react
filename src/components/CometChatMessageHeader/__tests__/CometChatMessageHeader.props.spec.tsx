@@ -23,7 +23,8 @@ import { covers } from '../../../testing/covers';
 type PresenceListener = Partial<Record<'onUserOnline' | 'onUserOffline', (user: CometChat.User) => void>>;
 
 const sdk = vi.hoisted(() => ({
-  initiateCall: vi.fn(),
+  /** The Calls SDK's, which places 1:1 calls. */
+  callsInitiateCall: vi.fn(),
   callButtons: vi.fn(),
   /** The user listeners attached, by id, as the SDK holds them. */
   userListeners: new Map<string, PresenceListener>(),
@@ -55,11 +56,15 @@ vi.mock('@cometchat/chat-sdk-javascript', async () => {
       removeConnectionListener: vi.fn(),
       addCallListener: vi.fn(),
       removeCallListener: vi.fn(),
-      initiateCall: sdk.initiateCall,
       isPinMessageEnabled: () => Promise.resolve(true),
     }),
   };
 });
+
+// The optional Calls SDK, as the kit holds it once loaded.
+vi.mock('../../../CometChatUIKit/CometChatCalls', () => ({
+  CometChatUIKitCalls: { initiateCall: sdk.callsInitiateCall, endCall: vi.fn() },
+}));
 
 // The real call buttons, with what the header hands them recorded.
 vi.mock('../../CometChatCallButtons/CometChatCallButtons', async () => {
@@ -136,9 +141,14 @@ beforeEach(async () => {
   published.length = 0;
   handlers.clear();
   sdk.userListeners.clear();
-  sdk.initiateCall.mockReset();
+  sdk.callsInitiateCall.mockReset();
   sdk.callButtons.mockClear();
-  vi.spyOn(CometChatUIKit, 'getSettings').mockReturnValue({ isCallingEnabled: () => true } as unknown as UIKitSettings);
+  vi.spyOn(CometChatUIKit, 'getSettings').mockReturnValue({
+    isCallingEnabled: () => true,
+    getAppId: () => 'app1',
+    getRegion: () => 'us',
+    getCallAppSettings: () => undefined,
+  } as unknown as UIKitSettings);
   resetPinSaveFeatures();
   await resolvePinSaveFeatures();
 });
@@ -451,7 +461,7 @@ describe('CometChatMessageHeader props', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Video call' }));
       expect(onVoiceCallClick).toHaveBeenCalledWith(alice);
       expect(onVideoCallClick).toHaveBeenCalledWith(alice);
-      expect(sdk.initiateCall).not.toHaveBeenCalled();
+      expect(sdk.callsInitiateCall).not.toHaveBeenCalled();
     });
 
     it('the call buttons are hidden when calling is not enabled', () => {
@@ -473,13 +483,13 @@ describe('CometChatMessageHeader props', () => {
       expect(video()).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Voice call' }));
       expect(onVoiceCallClick).toHaveBeenCalledWith(alice);
-      expect(sdk.initiateCall).not.toHaveBeenCalled();
+      expect(sdk.callsInitiateCall).not.toHaveBeenCalled();
     });
 
     it('onError gets the error when starting a call fails', async () => {
       covers('CometChatMessageHeader.onError', 'called');
       const error = { code: 'ERR_CALL', message: 'busy line' };
-      sdk.initiateCall.mockRejectedValue(error);
+      sdk.callsInitiateCall.mockResolvedValue({ data: null, error });
       const onError = vi.fn();
       show({ onError });
       fireEvent.click(screen.getByRole('button', { name: 'Voice call' }));

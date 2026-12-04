@@ -132,6 +132,7 @@
   "calls_outgoing": "Calling...",
   "calls_outgoing_call": "Outgoing Call",
   "calls_rejected_call": "Call Rejected",
+  "calls_ringing": "Ringing...",
   "calls_unanswered_call": "Call Unanswered",
   "cancel": "Cancel",
   "change_scope_confirm_no": "Cancel",

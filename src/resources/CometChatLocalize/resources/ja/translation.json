@@ -141,6 +141,7 @@
   "calls_outgoing": "通話しています…",
   "calls_outgoing_call": "発信中の通話",
   "calls_rejected_call": "通話が拒否されました",
+  "calls_ringing": "呼び出し中…",
   "calls_unanswered_call": "応答のない通話",
   "cancel": "キャンセル",
   "change_scope_confirm_no": "キャンセル",

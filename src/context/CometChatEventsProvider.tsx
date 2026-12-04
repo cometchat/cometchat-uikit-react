@@ -8,6 +8,7 @@ import type {
 import { CometChatEventsContext } from './CometChatEventsContext';
 import { CometChatLogger } from '../utils/CometChatLogger';
 import { CometChatUIKit } from '../CometChatUIKit/CometChatUIKit';
+import { chatSDKMayTell, setCallEventsEmitter } from './calls/callEvents';
 import { OfflineHub } from '../utils/offline/hub';
 import { sweptGroupEventsForUser } from '../utils/offline/groupActions';
 
@@ -56,8 +57,11 @@ export const CometChatEventsProvider: React.FC<CometChatEventsProviderProps> = (
   // into the React tree for optimistic message rendering.
   useEffect(() => {
     CometChatUIKit._setEmit(emit);
+    // The ringing flow's call/* events, which the Chat SDK no longer reports.
+    setCallEventsEmitter(emit);
     return () => {
       CometChatUIKit._setEmit(null);
+      setCallEventsEmitter(null);
     };
   }, [emit]);
 
@@ -262,17 +266,18 @@ export const CometChatEventsProvider: React.FC<CometChatEventsProviderProps> = (
         onIncomingCallReceived: (call: CometChat.Call) => {
           emit({ type: 'call/incoming', call });
         },
+        // A ringing-flow call's event may have been told by the kit already (see callEvents.ts).
         onOutgoingCallAccepted: (call: CometChat.Call) => {
-          emit({ type: 'call/accepted', call });
+          if (chatSDKMayTell('call/accepted', call)) emit({ type: 'call/accepted', call });
         },
         onOutgoingCallRejected: (call: CometChat.Call) => {
-          emit({ type: 'call/rejected', call });
+          if (chatSDKMayTell('call/rejected', call)) emit({ type: 'call/rejected', call });
         },
         onIncomingCallCancelled: (call: CometChat.Call) => {
-          emit({ type: 'call/cancelled', call });
+          if (chatSDKMayTell('call/cancelled', call)) emit({ type: 'call/cancelled', call });
         },
         onCallEndedMessageReceived: (call: CometChat.Call) => {
-          emit({ type: 'call/ended', call });
+          if (chatSDKMayTell('call/ended', call)) emit({ type: 'call/ended', call });
         },
       })
     );

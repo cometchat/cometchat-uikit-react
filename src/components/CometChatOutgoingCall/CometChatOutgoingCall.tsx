@@ -10,11 +10,14 @@ import {
 } from '../../context/LayoutDirectionContext';
 import './CometChatOutgoingCall.css';
 import { useLocale } from '../../context/locale/LocaleContext';
+import { usePlacedCall } from '../../context/calls/callStore';
 
 /**
  * CometChatOutgoingCall — shown when you initiate a call, waiting for the other person to pick up.
  *
- * Displays receiver name, avatar, "Calling..." subtitle, and a red end-call button.
+ * Displays receiver name, avatar, "Calling..." subtitle, and a red end-call button. For a call the
+ * kit placed on the Calls SDK ringing flow, the subtitle says "Ringing..." once the callee's
+ * device rings, as the React Native kit does.
  * Plays the outgoing call sound (looping) while visible and pauses on unmount.
  */
 export const CometChatOutgoingCall: React.FC<CometChatOutgoingCallProps> = ({
@@ -35,6 +38,11 @@ export const CometChatOutgoingCall: React.FC<CometChatOutgoingCallProps> = ({
   const { getLocalizedString } = useLocale();
   const callRef = useRef<CometChat.Call>(call);
   callRef.current = call;
+  const placed = usePlacedCall();
+  const calleeRinging =
+    placed.flow === 'ringing' &&
+    placed.calleeRinging &&
+    placed.activeCall?.getSessionId() === call.getSessionId();
 
   const receiver = call.getReceiver();
   const receiverName = receiver.getName() || 'Unknown';
@@ -84,7 +92,7 @@ export const CometChatOutgoingCall: React.FC<CometChatOutgoingCallProps> = ({
           {titleView ?? <div className={'cometchat-outgoing-call__title'}>{receiverName}</div>}
           {subtitleView ?? (
             <div className={'cometchat-outgoing-call__subtitle'}>
-              {getLocalizedString('calls_outgoing_call')}
+              {getLocalizedString(calleeRinging ? 'calls_ringing' : 'calls_outgoing_call')}
             </div>
           )}
         </div>

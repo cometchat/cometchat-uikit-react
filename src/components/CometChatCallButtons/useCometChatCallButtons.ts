@@ -2,23 +2,48 @@
  * useCometChatCallButtons — standalone hook for managing the call lifecycle.
  *
  * Handles:
- * - Call initiation (user calls via CometChat.initiateCall, group calls via custom message)
+ * - Call initiation (user calls ring through the Calls SDK, group calls send a meeting message)
  * - Outgoing call state (waiting for answer)
  * - Ongoing call state (active call session)
  * - SDK call listeners (accepted, rejected, cancelled)
  * - UI event listeners (call/ended, call/rejected, call/join)
+ *
+ * The placed call is shared by every call button (see `callStore`), so it outlives the button
+ * that placed it, and every button is disabled while it lasts. The returned call state is this
+ * hook's own: another button's call shows here only as `callButtonsDisabled`.
  */
 
-import { useCallback, useEffect, useId, useReducer } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { CometChat } from '@cometchat/chat-sdk-javascript';
 import { useLoggedInUser } from '../../hooks/useLoggedInUser';
 import { useCometChatEvents } from '../../hooks/useCometChatEvents';
 import { usePublishEvent } from '../../hooks/usePublishEvent';
 import { CometChatUIKitConstants } from '../../constants/CometChatUIKitConstants';
 import { CometChatMessageStatus } from '../../context/CometChatEvents.types';
+import { useGlobalConfig } from '../../context/GlobalConfigContext';
+import { CometChatUIKit } from '../../CometChatUIKit/CometChatUIKit';
 import { isOfflineOn } from '../../utils/offline/gate';
 import { isQuietRejection } from '../../utils/offline/send';
-import { CometChatUIKit } from '../../CometChatUIKit/CometChatUIKit';
+import {
+  callStore,
+  isCallInProgress,
+  placedCallHandlers,
+  usePlacedCall,
+  type CallScreenOptions,
+  type CallScreensOwner,
+} from '../../context/calls/callStore';
+import {
+  cancelCall,
+  endRingingCall,
+  placeRingingCall,
+  ringingCallContext,
+} from '../../context/calls/ringingCall';
+import { hasMessageId } from '../../context/calls/toCall';
+import {
+  canRingIncomingCalls,
+  isRingingFlowCall,
+  useIncomingRing,
+} from '../../context/calls/incomingRingingCall';
 
 // --- State ---
 
@@ -39,24 +64,8 @@ export interface CometChatCallButtonsState {
   isGroupAudioCall: boolean;
 }
 
-// --- Actions ---
-
-type CometChatCallButtonsAction =
-  | { type: 'SET_ACTIVE_CALL'; call: CometChat.Call }
-  | { type: 'SET_CALL_BUTTONS_DISABLED'; disabled: boolean }
-  | { type: 'SHOW_OUTGOING_CALL_SCREEN'; show: boolean }
-  | {
-      type: 'SHOW_ONGOING_CALL';
-      show: boolean;
-      sessionId: string;
-      isDirectCalling: boolean;
-      isGroupAudioCall?: boolean;
-    }
-  | { type: 'RESET_CALL_STATE' };
-
-const initialCallButtonsState: CometChatCallButtonsState = {
+const noCallHere: Omit<CometChatCallButtonsState, 'callButtonsDisabled'> = {
   activeCall: null,
-  callButtonsDisabled: false,
   showOutgoingCallScreen: false,
   showOngoingCall: false,
   callSessionId: '',
@@ -64,63 +73,57 @@ const initialCallButtonsState: CometChatCallButtonsState = {
   isGroupAudioCall: false,
 };
 
-function callButtonsReducer(
-  state: CometChatCallButtonsState,
-  action: CometChatCallButtonsAction
-): CometChatCallButtonsState {
-  switch (action.type) {
-    case 'SET_ACTIVE_CALL':
-      return {
-        ...state,
-        activeCall: action.call,
-        callButtonsDisabled: true,
-      };
-
-    case 'SET_CALL_BUTTONS_DISABLED':
-      return {
-        ...state,
-        callButtonsDisabled: action.disabled,
-      };
-
-    case 'SHOW_OUTGOING_CALL_SCREEN':
-      return {
-        ...state,
-        showOutgoingCallScreen: action.show,
-      };
-
-    case 'SHOW_ONGOING_CALL':
-      return {
-        ...state,
-        showOngoingCall: action.show,
-        callSessionId: action.sessionId,
-        isDirectCalling: action.isDirectCalling,
-        isGroupAudioCall: action.isGroupAudioCall ?? false,
-        showOutgoingCallScreen: false,
-        callButtonsDisabled: action.show,
-      };
-
-    case 'RESET_CALL_STATE':
-      return initialCallButtonsState;
-
-    default:
-      return state;
-  }
-}
-
 // --- Hook Options ---
 
 export interface UseCometChatCallButtonsOptions {
   user?: CometChat.User;
   group?: CometChat.Group;
   onError?: ((error: CometChat.CometChatException) => void) | null;
+  /**
+   * Session settings (`SessionSettings`) for a 1:1 call this hook places, as
+   * `CometChatCallButtons` takes them. A 1:1 call's session is set up when the call is placed, so
+   * settings given later to your own `CometChatOngoingCall` don't reach it. Falls back to
+   * GlobalConfig.callSettingsBuilder. A group call joins with your `CometChatOngoingCall`'s own.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- typed as on CometChatCallButtons
+  callSettingsBuilder?: any;
+}
+
+/** @internal What `CometChatCallButtons` adds: who draws the screens, and with what. */
+export interface CallButtonsControllerOptions extends UseCometChatCallButtonsOptions {
+  screens: CallScreensOwner;
+  screenOptions?: CallScreenOptions;
 }
 
 export function useCometChatCallButtons(options: UseCometChatCallButtonsOptions) {
   const { user, group, onError } = options;
-  const [state, dispatch] = useReducer(callButtonsReducer, initialCallButtonsState);
+  return useCallButtonsController({
+    user,
+    group,
+    onError,
+    screens: 'owner',
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+    screenOptions: { callSettings: options.callSettingsBuilder },
+  });
+}
+
+/** @internal `useCometChatCallButtons`, with the host drawing the screens when it says so. */
+export function useCallButtonsController(options: CallButtonsControllerOptions) {
+  const { user, group, onError, screens, screenOptions } = options;
+  const placedCall = usePlacedCall();
+  // An incoming call ringing disables this button, as it always has, until it is cancelled or
+  // declined. Tracked per button, so one that mounts later starts enabled. A ringing-flow call
+  // is followed through the incoming ring instead: the Chat SDK reports no cancel for it.
+  const [incomingRinging, setIncomingRinging] = useState(false);
+  const incomingRing = useIncomingRing();
   const instanceId = useId();
   const loggedInUser = useLoggedInUser();
   const publish = usePublishEvent();
+  const globalConfig = useGlobalConfig();
+
+  // Read when a call is placed, so the latest props reach the host's screens.
+  const screenOptionsRef = useRef<CallScreenOptions>({});
+  screenOptionsRef.current = screenOptions ?? {};
 
   // --- Error handler ---
   const handleError = useCallback(
@@ -132,51 +135,63 @@ export function useCometChatCallButtons(options: UseCometChatCallButtonsOptions)
     [onError]
   );
 
-  // --- Reset on user/group change ---
+  /** Back to no call, on this button and for the call it placed. */
+  const resetCallState = useCallback(() => {
+    setIncomingRinging(false);
+    callStore.dispatch({ type: 'CALL_RESET' });
+  }, []);
+
+  // --- Conversation change ---
+  // Re-enables a button that a missed ring left disabled. A call in progress carries on: the
+  // calling screen used to vanish here while the call kept ringing.
+  const scopeKey = `${user?.getUid() ?? ''}|${group?.getGuid() ?? ''}`;
+  const scopeKeyRef = useRef(scopeKey);
   useEffect(() => {
-    dispatch({ type: 'RESET_CALL_STATE' });
-  }, [user, group]);
+    if (scopeKeyRef.current === scopeKey) return;
+    scopeKeyRef.current = scopeKey;
+    setIncomingRinging(false);
+  }, [scopeKey]);
+
+  // A call whose screens this button draws can't go on without it.
+  useEffect(
+    () => () => {
+      const state = callStore.getState();
+      if (state.owner !== instanceId || state.screens !== 'owner') return;
+      if (state.flow === 'ringing' && state.showOutgoingCallScreen) {
+        void endRingingCall('cancelled');
+      } else {
+        callStore.dispatch({ type: 'CALL_RESET' });
+      }
+    },
+    [instanceId]
+  );
 
   // --- Call listener ---
+  const loggedInUid = loggedInUser?.getUid();
   useEffect(() => {
     if (!user && !group) return;
 
     const listenerId = `CometChatCallButtons_call_${instanceId}`;
+    const placed = placedCallHandlers(loggedInUid);
 
     CometChat.addCallListener(
       listenerId,
       new CometChat.CallListener({
-        onIncomingCallReceived: () => {
-          dispatch({ type: 'SET_CALL_BUTTONS_DISABLED', disabled: true });
+        onIncomingCallReceived: (call?: CometChat.Call) => {
+          // The Chat SDK reports the caller's own 1:1 call to them as incoming too. On the ringing
+          // flow no cancel follows to undo it, so the buttons would stay disabled after the call.
+          if (loggedInUid && call?.getSender().getUid() === loggedInUid) return;
+          if (call && canRingIncomingCalls() && isRingingFlowCall(call)) return;
+          setIncomingRinging(true);
         },
         onIncomingCallCancelled: () => {
-          dispatch({ type: 'SET_CALL_BUTTONS_DISABLED', disabled: false });
+          setIncomingRinging(false);
         },
-        onOutgoingCallAccepted: (call: CometChat.Call) => {
-          const currentCall = state.activeCall;
-          const senderUid = call.getSender().getUid();
-
-          // Ignore if the sender is the logged-in user (callee's own listener)
-          if (senderUid === loggedInUser?.getUid()) {
-            return;
-          }
-
-          // Only handle if it matches our active outgoing call
-          if (call.getSessionId() !== currentCall?.getSessionId()) {
-            return;
-          }
-
-          // Our outgoing call was accepted — transition to ongoing call
-          dispatch({
-            type: 'SHOW_ONGOING_CALL',
-            show: true,
-            sessionId: call.getSessionId(),
-            isDirectCalling: false,
-          });
-        },
-        onOutgoingCallRejected: () => {
-          CometChat.clearActiveCall();
-          dispatch({ type: 'RESET_CALL_STATE' });
+        onOutgoingCallAccepted: placed.onOutgoingCallAccepted,
+        onOutgoingCallRejected: (call?: CometChat.Call) => {
+          setIncomingRinging(false);
+          // The store closes the call only on its own rejection, so the call goes with it.
+          placed.onOutgoingCallRejected(call);
         },
       })
     );
@@ -184,18 +199,16 @@ export function useCometChatCallButtons(options: UseCometChatCallButtonsOptions)
     return () => {
       CometChat.removeCallListener(listenerId);
     };
-  }, [user, group, instanceId, state.activeCall, loggedInUser]);
+  }, [user, group, instanceId, loggedInUid]);
 
   // --- UI Events subscription ---
   useCometChatEvents(
     event => {
       if (event.type === 'ui:call/rejected') {
-        CometChat.clearActiveCall();
-        dispatch({ type: 'SET_CALL_BUTTONS_DISABLED', disabled: false });
+        setIncomingRinging(false);
       }
       if (event.type === 'ui:call/ended') {
-        CometChat.clearActiveCall();
-        dispatch({ type: 'RESET_CALL_STATE' });
+        resetCallState();
       }
     },
     [user?.getUid(), group?.getGuid()]
@@ -260,79 +273,84 @@ export function useCometChatCallButtons(options: UseCometChatCallButtonsOptions)
     [loggedInUser, publish, handleError]
   );
 
-  const initiateAudioCall = useCallback(async () => {
-    try {
-      if (user) {
-        const callObj = new CometChat.Call(
-          user.getUid(),
-          CometChat.CALL_TYPE.AUDIO,
-          CometChat.RECEIVER_TYPE.USER
-        );
-        const outgoingCall = await CometChat.initiateCall(callObj);
-        publish({ type: 'ui:call/outgoing', call: outgoingCall });
-        dispatch({ type: 'SET_ACTIVE_CALL', call: outgoingCall });
-        dispatch({ type: 'SHOW_OUTGOING_CALL_SCREEN', show: true });
-      } else if (group) {
-        const sessionId = group.getGuid();
-        sendGroupCallMessage(group, sessionId, 'audio');
-        dispatch({
-          type: 'SHOW_ONGOING_CALL',
-          show: true,
-          sessionId,
-          isDirectCalling: true,
-          isGroupAudioCall: true,
-        });
+  /** A 1:1 call, which rings through the Calls SDK (see `ringingCall.ts`). */
+  const placeRinging = useCallback(
+    async (receiver: CometChat.User, isAudio: boolean) => {
+      // After another tab logged out, the Calls SDK finds no user and refuses with USER_NOT_LOGGED_IN.
+      const options = screenOptionsRef.current;
+      const result = await placeRingingCall({
+        receiver,
+        type: isAudio ? 'audio' : 'video',
+        owner: instanceId,
+        screens,
+        screenOptions: options,
+        callSettings: options.callSettings ?? globalConfig.callSettingsBuilder,
+        context: ringingCallContext(CometChatUIKit.getSettings(), loggedInUser),
+      });
+      if (result.status === 'failed') {
+        handleError(result.error);
+      } else if (result.status === 'placed' && hasMessageId(result.call)) {
+        publish({ type: 'ui:call/outgoing', call: result.call });
       }
-    } catch (error) {
-      handleError(error);
-    }
-  }, [user, group, publish, sendGroupCallMessage, handleError]);
+    },
+    [handleError, instanceId, screens, globalConfig.callSettingsBuilder, loggedInUser, publish]
+  );
 
-  const initiateVideoCall = useCallback(async () => {
-    try {
-      if (user) {
-        const callObj = new CometChat.Call(
-          user.getUid(),
-          CometChat.CALL_TYPE.VIDEO,
-          CometChat.RECEIVER_TYPE.USER
-        );
-        const outgoingCall = await CometChat.initiateCall(callObj);
-        publish({ type: 'ui:call/outgoing', call: outgoingCall });
-        dispatch({ type: 'SET_ACTIVE_CALL', call: outgoingCall });
-        dispatch({ type: 'SHOW_OUTGOING_CALL_SCREEN', show: true });
-      } else if (group) {
-        const sessionId = group.getGuid();
-        sendGroupCallMessage(group, sessionId, 'video');
-        dispatch({
-          type: 'SHOW_ONGOING_CALL',
-          show: true,
-          sessionId,
-          isDirectCalling: true,
-          isGroupAudioCall: false,
-        });
+  const startCall = useCallback(
+    async (callType: string) => {
+      const isAudio = callType === CometChat.CALL_TYPE.AUDIO;
+      try {
+        if (user) {
+          await placeRinging(user, isAudio);
+        } else if (group) {
+          const sessionId = group.getGuid();
+          sendGroupCallMessage(group, sessionId, isAudio ? 'audio' : 'video');
+          callStore.dispatch({
+            type: 'GROUP_CALL_STARTED',
+            sessionId,
+            isGroupAudioCall: isAudio,
+            owner: instanceId,
+            screens,
+            screenOptions: screenOptionsRef.current,
+          });
+        }
+      } catch (error) {
+        handleError(error);
       }
-    } catch (error) {
-      handleError(error);
-    }
-  }, [user, group, publish, sendGroupCallMessage, handleError]);
+    },
+    [user, group, sendGroupCallMessage, handleError, instanceId, screens, placeRinging]
+  );
+
+  const initiateAudioCall = useCallback(
+    () => startCall(CometChat.CALL_TYPE.AUDIO),
+    [startCall]
+  );
+
+  const initiateVideoCall = useCallback(
+    () => startCall(CometChat.CALL_TYPE.VIDEO),
+    [startCall]
+  );
 
   const cancelOutgoingCall = useCallback(async () => {
-    const call = state.activeCall;
-    if (!call) return;
+    if (!callStore.getState().activeCall) return;
+    await cancelCall(handleError);
+    setIncomingRinging(false);
+  }, [handleError]);
 
-    try {
-      const sessionId = call.getSessionId();
-      await CometChat.rejectCall(sessionId, CometChat.CALL_STATUS.CANCELLED);
-      CometChat.clearActiveCall();
-    } catch (error) {
-      handleError(error);
-    }
-    dispatch({ type: 'RESET_CALL_STATE' });
-  }, [state.activeCall, handleError]);
-
-  const resetCallState = useCallback(() => {
-    dispatch({ type: 'RESET_CALL_STATE' });
-  }, []);
+  const ownCall = placedCall.owner === instanceId;
+  const state: CometChatCallButtonsState = {
+    ...(ownCall
+      ? {
+          activeCall: placedCall.activeCall,
+          showOutgoingCallScreen: placedCall.showOutgoingCallScreen,
+          showOngoingCall: placedCall.showOngoingCall,
+          callSessionId: placedCall.callSessionId,
+          isDirectCalling: placedCall.isDirectCalling,
+          isGroupAudioCall: placedCall.isGroupAudioCall,
+        }
+      : noCallHere),
+    callButtonsDisabled: incomingRinging || incomingRing !== null || isCallInProgress(placedCall),
+  };
 
   return {
     ...state,

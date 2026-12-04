@@ -8,7 +8,10 @@
  * This mirrors to CometChatMessageEvents, CometChatGroupEvents,
  * CometChatUserEvents, CometChatCallEvents, and CometChatConversationEvents.
  */
+import { useEffect } from 'react';
 import { CometChat } from '@cometchat/chat-sdk-javascript';
+import { fetchAfterCallEnd, isCallOutcome, onRingingCallEnded } from '../../context/calls/callEndSync';
+import { isKitPublishedCall } from '../../context/calls/callEvents';
 import { useCometChatEvents } from '../../hooks/useCometChatEvents';
 import { CometChatMessageStatus } from '../../context/CometChatEvents.types';
 import type { CometChatEvent } from '../../context/CometChatEvents.types';
@@ -26,6 +29,31 @@ export interface UseCometChatConversationsEventsOptions {
    * sweep: matched by (type, with), may fetch a chat not on screen (UIK-CONV-01).
    */
   onRemotePinEvent?: (conversation: CometChat.Conversation, pinned: boolean) => void;
+}
+
+/**
+ * A conversation rebuilt from a call message comes with no unread count. Keep the listed row's,
+ * as a new message does, plus one for call activity from someone else (`countIt`), unless read.
+ */
+function carryUnreadCount(
+  conversation: CometChat.Conversation,
+  call: CometChat.Call,
+  countIt: boolean,
+  listed: CometChat.Conversation[] | null,
+  loggedInUserId: string | null
+): void {
+  const id = conversation.getConversationId();
+  const existing = listed?.find(c => c.getConversationId() === id);
+  const base = (existing ?? conversation).getUnreadMessageCount() || 0;
+  // Read loosely: a call event's call can be a partial copy.
+  const loose = call as unknown as {
+    getSender?: () => { getUid?: () => string } | undefined;
+    getReadAt?: () => number | undefined;
+  };
+  const senderUid = loose.getSender?.()?.getUid?.();
+  const fromSomeoneElse =
+    countIt && !!senderUid && !!loggedInUserId && senderUid !== loggedInUserId && !loose.getReadAt?.();
+  conversation.setUnreadMessageCount(base + (fromSomeoneElse ? 1 : 0));
 }
 
 export function useCometChatConversationsEvents(
@@ -319,31 +347,29 @@ export function useCometChatConversationsEvents(
         // Call UI Events
         // =====================================================================
 
+        // The user's own call activity: as the Chat SDK's call events below, it moves the chat up
+        // only if call activities update conversations (the dashboard's setting).
         case 'ui:call/outgoing':
         case 'ui:call/accepted':
-        case 'ui:call/rejected': {
+        case 'ui:call/rejected':
+        case 'ui:call/ended': {
           const call = event.call;
+          if (
+            !call ||
+            !CometChatConversationsManager.shouldLastMessageAndUnreadCountBeUpdated(
+              call as unknown as CometChat.BaseMessage
+            )
+          ) {
+            break;
+          }
           CometChat.CometChatHelper.getConversationFromMessage(call)
             .then((conversation: CometChat.Conversation) => {
+              carryUnreadCount(conversation, call, false, conversationsRef.current, loggedInUserId);
               dispatch({ type: 'MOVE_TO_TOP', conversation });
             })
             .catch(() => {
               /* skip */
             });
-          break;
-        }
-
-        case 'ui:call/ended': {
-          const endedCall = event.call;
-          if (endedCall) {
-            CometChat.CometChatHelper.getConversationFromMessage(endedCall)
-              .then((conversation: CometChat.Conversation) => {
-                dispatch({ type: 'MOVE_TO_TOP', conversation });
-              })
-              .catch(() => {
-                /* skip */
-              });
-          }
           break;
         }
 
@@ -357,6 +383,8 @@ export function useCometChatConversationsEvents(
         case 'call/cancelled':
         case 'call/ended': {
           const call = event.call;
+          // The ringing flow's own copy: the list fetches the conversation when the call ends.
+          if (isKitPublishedCall(call)) break;
           if (
             !CometChatConversationsManager.shouldLastMessageAndUnreadCountBeUpdated(
               call as unknown as CometChat.BaseMessage
@@ -366,6 +394,7 @@ export function useCometChatConversationsEvents(
           }
           CometChat.CometChatHelper.getConversationFromMessage(call)
             .then((conversation: CometChat.Conversation) => {
+              carryUnreadCount(conversation, call, true, conversationsRef.current, loggedInUserId);
               dispatch({ type: 'MOVE_TO_TOP', conversation });
             })
             .catch(() => {
@@ -406,4 +435,44 @@ export function useCometChatConversationsEvents(
     },
     [loggedInUserId]
   );
+
+  // A ringing-flow call ended: its later call messages reach no tab, so fetch the conversation
+  // until its last message says how the call went, and show that preview. It lands a while after
+  // the call, so it is placed by its time rather than at the top.
+  useEffect(() => {
+    const stops: (() => void)[] = [];
+    const unsubscribe = onRingingCallEnded(call => {
+      // With call activities set not to update conversations, its last message is never the call.
+      if (!CometChatConversationsManager.shouldLastMessageAndUnreadCountBeUpdated(call)) return;
+      const isGroup = call.getReceiverType() === CometChat.RECEIVER_TYPE.GROUP;
+      const senderUid = call.getSender().getUid();
+      const receiver = call.getReceiver() as { getUid?: () => string; getGuid?: () => string };
+      const conversationWith = isGroup
+        ? (receiver.getGuid?.() ?? call.getReceiverId())
+        : senderUid === loggedInUserId
+          ? (receiver.getUid?.() ?? call.getReceiverId())
+          : senderUid;
+      if (!conversationWith) return;
+      const sessionId = call.getSessionId();
+      stops.push(
+        fetchAfterCallEnd(async () => {
+          const conversation = await CometChat.getConversation(
+            conversationWith,
+            isGroup ? CometChat.RECEIVER_TYPE.GROUP : CometChat.RECEIVER_TYPE.USER
+          );
+          if (!isCallOutcome(conversation.getLastMessage() as CometChat.BaseMessage, sessionId)) {
+            return false;
+          }
+          dispatch({ type: 'PLACE_BY_ACTIVITY', conversation });
+          return true;
+        })
+      );
+    });
+    return () => {
+      unsubscribe();
+      stops.forEach(stop => {
+        stop();
+      });
+    };
+  }, [dispatch, loggedInUserId]);
 }

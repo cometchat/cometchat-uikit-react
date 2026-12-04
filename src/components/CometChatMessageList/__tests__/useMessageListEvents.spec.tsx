@@ -5,12 +5,19 @@
  * then asserts the reducer actions dispatched in response.
  */
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { CometChat } from '@cometchat/chat-sdk-javascript';
+import { CALL_END_FETCH_DELAYS_MS, announceRingingCallEnded } from '../../../context/calls/callEndSync';
+import { publishCallEvent, setCallEventsEmitter } from '../../../context/calls/callEvents';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { CometChatEventsContext } from '../../../context/CometChatEventsContext';
 import type { CometChatEvent } from '../../../context/CometChatEvents.types';
 import { CometChatMessageStatus } from '../../../context/CometChatEvents.types';
 
+vi.mock('../../../utils/offline/gate', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../../utils/offline/gate')>()),
+  isOfflineOn: vi.fn(() => false),
+}));
 vi.mock('../CometChatMessageList.sound', () => ({
   playIncomingSound: vi.fn(),
 }));
@@ -24,6 +31,8 @@ import type {
   CometChatUseMessageListOptions,
 } from '../CometChatMessageList.types';
 import { initialMessageListState } from '../CometChatMessageList.types';
+import { messageListReducer } from '../CometChatMessageList.reducer';
+import { isOfflineOn } from '../../../utils/offline/gate';
 import { buildUser, buildGroup, buildTextMessage } from '../../../testing/mock-builders';
 
 // --- Test harness ---
@@ -1393,5 +1402,308 @@ describe('useMessageListEvents', () => {
     });
 
     expect(dispatched).toHaveLength(0);
+  });
+});
+
+describe('useMessageListEvents: a ringing-flow call ended', () => {
+  const me = buildUser({ uid: 'me' });
+  const peer = buildUser({ uid: 'peer' });
+
+  function endedCall(receiverId = 'peer', sessionId = `ended-${String(Math.random())}`) {
+    return {
+      getSessionId: () => sessionId,
+      getSender: () => ({ getUid: () => 'me' }),
+      getReceiverId: () => receiverId,
+      getReceiverType: () => 'user',
+      getParentMessageId: () => 0,
+    } as unknown as CometChat.Call;
+  }
+  const outcome = (sessionId: string, id: number) =>
+    ({
+      getId: () => id,
+      getCategory: () => 'call',
+      getSessionId: () => sessionId,
+      getStatus: () => 'rejected',
+      getSender: () => ({ getUid: () => 'me' }),
+      getReadAt: () => 0,
+      getMuid: () => `call-${String(id)}`,
+    }) as never;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function listWithMessages() {
+    const { refs, manager } = makeRefs({
+      ...initialMessageListState,
+      hasReachedLatest: true,
+      messages: [buildTextMessage({ id: 5, readAt: 100 }) as never],
+    });
+    (manager as Record<string, unknown>).initNextRequest = vi.fn();
+    (manager as Record<string, unknown>).fetchNext = vi.fn().mockResolvedValue([]);
+    return {
+      refs,
+      manager: manager as unknown as {
+        initNextRequest: ReturnType<typeof vi.fn>;
+        fetchNext: ReturnType<typeof vi.fn>;
+      },
+    };
+  }
+
+  it("fetches this chat's newer messages until the call's outcome is there", async () => {
+    const { refs, manager } = listWithMessages();
+    const call = endedCall();
+    manager.fetchNext.mockResolvedValueOnce([]).mockResolvedValueOnce([outcome(call.getSessionId(), 6)]);
+    const { dispatched } = setup(baseOptions({ user: peer as never, loggedInUser: me as never }), refs);
+
+    announceRingingCallEnded(call);
+    await vi.advanceTimersByTimeAsync(CALL_END_FETCH_DELAYS_MS[2]);
+
+    expect(manager.initNextRequest).toHaveBeenCalledWith(5);
+    expect(manager.fetchNext).toHaveBeenCalledTimes(2);
+    expect(dispatched.filter(a => a.type === 'FETCH_NEXT_SUCCESS')).toHaveLength(1);
+  });
+
+  it('fetches from the newest message the server has, past one still sending at the bottom', async () => {
+    const { refs, manager } = listWithMessages();
+    refs.stateRef.current = {
+      ...refs.stateRef.current,
+      messages: [...refs.stateRef.current.messages, buildTextMessage({ id: 0 }) as never],
+    };
+    setup(baseOptions({ user: peer as never, loggedInUser: me as never }), refs);
+
+    announceRingingCallEnded(endedCall());
+    await vi.advanceTimersByTimeAsync(CALL_END_FETCH_DELAYS_MS[0]);
+
+    expect(manager.initNextRequest).toHaveBeenCalledWith(5);
+    expect(manager.fetchNext).toHaveBeenCalled();
+  });
+
+  it('fetches after the newest message the server has, and a fetched copy of one still sending folds into its row', async () => {
+    const { refs, manager } = listWithMessages();
+    refs.stateRef.current = {
+      ...refs.stateRef.current,
+      messages: [
+        ...refs.stateRef.current.messages,
+        buildTextMessage({ id: 0, muid: 'sending' }) as never,
+        // A streaming placeholder without a muid matches nothing fetched.
+        buildTextMessage({ id: -1, muid: '' }) as never,
+      ],
+    };
+    const call = endedCall();
+    const reply = { ...(outcome(call.getSessionId(), 8) as object), getMuid: () => '' };
+    manager.fetchNext.mockResolvedValueOnce([buildTextMessage({ id: 7, muid: 'sending' }), reply]);
+    const { dispatched } = setup(baseOptions({ user: peer as never, loggedInUser: me as never }), refs);
+
+    announceRingingCallEnded(call);
+    await vi.advanceTimersByTimeAsync(CALL_END_FETCH_DELAYS_MS[0]);
+
+    expect(manager.initNextRequest).toHaveBeenCalledWith(5);
+    const fetched = dispatched.find(a => a.type === 'FETCH_NEXT_SUCCESS') as CometChatMessageListAction;
+    const next = messageListReducer(refs.stateRef.current, fetched);
+    expect(next.messages.filter(m => m.getMuid() === 'sending')).toHaveLength(1);
+    expect(next.messages.map(m => m.getId())).toEqual([5, 7, -1, 8]);
+  });
+
+  it("with offline on, puts the call's rows above an own message not sent yet", async () => {
+    vi.mocked(isOfflineOn).mockReturnValue(true);
+    try {
+      const { refs, manager } = listWithMessages();
+      const notSent = { ...buildTextMessage({ id: 0, muid: 'not-sent', sentAt: 50 }), getStatus: () => 'FAILED' };
+      refs.stateRef.current = {
+        ...refs.stateRef.current,
+        messages: [...refs.stateRef.current.messages, notSent as never],
+      };
+      const call = endedCall();
+      const reply = { ...(outcome(call.getSessionId(), 8) as object), getMuid: () => '', getSentAt: () => Date.now() };
+      manager.fetchNext.mockResolvedValueOnce([reply]);
+      const { dispatched } = setup(baseOptions({ user: peer as never, loggedInUser: me as never }), refs);
+
+      announceRingingCallEnded(call);
+      await vi.advanceTimersByTimeAsync(CALL_END_FETCH_DELAYS_MS[0]);
+
+      expect(dispatched.some(a => a.type === 'FETCH_NEXT_SUCCESS')).toBe(false);
+      const upsert = dispatched.find(a => a.type === 'OFFLINE_UPSERT') as CometChatMessageListAction;
+      const next = messageListReducer(refs.stateRef.current, upsert);
+      expect(next.messages.map(m => m.getId())).toEqual([5, 8, 0]);
+    } finally {
+      vi.mocked(isOfflineOn).mockReturnValue(false);
+    }
+  });
+
+  it('with offline on, a live call event is placed by identity like other live messages', () => {
+    vi.mocked(isOfflineOn).mockReturnValue(true);
+    try {
+      const { refs } = listWithMessages();
+      const { emit, dispatched } = setup(baseOptions({ user: peer as never, loggedInUser: me as never }), refs);
+      const call = { ...(endedCall() as object), getCategory: () => 'call' } as unknown as CometChat.Call;
+
+      emit({ type: 'call/incoming', call: call as never });
+
+      expect(dispatched.find(a => a.type === 'MESSAGE_RECEIVED')).toMatchObject({ offline: { swept: false } });
+    } finally {
+      vi.mocked(isOfflineOn).mockReturnValue(false);
+    }
+  });
+
+  it("doesn't add the ringing flow's own call/* copies: it fetches the call's messages instead", () => {
+    const { refs } = listWithMessages();
+    const { emit, dispatched } = setup(baseOptions({ user: peer as never, loggedInUser: me as never }), refs);
+    let copy: unknown = null;
+    setCallEventsEmitter(event => {
+      copy = (event as { call: unknown }).call;
+    });
+    publishCallEvent('call/rejected', endedCall('peer', 'list-kit-copy'), 'rejected');
+    setCallEventsEmitter(null);
+
+    emit({ type: 'call/rejected', call: copy as never });
+
+    expect(dispatched.filter(a => a.type === 'MESSAGE_RECEIVED')).toHaveLength(0);
+  });
+
+  it("leaves another chat's list alone", async () => {
+    const { refs, manager } = listWithMessages();
+    setup(baseOptions({ user: peer as never, loggedInUser: me as never }), refs);
+
+    announceRingingCallEnded(endedCall('someone-else'));
+    await vi.advanceTimersByTimeAsync(Math.max(...CALL_END_FETCH_DELAYS_MS));
+
+    expect(manager.fetchNext).not.toHaveBeenCalled();
+  });
+
+  it("doesn't fetch while older messages are shown", async () => {
+    const { refs, manager } = listWithMessages();
+    refs.stateRef.current = { ...refs.stateRef.current, hasReachedLatest: false };
+    setup(baseOptions({ user: peer as never, loggedInUser: me as never }), refs);
+
+    announceRingingCallEnded(endedCall());
+    await vi.advanceTimersByTimeAsync(Math.max(...CALL_END_FETCH_DELAYS_MS));
+
+    expect(manager.fetchNext).not.toHaveBeenCalled();
+  });
+
+  describe("marking the call's messages read", () => {
+    /** A call message: `initiated` live, or the outcome the fetch brings. */
+    const callMessage = (sessionId: string, id: number, from: string, status: string) => {
+      let readAt = 0;
+      return {
+        getId: () => id,
+        getCategory: () => 'call',
+        getSessionId: () => sessionId,
+        getStatus: () => status,
+        getSender: () => ({ getUid: () => from }),
+        getReadAt: () => readAt,
+        setReadAt: (at: number) => {
+          readAt = at;
+        },
+        getConversationId: () => 'me_user_peer',
+        getMuid: () => `call-${String(id)}`,
+      };
+    };
+
+    /** The list at the bottom, after the call's `initiated` came live. */
+    function atBottomAfterInitiated(sessionId: string) {
+      const { refs, manager } = listWithMessages();
+      const initiated = callMessage(sessionId, 6, 'peer', 'initiated');
+      refs.stateRef.current = {
+        ...refs.stateRef.current,
+        isAtBottom: true,
+        messages: [buildTextMessage({ id: 5, sender: peer as never, readAt: 100 }) as never, initiated as never],
+      };
+      (manager as Record<string, unknown>).initNextRequest = vi.fn();
+      return {
+        refs,
+        initiated,
+        manager: manager as unknown as {
+          fetchNext: ReturnType<typeof vi.fn>;
+          markConversationAsRead: ReturnType<typeof vi.fn>;
+        },
+      };
+    }
+
+    it('marks the chat read when the list shows the newest messages, as for a live message', async () => {
+      const call = endedCall();
+      const { refs, manager } = atBottomAfterInitiated(call.getSessionId());
+      manager.fetchNext.mockResolvedValue([callMessage(call.getSessionId(), 7, 'peer', 'cancelled')]);
+      const { dispatched, publish } = setup(baseOptions({ user: peer as never, loggedInUser: me as never }), refs);
+
+      announceRingingCallEnded(call);
+      await vi.advanceTimersByTimeAsync(Math.max(...CALL_END_FETCH_DELAYS_MS));
+
+      expect(manager.markConversationAsRead).toHaveBeenCalledTimes(1);
+      expect(dispatched.some(a => a.type === 'SET_CONVERSATION_READ')).toBe(true);
+      expect(publish).toHaveBeenCalledWith({ type: 'ui:conversation/read', conversationId: 'me_user_peer' });
+    });
+
+    it("marks the caller's live initiated read when the outcome is the user's own decline", async () => {
+      const call = endedCall();
+      const { refs, manager, initiated } = atBottomAfterInitiated(call.getSessionId());
+      manager.fetchNext.mockResolvedValue([callMessage(call.getSessionId(), 7, 'me', 'rejected')]);
+      setup(baseOptions({ user: peer as never, loggedInUser: me as never }), refs);
+
+      announceRingingCallEnded(call);
+      await vi.advanceTimersByTimeAsync(Math.max(...CALL_END_FETCH_DELAYS_MS));
+
+      expect(manager.markConversationAsRead).toHaveBeenCalledTimes(1);
+      expect(initiated.getReadAt()).toBeGreaterThan(0);
+    });
+
+    it('marks it read when the outcome came live and the fetch brings nothing', async () => {
+      const call = endedCall();
+      const { refs, manager } = atBottomAfterInitiated(call.getSessionId());
+      manager.fetchNext.mockResolvedValue([]);
+      setup(baseOptions({ user: peer as never, loggedInUser: me as never }), refs);
+
+      announceRingingCallEnded(call);
+      await vi.advanceTimersByTimeAsync(Math.max(...CALL_END_FETCH_DELAYS_MS));
+
+      // Once: the message is read from then on.
+      expect(manager.markConversationAsRead).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['scrolled up', { isAtBottom: false }],
+      ['the user marked the chat unread', { markedUnreadByUser: true }],
+    ])("doesn't mark it read when %s", async (_, change) => {
+      const call = endedCall();
+      const { refs, manager } = atBottomAfterInitiated(call.getSessionId());
+      refs.stateRef.current = { ...refs.stateRef.current, ...change };
+      manager.fetchNext.mockResolvedValue([callMessage(call.getSessionId(), 7, 'peer', 'cancelled')]);
+      setup(baseOptions({ user: peer as never, loggedInUser: me as never }), refs);
+
+      announceRingingCallEnded(call);
+      await vi.advanceTimersByTimeAsync(Math.max(...CALL_END_FETCH_DELAYS_MS));
+
+      expect(manager.markConversationAsRead).not.toHaveBeenCalled();
+    });
+
+    it("doesn't mark it read while more newer messages wait to load", async () => {
+      const call = endedCall();
+      const { refs, manager } = atBottomAfterInitiated(call.getSessionId());
+      const page = Array.from({ length: 30 }, (_, i) => callMessage(call.getSessionId(), 7 + i, 'peer', 'cancelled'));
+      manager.fetchNext.mockResolvedValue(page);
+      setup(baseOptions({ user: peer as never, loggedInUser: me as never }), refs);
+
+      announceRingingCallEnded(call);
+      await vi.advanceTimersByTimeAsync(Math.max(...CALL_END_FETCH_DELAYS_MS));
+
+      expect(manager.markConversationAsRead).not.toHaveBeenCalled();
+    });
+
+    it("doesn't mark it again when everyone else's messages are read", async () => {
+      const call = endedCall();
+      const { refs, manager, initiated } = atBottomAfterInitiated(call.getSessionId());
+      initiated.setReadAt(200);
+      manager.fetchNext.mockResolvedValue([callMessage(call.getSessionId(), 7, 'me', 'rejected')]);
+      setup(baseOptions({ user: peer as never, loggedInUser: me as never }), refs);
+
+      announceRingingCallEnded(call);
+      await vi.advanceTimersByTimeAsync(Math.max(...CALL_END_FETCH_DELAYS_MS));
+
+      expect(manager.markConversationAsRead).not.toHaveBeenCalled();
+    });
   });
 });

@@ -141,6 +141,7 @@
   "calls_outgoing": "Звонок...",
   "calls_outgoing_call": "Исходящий звонок",
   "calls_rejected_call": "Звонок отклонён",
+  "calls_ringing": "Идёт вызов...",
   "calls_unanswered_call": "Звонок не принят",
   "cancel": "Отмена",
   "change_scope_confirm_no": "Отменить",

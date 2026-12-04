@@ -14,7 +14,7 @@ export interface CometChatIncomingCallProps {
   customSoundForCalls?: string;
   /**
    * Custom call settings builder for the ongoing call session after accepting.
-   * If not provided, the component uses default settings.
+   * If not provided, falls back to GlobalConfig.callSettingsBuilder, then default settings.
    */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   callSettingsBuilder?: (call: CometChat.Call) => any;

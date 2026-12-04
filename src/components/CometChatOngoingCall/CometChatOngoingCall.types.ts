@@ -41,14 +41,16 @@ export interface SessionSettings {
 export interface CometChatOngoingCallProps {
   /** The call session ID. */
   sessionID: string;
-  /** Whether this is an audio-only call. Default: false. */
+  /**
+   * Whether this is a voice call. When given, it sets the session type over `callSettings`;
+   * without it, `callSettings.sessionType` decides, else the call is a video call.
+   */
   isAudioOnly?: boolean;
   /** Whether this uses direct calling (group) vs default calling (user). Default: false. */
   isDirectCalling?: boolean;
   /**
-   * Custom session settings for the ongoing call session.
-   * If not provided, the component creates default settings internally.
-   * Pass SessionSettings plain object.
+   * Session settings for this call, laid over the kit's defaults, so set only what you change.
+   * Falls back to `GlobalConfig.callSettingsBuilder`. Pass a SessionSettings plain object.
    *
    * @example
    * ```tsx
@@ -60,6 +62,7 @@ export interface CometChatOngoingCallProps {
    */
   callSettings?: SessionSettings;
   /**
+   * @deprecated Use `callSettings`. The same settings object, used when `callSettings` isn't given.
    */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   callSettingsBuilder?: any;

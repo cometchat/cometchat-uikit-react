@@ -36,3 +36,7 @@ perf-baseline/
 perf-cometchat/
 scripts/
 docs/
+
+# Repo tooling — not needed by consumers
+.nvmrc
+commitlint.config.mjs

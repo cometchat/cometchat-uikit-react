@@ -141,6 +141,7 @@
   "calls_outgoing": "正在呼叫...",
   "calls_outgoing_call": "拨出电话",
   "calls_rejected_call": "通话被拒绝",
+  "calls_ringing": "正在响铃...",
   "calls_unanswered_call": "未接听",
   "cancel": "取消",
   "change_scope_confirm_no": "取消",

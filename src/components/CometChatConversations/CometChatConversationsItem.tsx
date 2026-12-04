@@ -28,6 +28,7 @@ import './CometChatConversations.css';
 import type { CometChatConversationsItemProps } from './CometChatConversations.types';
 import { offlineRowStateOf } from '../../utils/offline/rowState';
 import { fillTemplate } from '../../utils/fillTemplate';
+import { getCallPreviewText } from '../CometChatCallActionBubble/CometChatCallActionBubble.utils';
 import { MIRROR_ICON_CLASS, isMirroredMessageIcon } from '../../utils/mirroredIcons';
 import { firstStrongDirection } from '../../utils/layoutDirection';
 import { isolateForBidi } from '../../utils/fillTemplate';
@@ -250,14 +251,7 @@ function getLastMessageText(
   }
 
   if (category === 'call') {
-    const iconName = getCallIconName(lastMessage, loggedInUserId);
-    return {
-      senderPrefix,
-      text: iconName.includes('video')
-        ? t('conversation_subtitle_video_call', 'Video call')
-        : t('conversation_subtitle_voice_call', 'Voice call'),
-      isHtml: false,
-    };
+    return { senderPrefix, text: getCallPreviewText(lastMessage, loggedInUserId, t), isHtml: false };
   }
 
   if (category === 'custom') {

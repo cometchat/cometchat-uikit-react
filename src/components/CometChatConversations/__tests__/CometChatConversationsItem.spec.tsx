@@ -572,28 +572,45 @@ describe('CometChatConversationsItem', () => {
     expect(screen.getByText('Collaborative Document')).toBeInTheDocument();
   });
 
-  // 18. Shows "Voice call" for audio call messages
-  it('shows "Voice call" for audio call messages', () => {
+  // 18. Shows how a call went, from the user's side
+  it.each([
+    ['user-1', 'initiated', 'audio', 'Outgoing Call'],
+    ['other-user', 'initiated', 'audio', 'Incoming Call'],
+    ['other-user', 'ongoing', 'video', 'Call Answered'],
+    ['user-1', 'ended', 'audio', 'Call Ended'],
+    ['user-1', 'cancelled', 'audio', 'Call Canceled'],
+    ['user-1', 'unanswered', 'video', 'Call Unanswered'],
+    ['user-1', 'rejected', 'audio', 'Call Rejected'],
+    ['user-1', 'busy', 'audio', 'Call Busy'],
+    ['other-user', 'cancelled', 'audio', 'Missed Call'],
+    ['other-user', 'unanswered', 'video', 'Missed Call'],
+    ['other-user', 'rejected', 'audio', 'Call Rejected'],
+    ['other-user', 'busy', 'audio', 'Missed Call'],
+  ])('a call placed by %s that is %s (%s) reads "%s"', (initiator, status, type, text) => {
     const conv = createMockConversation({
-      lastMessageType: 'audio',
+      lastMessageType: type,
       lastMessageCategory: 'call',
-      callStatus: 'ended',
+      lastMessageSenderId: initiator,
+      callStatus: status,
     });
-    renderWithContext(conv);
+    renderWithContext(conv, { loggedInUserId: 'user-1' });
 
-    expect(screen.getByText('Voice call')).toBeInTheDocument();
+    expect(screen.getByText(text)).toBeInTheDocument();
   });
 
-  // 19. Shows "Video call" for video call messages
-  it('shows "Video call" for video call messages', () => {
+  // 19. A status it doesn't know still reads "Voice call" or "Video call"
+  it.each([
+    ['audio', 'Voice call'],
+    ['video', 'Video call'],
+  ])('an %s call with an unknown status reads "%s"', (type, text) => {
     const conv = createMockConversation({
-      lastMessageType: 'video',
+      lastMessageType: type,
       lastMessageCategory: 'call',
-      callStatus: 'ended',
+      callStatus: 'something-new',
     });
     renderWithContext(conv);
 
-    expect(screen.getByText('Video call')).toBeInTheDocument();
+    expect(screen.getByText(text)).toBeInTheDocument();
   });
 
   // 20. Shows "Click to start conversation" when no last message

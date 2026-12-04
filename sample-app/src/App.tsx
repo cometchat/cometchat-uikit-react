@@ -35,6 +35,17 @@ type OfflineCapableBuilder = UIKitSettingsBuilder & {
   setOfflineConfig?: (config: { enabled: boolean } & Record<string, unknown>) => unknown;
 };
 
+/** Set by E2E specs that run the app in session storage mode. */
+const STORAGE_MODE_KEY = 'cometchat-sample:storage-mode';
+
+function sessionStorageModeRequested(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_MODE_KEY) === 'session';
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The app's own strings (login, app credentials, group dialogs…) go into the kit's shared localize
  * instance, which is created here if the kit hasn't created it yet. They are registered when the
@@ -144,6 +155,10 @@ function App(props: IAppProps) {
     if (SDK_ENV.adminHost) builder.setAdminHost(SDK_ENV.adminHost);
     if (isOfflineRequested()) {
       builder.setOfflineConfig?.({ ...offlineConfigOverrides(), enabled: true });
+    }
+    // For E2E runs: keep the logged-in user in sessionStorage, so each tab has its own.
+    if (sessionStorageModeRequested()) {
+      builder.setStorageMode(CometChat.StorageMode.SESSION);
     }
     const settings = builder.build();
 

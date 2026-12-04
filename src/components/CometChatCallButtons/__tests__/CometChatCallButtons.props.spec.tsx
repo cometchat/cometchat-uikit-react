@@ -1,21 +1,17 @@
 /**
  * The public props of <CometChatCallButtons />, one case each: the prop is set (or left out) on the
  * real component and the test checks what it changes. Only the SDKs are mocked: the Chat SDK's call
- * listener and call calls, and the optional Calls SDK where the kit holds it once loaded (as the other
- * call specs do). The real outgoing and ongoing call screens run.
+ * listener and messages, and the optional Calls SDK where the kit holds it once loaded (as the other
+ * call specs do), which places 1:1 calls. The real outgoing and ongoing call screens run.
  */
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, act, within } from '@testing-library/react';
 import type { CometChat } from '@cometchat/chat-sdk-javascript';
 import { CometChatCallButtons } from '../CometChatCallButtons';
 import { GlobalConfigProvider } from '../../../context/GlobalConfigContext';
 import { buildGroup, buildUser } from '../../../testing/mock-builders';
 import { covers } from '../../../testing/covers';
-
-interface CallHandlers {
-  onOutgoingCallAccepted: (call: CometChat.Call) => void;
-}
 
 const sdk = vi.hoisted(() => {
   const callListeners = new Map<string, unknown>();
@@ -44,6 +40,9 @@ const calls = vi.hoisted(() => {
     generateToken: vi.fn(),
     joinSession: vi.fn(),
     leaveSession: vi.fn(),
+    initiateCall: vi.fn(),
+    endCall: vi.fn(),
+    getUserAuthToken: vi.fn(() => 'calls-token'),
     addEventListener: vi.fn((name: string, listener: () => void) => {
       listeners.set(name, listener);
       return () => {
@@ -52,6 +51,28 @@ const calls = vi.hoisted(() => {
     }),
   };
 });
+
+/** The session the Calls SDK prepares for a 1:1 call while it rings. */
+function preparedSession() {
+  const listeners = new Map<string, () => void>();
+  return {
+    join: vi.fn().mockResolvedValue({ error: null }),
+    leave: vi.fn().mockResolvedValue(undefined),
+    isSessionActive: vi.fn(() => true),
+    addEventListener: vi.fn((name: string, listener: () => void) => {
+      listeners.set(name, listener);
+      return () => {
+        listeners.delete(name);
+      };
+    }),
+    emit(name: string) {
+      act(() => {
+        listeners.get(name)?.();
+      });
+    },
+  };
+}
+let session = preparedSession();
 
 // The real SDK's constants and models (Call, CustomMessage), with the calls the buttons make mocked.
 vi.mock('@cometchat/chat-sdk-javascript', async () => {
@@ -78,32 +99,26 @@ const me = { getUid: () => 'me', getName: () => 'Me', getAuthToken: () => 'auth-
 const bob = buildUser({ uid: 'bob', name: 'Bob' }) as unknown as CometChat.User;
 const design = buildGroup({ guid: 'design', name: 'Design' }) as unknown as CometChat.Group;
 
-/** The call CometChat.initiateCall returns for a call to Bob. */
+/** What the Calls SDK's initiateCall resolves with for a call to Bob. */
 function placed(type: 'audio' | 'video') {
   return {
-    getSessionId: () => 'session-1',
-    getType: () => type,
-    getReceiver: () => bob,
-    getReceiverType: () => 'user',
-    getSender: () => me,
-  } as unknown as CometChat.Call;
+    data: {
+      sessionId: 'session-1',
+      messageId: '901',
+      conversationId: 'bob_user_me',
+      type,
+      status: 'initiated',
+      initiatedAt: 1_793_000_000,
+      session,
+    },
+    error: null,
+  };
 }
 
 const voice = () => screen.getByRole('button', { name: 'Voice call' });
 const video = () => screen.getByRole('button', { name: 'Video call' });
 const ongoingCall = () => screen.queryByRole('dialog', { name: 'Ongoing call' });
 const outgoingCall = () => screen.queryByRole('dialog', { name: 'Outgoing call' });
-
-/** Bob picks up: the SDK's call listener reports the call accepted. */
-function bobAnswers() {
-  const [listener] = [...sdk.callListeners.values()] as CallHandlers[];
-  if (sdk.callListeners.size !== 1 || !listener) {
-    throw new Error(`expected one call listener, found ${String(sdk.callListeners.size)}`);
-  }
-  act(() => {
-    listener.onOutgoingCallAccepted({ getSessionId: () => 'session-1', getSender: () => bob } as unknown as CometChat.Call);
-  });
-}
 
 /** Waits until the ongoing call has joined its session; returns joinSession's arguments. */
 async function joined() {
@@ -137,7 +152,15 @@ async function renderSettled(ui: React.ReactElement) {
 beforeEach(() => {
   sdk.callListeners.clear();
   sdk.addCallListener.mockClear();
-  sdk.initiateCall.mockReset().mockResolvedValue(placed('audio'));
+  session = preparedSession();
+  sdk.initiateCall.mockReset();
+  calls.initiateCall.mockReset().mockImplementation(() => Promise.resolve(placed('audio')));
+  calls.endCall.mockReset().mockResolvedValue({ error: null });
+  // The ringing call's status poll: it keeps ringing.
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ data: [{ status: 'initiated' }] }) })
+  );
   sdk.rejectCall.mockReset().mockResolvedValue({});
   sdk.clearActiveCall.mockClear();
   sdk.endCall.mockReset().mockResolvedValue({});
@@ -149,22 +172,27 @@ beforeEach(() => {
   calls.listeners.clear();
 });
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe('CometChatCallButtons props', () => {
   describe('who is called', () => {
     it('user: a click calls that user, and the outgoing call screen shows them', async () => {
       covers('CometChatCallButtons.user', 'set');
       covers('CometChatCallButtons.group', 'default');
-      sdk.initiateCall.mockResolvedValue(placed('video'));
+      calls.initiateCall.mockImplementation(() => Promise.resolve(placed('video')));
       render(<CometChatCallButtons user={bob} />);
       fireEvent.click(video());
 
       const outgoing = await screen.findByRole('dialog', { name: 'Outgoing call' });
       expect(within(outgoing).getByText('Bob')).toBeInTheDocument();
-      expect(sdk.initiateCall).toHaveBeenCalledTimes(1);
-      const [call] = sdk.initiateCall.mock.calls[0] as [CometChat.Call];
-      expect(call.getReceiverId()).toBe('bob');
-      expect(call.getReceiverType()).toBe('user');
-      expect(call.getType()).toBe('video');
+      expect(calls.initiateCall).toHaveBeenCalledTimes(1);
+      expect(calls.initiateCall).toHaveBeenCalledWith(
+        'bob',
+        expect.objectContaining({ type: 'video', receiverType: 'user' })
+      );
+      expect(sdk.initiateCall).not.toHaveBeenCalled();
       expect(sdk.sendCustomMessage).not.toHaveBeenCalled();
       expect(voice()).toBeDisabled();
     });
@@ -196,7 +224,7 @@ describe('CometChatCallButtons props', () => {
       fireEvent.click(video());
       await settle();
       expect(sdk.addCallListener).not.toHaveBeenCalled();
-      expect(sdk.initiateCall).not.toHaveBeenCalled();
+      expect(calls.initiateCall).not.toHaveBeenCalled();
       expect(sdk.sendCustomMessage).not.toHaveBeenCalled();
       expect(outgoingCall()).toBeNull();
       expect(ongoingCall()).toBeNull();
@@ -207,17 +235,24 @@ describe('CometChatCallButtons props', () => {
     it('callSettingsBuilder: the answered call joins with these settings', async () => {
       covers('CometChatCallButtons.callSettingsBuilder', 'set');
       const settings = { sessionType: 'VIDEO', layout: 'SPOTLIGHT', startVideoPaused: true };
-      sdk.initiateCall.mockResolvedValue(placed('video'));
+      calls.initiateCall.mockImplementation(() => Promise.resolve(placed('video')));
       render(<CometChatCallButtons user={bob} callSettingsBuilder={settings} />);
       fireEvent.click(video());
       await screen.findByRole('dialog', { name: 'Outgoing call' });
 
-      bobAnswers();
-      const [token, joinedWith, frame] = await joined();
-      expect(token).toBe('call-token');
-      expect(joinedWith).toBe(settings);
-      expect(frame).toBe(ongoingCall());
-      expect(calls.generateToken).toHaveBeenCalledWith('session-1', 'auth-token');
+      // The settings are frozen into the session the Calls SDK prepares while the call rings.
+      expect(calls.initiateCall).toHaveBeenCalledWith('bob', {
+        type: 'video',
+        receiverType: 'user',
+        sessionSettings: { ...defaults('VIDEO'), ...settings, isPeerCall: true },
+      });
+
+      // Bob picks up: he joins the prepared session.
+      session.emit('onParticipantJoined');
+      await waitFor(() => {
+        expect(session.join).toHaveBeenCalledWith(ongoingCall());
+      });
+      expect(calls.joinSession).not.toHaveBeenCalled();
       expect(outgoingCall()).toBeNull();
     });
 
@@ -236,7 +271,18 @@ describe('CometChatCallButtons props', () => {
         </GlobalConfigProvider>
       );
       fireEvent.click(voice());
-      expect((await joined())[1]).toBe(global);
+      expect((await joined())[1]).toEqual({ ...defaults('VOICE'), layout: 'TILE' });
+    });
+
+    it("a group call's settings are laid over the defaults, and its type is the button pressed", async () => {
+      // Settings that leave out the session type, or say video, still start a voice call.
+      for (const settings of [{ layout: 'SIDEBAR' }, { layout: 'SIDEBAR', sessionType: 'VIDEO' }]) {
+        calls.joinSession.mockClear();
+        const view = render(<CometChatCallButtons group={design} callSettingsBuilder={settings} />);
+        fireEvent.click(voice());
+        expect((await joined())[1]).toEqual({ ...defaults('VOICE'), layout: 'SIDEBAR' });
+        view.unmount();
+      }
     });
   });
 
@@ -253,7 +299,7 @@ describe('CometChatCallButtons props', () => {
       fireEvent.click(voice());
       expect(onVoiceCallClick).toHaveBeenLastCalledWith(design);
       await settle();
-      expect(sdk.initiateCall).not.toHaveBeenCalled();
+      expect(calls.initiateCall).not.toHaveBeenCalled();
       expect(sdk.sendCustomMessage).not.toHaveBeenCalled();
     });
 
@@ -269,7 +315,7 @@ describe('CometChatCallButtons props', () => {
       fireEvent.click(video());
       expect(onVideoCallClick).toHaveBeenLastCalledWith(design);
       await settle();
-      expect(sdk.initiateCall).not.toHaveBeenCalled();
+      expect(calls.initiateCall).not.toHaveBeenCalled();
       expect(sdk.sendCustomMessage).not.toHaveBeenCalled();
     });
 
@@ -297,7 +343,7 @@ describe('CometChatCallButtons props', () => {
       covers('CometChatCallButtons.onError', 'called');
       const onError = vi.fn();
       const busy = { code: 'ERR_BUSY', message: 'Bob is on another call' };
-      sdk.initiateCall.mockRejectedValue(busy);
+      calls.initiateCall.mockResolvedValue({ data: null, error: busy });
       const view = render(<CometChatCallButtons user={bob} onError={onError} />);
       fireEvent.click(video());
       await waitFor(() => {

@@ -159,6 +159,30 @@ describe('CometChatOngoingCall', () => {
       });
     });
 
+    it('calls onError when the join fails, on the first try', async () => {
+      const onError = vi.fn();
+      const error = { name: 'JOIN_FAILED', message: 'no' };
+      mockJoinSession.mockResolvedValue({ error });
+
+      render(<CometChatOngoingCall sessionID="session-123" onError={onError} />);
+
+      await waitFor(() => {
+        expect(onError).toHaveBeenCalledWith(error);
+      });
+    });
+
+    it('calls onError when the join throws', async () => {
+      const onError = vi.fn();
+      const error = new Error('join threw');
+      mockJoinSession.mockRejectedValue(error);
+
+      render(<CometChatOngoingCall sessionID="session-123" onError={onError} />);
+
+      await waitFor(() => {
+        expect(onError).toHaveBeenCalledWith(error);
+      });
+    });
+
     it('calls onError when generateToken fails', async () => {
       const onError = vi.fn();
       const error = new Error('Token generation failed');
@@ -169,6 +193,62 @@ describe('CometChatOngoingCall', () => {
       await waitFor(() => {
         expect(onError).toHaveBeenCalledWith(error);
       });
+    });
+  });
+
+  // ─── A connection lost for good ─────────────────────
+
+  describe('a connection lost for good', () => {
+    /** What the Calls SDK reports when it gives up on a connection; on a 1:1 session it reports nothing more. */
+    const lostForGood = {
+      name: 'connection.otherError',
+      message: 'item-not-found',
+      recoverable: false,
+    };
+    const listener = (event: string) =>
+      mockAddEventListener.mock.calls.find(([name]) => name === event)?.[1] as
+        | ((payload?: unknown) => void)
+        | undefined;
+
+    it('ends the call and leaves the session once joined', async () => {
+      const onCallEnded = vi.fn();
+      render(<CometChatOngoingCall sessionID="session-123" onCallEnded={onCallEnded} />);
+      await waitFor(() => {
+        expect(mockJoinSession).toHaveBeenCalled();
+      });
+      // The join has gone through.
+      await Promise.resolve();
+
+      listener('onConnectionFailed')?.(lostForGood);
+      listener('onConnectionFailed')?.(lostForGood);
+      expect(onCallEnded).toHaveBeenCalledTimes(1);
+      expect(mockLeaveSession).toHaveBeenCalledTimes(1);
+      expect(CometChat.clearActiveCall).toHaveBeenCalled();
+    });
+
+    it('keeps the call through a failure the Calls SDK recovers from', async () => {
+      const onCallEnded = vi.fn();
+      render(<CometChatOngoingCall sessionID="session-123" onCallEnded={onCallEnded} />);
+      await waitFor(() => {
+        expect(mockJoinSession).toHaveBeenCalled();
+      });
+      await Promise.resolve();
+
+      listener('onConnectionFailed')?.({ ...lostForGood, recoverable: true });
+      expect(onCallEnded).not.toHaveBeenCalled();
+      expect(mockLeaveSession).not.toHaveBeenCalled();
+    });
+
+    it('leaves a failure before the join to the join', async () => {
+      const onCallEnded = vi.fn();
+      mockJoinSession.mockImplementation(() => new Promise(() => undefined));
+      render(<CometChatOngoingCall sessionID="session-123" onCallEnded={onCallEnded} />);
+      await waitFor(() => {
+        expect(mockJoinSession).toHaveBeenCalled();
+      });
+
+      listener('onConnectionFailed')?.(lostForGood);
+      expect(onCallEnded).not.toHaveBeenCalled();
     });
   });
 
@@ -205,14 +285,14 @@ describe('CometChatOngoingCall', () => {
       });
     });
 
-    it('uses custom callSettings when provided', async () => {
+    it('uses custom callSettings when provided, over the defaults', async () => {
       const customSettings = { sessionType: 'VOICE' as const, layout: 'TILE' as const };
       render(<CometChatOngoingCall sessionID="session-123" callSettings={customSettings} />);
 
       await waitFor(() => {
         expect(mockJoinSession).toHaveBeenCalledWith(
           'call-token-abc',
-          customSettings,
+          expect.objectContaining({ ...customSettings, startAudioMuted: false }),
           expect.anything()
         );
       });

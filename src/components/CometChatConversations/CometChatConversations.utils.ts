@@ -134,6 +134,27 @@ export function placeForNewActivity(
 }
 
 /**
+ * Place a conversation by its last message's time, for activity that is learned late: a call's
+ * outcome, fetched a while after the call ended. Unlike `placeForNewActivity` it doesn't jump
+ * above a chat whose newer message came in meanwhile. A pinned conversation holds its slot, as
+ * for any message.
+ */
+export function placeByLastActivity(
+  list: CometChat.Conversation[],
+  conversation: CometChat.Conversation
+): CometChat.Conversation[] {
+  if (getPinTier(conversation) !== PIN_TIER.NORMAL) return placeForNewActivity(list, conversation);
+  const id = idOf(conversation);
+  const rest = list.filter(c => idOf(c) !== id);
+  const activity = lastActivityOf(conversation);
+  const index = rest.findIndex(
+    c => getPinTier(c) === PIN_TIER.NORMAL && lastActivityOf(c) <= activity
+  );
+  const at = index === -1 ? rest.length : index;
+  return [...rest.slice(0, at), conversation, ...rest.slice(at)];
+}
+
+/**
  * Re-place a conversation after its pin state changed.
  *
  * Pinning puts it at the top of its new tier — it was just acted on, so the top is

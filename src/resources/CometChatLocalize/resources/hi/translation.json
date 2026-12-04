@@ -141,6 +141,7 @@
   "calls_outgoing": "कॉल जारी है...",
   "calls_outgoing_call": "आउटगोइंग कॉल",
   "calls_rejected_call": "कॉल अस्वीकृत",
+  "calls_ringing": "घंटी बज रही है...",
   "calls_unanswered_call": "कॉल का जवाब नहीं दिया गया",
   "cancel": "रद्द करें",
   "change_scope_confirm_no": "रद्द करें",

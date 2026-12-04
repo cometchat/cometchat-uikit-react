@@ -22,14 +22,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CometChat, CometChatException } from '@cometchat/chat-sdk-javascript';
 import { CometChatUIKitCalls } from '../CometChatUIKit/CometChatCalls';
+import { isAlreadyPrepared, makeWayForJoin } from '../context/calls/preparedSession';
+import { isLostForGood } from '../context/calls/lostConnection';
+import { callSessionSettings } from '../context/calls/sessionSettings';
+import { useGlobalConfig } from '../context/GlobalConfigContext';
+import type { SessionSettings } from '../components/CometChatOngoingCall/CometChatOngoingCall.types';
 
 export interface UseOngoingCallOptions {
   /** The call session ID. */
   sessionId: string;
-  /** Whether this is an audio-only call. Default: false. */
+  /**
+   * Whether this is a voice call. When given, it sets the session type over `callSettings`;
+   * without it, `callSettings.sessionType` decides, else the call is a video call.
+   */
   isAudioOnly?: boolean;
   /** Whether this uses direct calling (group) vs default calling (user). Default: false. */
   isDirectCalling?: boolean;
+  /**
+   * Session settings for the call, laid over the kit's defaults, so set only what you change.
+   * Falls back to `GlobalConfig.callSettingsBuilder`.
+   */
+  callSettings?: SessionSettings;
   /** Callback when the call ends (from any source). */
   onCallEnded?: () => void;
   /** Error callback. */
@@ -48,11 +61,17 @@ export interface UseOngoingCallReturn {
 }
 
 export function useOngoingCall(options: UseOngoingCallOptions): UseOngoingCallReturn {
-  const { sessionId, isAudioOnly = false, isDirectCalling = false, onCallEnded, onError } = options;
+  const { sessionId, isAudioOnly, isDirectCalling = false, onCallEnded, onError } = options;
+  const globalConfig = useGlobalConfig();
+  const appCallSettings: unknown = options.callSettings ?? globalConfig.callSettingsBuilder;
   const [isCallActive, setIsCallActive] = useState(false);
   const sessionIdRef = useRef(sessionId);
   sessionIdRef.current = sessionId;
   const unsubscribersRef = useRef<(() => void)[]>([]);
+  /** Whether this call's join went through, so a connection that closes now ends it. */
+  const joinedRef = useRef(false);
+  /** Whether this call already ended here, so it is reported once. */
+  const endedRef = useRef(false);
 
   // Keep callbacks in refs to avoid recreating functions on every render
   const onCallEndedRef = useRef(onCallEnded);
@@ -60,17 +79,11 @@ export function useOngoingCall(options: UseOngoingCallOptions): UseOngoingCallRe
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
 
+  // The app's settings over the kit's defaults. `isAudioOnly`, when given, is the call's type.
   const getCallSettings = useCallback(() => {
-    return {
-      sessionType: isAudioOnly ? 'VOICE' : 'VIDEO',
-      startAudioMuted: false,
-      startVideoPaused: false,
-      hideControlPanel: false,
-      hideLeaveSessionButton: false,
-      hideToggleAudioButton: false,
-      hideToggleVideoButton: false,
-    };
-  }, [isAudioOnly]);
+    const type = isAudioOnly === undefined ? undefined : isAudioOnly ? 'audio' : 'video';
+    return callSessionSettings(appCallSettings, { type });
+  }, [isAudioOnly, appCallSettings]);
 
   // Register event listeners
   const registerEventListeners = useCallback(() => {
@@ -86,6 +99,18 @@ export function useOngoingCall(options: UseOngoingCallOptions): UseOngoingCallRe
       if (!isDirectCalling) {
         CometChat.clearActiveCall();
       }
+      setIsCallActive(false);
+      if (endedRef.current) return;
+      endedRef.current = true;
+      onCallEndedRef.current?.();
+    });
+
+    // The connection closing ends the call too: on the Calls SDK ringing flow a hang-up closes the
+    // room for both people without this side hearing onSessionLeft. Only once joined: until then
+    // the close may be another session's.
+    const unsubConnectionClosed = CometChatUIKitCalls.addEventListener('onConnectionClosed', () => {
+      if (!joinedRef.current || endedRef.current) return;
+      endedRef.current = true;
       setIsCallActive(false);
       onCallEndedRef.current?.();
     });
@@ -112,7 +137,28 @@ export function useOngoingCall(options: UseOngoingCallOptions): UseOngoingCallRe
       }
     );
 
-    unsubscribersRef.current = [unsubSessionLeft, unsubLeaveButton];
+    // A 1:1 call whose connection the Calls SDK gave up on (`recoverable: false`): it tries to end
+    // the room over the dead connection and never reports leaving, so the call ends here instead.
+    const unsubConnectionFailed = CometChatUIKitCalls.addEventListener(
+      'onConnectionFailed',
+      (failure: unknown) => {
+        if (!isLostForGood(failure) || !joinedRef.current || endedRef.current) return;
+        endedRef.current = true;
+        CometChatUIKitCalls.leaveSession();
+        if (!isDirectCalling) {
+          CometChat.clearActiveCall();
+        }
+        setIsCallActive(false);
+        onCallEndedRef.current?.();
+      }
+    );
+
+    unsubscribersRef.current = [
+      unsubSessionLeft,
+      unsubLeaveButton,
+      unsubConnectionClosed,
+      unsubConnectionFailed,
+    ];
   }, [isDirectCalling]);
 
   // Cleanup listeners on unmount
@@ -143,6 +189,8 @@ export function useOngoingCall(options: UseOngoingCallOptions): UseOngoingCallRe
         const sid = sessionIdRef.current;
 
         // Register event listeners before joining
+        joinedRef.current = false;
+        endedRef.current = false;
         registerEventListeners();
 
         const tokenResponse = await CometChatUIKitCalls.generateToken(sid);
@@ -150,8 +198,32 @@ export function useOngoingCall(options: UseOngoingCallOptions): UseOngoingCallRe
 
         const callSettings = getCallSettings();
 
-        CometChatUIKitCalls.joinSession(callToken, callSettings, callScreenFrame);
+        const join = (): unknown =>
+          CometChatUIKitCalls.joinSession(callToken, callSettings, callScreenFrame);
+        const joined = join();
         setIsCallActive(true);
+        // A 1:1 call on the Calls SDK ringing flow has its session prepared already (while it rang,
+        // or when it was placed), and a direct join of it is refused: join that session instead.
+        void Promise.resolve(joined)
+          .then(async result => {
+            let final: unknown = result;
+            if (isAlreadyPrepared(result)) {
+              const prepared = await makeWayForJoin(sid);
+              final = prepared ? await prepared.join(callScreenFrame) : await join();
+            }
+            const error = (final as { error?: unknown } | null | undefined)?.error;
+            if (!error) {
+              joinedRef.current = true;
+              return;
+            }
+            // A join that failed, the first or the retry, is reported.
+            setIsCallActive(false);
+            onErrorRef.current?.(error as CometChat.CometChatException);
+          })
+          .catch((error: unknown) => {
+            setIsCallActive(false);
+            onErrorRef.current?.(error as CometChat.CometChatException);
+          });
       } catch (error) {
         if (error instanceof CometChatException) onErrorRef.current?.(error);
       }
