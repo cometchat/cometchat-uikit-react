@@ -40,7 +40,7 @@ A reference application showcasing the integration of CometChat's React UI Kit v
 
 5. _(Optional)_ Enter your CometChat _App ID_, _Region_, and _Auth Key_ in [`src/AppConstants.ts`](./src/AppConstants.ts):
    ```ts
-   export const AppConstants = {
+   export const COMETCHAT_CONSTANTS = {
      APP_ID: "YOUR_APP_ID",
      REGION: "YOUR_REGION",
      AUTH_KEY: "YOUR_AUTH_KEY",
@@ -63,4 +63,4 @@ A reference application showcasing the integration of CometChat's React UI Kit v
 
 ## Help and Support
 
-For issues running the project or integrating with our UI Kits, consult our [documentation](https://www.cometchat.com/docs/ui-kit/react/v7/integration) or create a [support ticket](https://help.cometchat.com/hc/en-us) or seek real-time support via the [CometChat Dashboard](https://app.cometchat.com/).
+For issues running the project or integrating with our UI Kits, consult our [documentation](https://www.cometchat.com/docs/ui-kit/react/integration-react) or create a [support ticket](https://help.cometchat.com/hc/en-us) or seek real-time support via the [CometChat Dashboard](https://app.cometchat.com/).

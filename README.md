@@ -312,6 +312,10 @@ npm run e2e:seed                    # seed test data
 UIKIT_LOCAL=1 npm run e2e           # run against your local UI Kit source
 ```
 
+## Contributing
+
+Bug reports and small fixes are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to submit a change. [AGENTS.md](AGENTS.md) holds the instructions for AI coding agents working in this repository.
+
 ## Help and Support
 
 For issues running the project or integrating with our UI Kits, consult our [documentation](https://www.cometchat.com/docs/ui-kit/react/integration-react) or create a [support ticket](https://help.cometchat.com/hc/en-us) or seek real-time support via the [CometChat Dashboard](https://app.cometchat.com/).
