@@ -13,7 +13,7 @@ Open a [GitHub issue](https://github.com/cometchat/cometchat-uikit-react/issues)
 - The kit and version (`@cometchat/chat-uikit-react`), and the Chat SDK version
 - Browser and OS, React version, and your framework (Vite, Next.js, ...)
 - Steps to reproduce, expected result and actual result
-- Console output or logs, and a minimal repro if you can
+- Console output or logs (with App IDs, Auth Keys, auth tokens and user data removed), and a minimal repro if you can
 
 Security problems must not go in a public issue. Follow [SECURITY.md](SECURITY.md).
 
@@ -25,7 +25,7 @@ Security problems must not go in a public issue. Follow [SECURITY.md](SECURITY.m
 4. Run the checks and fix what fails:
    ```sh
    npm ci
-   npm run lint
+   npx eslint src/ --max-warnings=0
    npm run typecheck
    npm test
    ```
@@ -46,7 +46,7 @@ Use lowercase kebab-case with no special characters except hyphens.
 
 ## Pull request checklist
 
-- `npm run lint`, `npm run typecheck` and `npm test` pass
+- `npx eslint src/ --max-warnings=0`, `npm run typecheck` and `npm test` pass
 - Tests are added or updated for the change
 - CHANGELOG.md has an entry for any user-visible change
 - README or the docs are updated if behaviour changed
