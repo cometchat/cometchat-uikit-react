@@ -21,6 +21,7 @@ import {
   failStrandedSends,
   holdReceiptIfUnshown,
   readPageOffline,
+  offlineReadMark,
   type OfflineListContext,
 } from '../messageListOffline';
 import type { MessageListRefs } from '../messageListRefs';
@@ -481,6 +482,173 @@ describe('the sweep applies the list type/category acceptance', () => {
     );
     expect(h.state.messages).toHaveLength(6);
   });
+
+  describe('the one read covers swept messages the list leaves out', () => {
+    const textOnly = { messageTypes: ['text'], messageCategories: ['message'] };
+    const reading = { isAtBottom: true, hasReachedLatest: true } as const;
+
+    it('a hidden notice newer than the shown rows is the one read', () => {
+      const h = harness({ ...reading, fetchState: 'loaded' });
+      applyMessageSync(
+        groupCtx(h, textOnly),
+        {
+          gen: 0,
+          messages: [inGroup(14, 63), action(15, 64, 'groupMember', 'joined')],
+          outcome: 'COMPLETE',
+        },
+        false
+      );
+      expect(h.state.messages.map(m => serverIdOf(m))).toEqual([14]);
+      expect(h.manager.markAsRead).toHaveBeenCalledTimes(1);
+      expect(serverIdOf(h.manager.markAsRead.mock.calls[0]?.[0])).toBe(15);
+    });
+
+    it('a sweep of hidden messages only still reads them while the chat is on screen', () => {
+      for (const fetchState of ['loaded', 'empty'] as const) {
+        const h = harness({ ...reading, fetchState });
+        applyMessageSync(
+          groupCtx(h, textOnly),
+          { gen: 0, messages: [action(15, 64, 'groupMember', 'joined')], outcome: 'COMPLETE' },
+          false
+        );
+        expect(h.manager.markAsRead).toHaveBeenCalledTimes(1);
+      }
+    });
+
+    it('hideGroupActionMessages: the hidden notice is read with the rest', () => {
+      const h = harness({ ...reading, fetchState: 'loaded' });
+      applyMessageSync(
+        groupCtx(h),
+        { gen: 0, messages: [action(15, 64, 'groupMember', 'joined')], outcome: 'COMPLETE' },
+        true
+      );
+      expect(h.state.messages).toHaveLength(0);
+      expect(serverIdOf(h.manager.markAsRead.mock.calls[0]?.[0])).toBe(15);
+    });
+
+    it('the records of edits and deletes are never the one read', () => {
+      const h = harness({ ...reading, fetchState: 'loaded' });
+      applyMessageSync(
+        groupCtx(h, { messageTypes: [], messageCategories: [] }),
+        {
+          gen: 0,
+          messages: [
+            inGroup(14, 63),
+            action(15, 64, 'message', 'edited'),
+            action(16, 65, 'message', 'deleted'),
+          ],
+          outcome: 'COMPLETE',
+        },
+        false
+      );
+      expect(h.manager.markAsRead).toHaveBeenCalledTimes(1);
+      expect(serverIdOf(h.manager.markAsRead.mock.calls[0]?.[0])).toBe(14);
+    });
+
+    it('a sweep of only edits and deletes sends no read', () => {
+      const h = harness({ ...reading, fetchState: 'loaded' });
+      applyMessageSync(
+        groupCtx(h, textOnly),
+        {
+          gen: 0,
+          messages: [action(15, 64, 'message', 'edited'), action(16, 65, 'message', 'deleted')],
+          outcome: 'COMPLETE',
+        },
+        false
+      );
+      expect(h.manager.markAsRead).not.toHaveBeenCalled();
+    });
+
+    it('scrolled up, a hidden swept message is left for the bottom to read', () => {
+      const h = harness({ ...reading, isAtBottom: false, fetchState: 'loaded' });
+      h.refs.unreadNotShownRef = { current: null };
+      const older = action(15, 64, 'groupMember', 'joined');
+      const newer = action(16, 65, 'groupMember', 'joined');
+      const sweep = { gen: 0, messages: [newer, older], outcome: 'COMPLETE' };
+      applyMessageSync(groupCtx(h, textOnly), sweep as never, false);
+      expect(h.manager.markAsRead).not.toHaveBeenCalled();
+      // The newest of them is remembered, for a read held offline to reach.
+      expect(h.refs.unreadNotShownRef.current).toBe(newer);
+
+      // At the bottom the read goes out now, so nothing is left for later.
+      const atBottom = harness({ ...reading, fetchState: 'loaded' });
+      atBottom.refs.unreadNotShownRef = { current: null };
+      applyMessageSync(groupCtx(atBottom, textOnly), sweep as never, false);
+      expect(atBottom.manager.markAsRead).toHaveBeenCalledTimes(1);
+      expect(atBottom.refs.unreadNotShownRef.current).toBeNull();
+    });
+
+    it('a failed read of a hidden swept message is held up to that message, with or without shown rows', async () => {
+      for (const shown of [[inGroup(14, 63)], []]) {
+        OfflineHub.resetForTests();
+        const remember = vi.spyOn(OfflineHub.getInstance(), 'rememberReadWhileOffline');
+        const h = harness({ ...reading, fetchState: 'loaded' });
+        h.manager.markAsRead.mockRejectedValueOnce(new Error('offline'));
+        applyMessageSync(
+          groupCtx(h, textOnly),
+          {
+            gen: 0,
+            messages: [...shown, action(15, 64, 'groupMember', 'joined')],
+            outcome: 'COMPLETE',
+          },
+          false
+        );
+        await vi.waitFor(() => {
+          expect(remember).toHaveBeenCalledTimes(1);
+        });
+        // Not the newest shown row (14), and never no mark (the whole chat).
+        expect(serverIdOf(remember.mock.calls[0]?.[2])).toBe(15);
+      }
+    });
+
+    it('a read of the whole chat reaches the newest message it covered, shown or not', () => {
+      const shown = [inGroup(14, 63)];
+      // A row still waiting for its ack can't be the mark.
+      const unsent = offlineMessage(new CometChat.TextMessage('g1', 'unsent', 'group'), {
+        id: 0,
+        sentAt: 66,
+      });
+      expect(serverIdOf(offlineReadMark(shown, action(15, 64, 'groupMember', 'joined')))).toBe(15);
+      expect(serverIdOf(offlineReadMark(shown, action(13, 62, 'groupMember', 'joined')))).toBe(14);
+      expect(serverIdOf(offlineReadMark([...shown, unsent], undefined, null))).toBe(14);
+      expect(offlineReadMark([])).toBeUndefined();
+    });
+
+    it('a failed read of a hidden swept message is held up to it, not to a row that landed meanwhile', async () => {
+      const remember = vi.spyOn(OfflineHub.getInstance(), 'rememberReadWhileOffline');
+      const h = harness({ ...reading, fetchState: 'loaded' });
+      let reject: (reason: unknown) => void = () => undefined;
+      h.manager.markAsRead.mockReturnValueOnce(
+        new Promise((_, rejectRead) => {
+          reject = rejectRead;
+        })
+      );
+      const ctx = groupCtx(h, textOnly);
+      applyMessageSync(
+        ctx,
+        { gen: 0, messages: [action(15, 64, 'groupMember', 'joined')], outcome: 'COMPLETE' },
+        false
+      );
+      // A shown message lands while the receipt is on its way, then the receipt fails.
+      h.ctx.dispatch({ type: 'OFFLINE_UPSERT', messages: [inGroup(20, 70)] });
+      reject(new Error('offline'));
+
+      await vi.waitFor(() => {
+        expect(remember).toHaveBeenCalledTimes(1);
+      });
+      expect(serverIdOf(remember.mock.calls[0]?.[2])).toBe(15);
+    });
+
+    it('the error view of a chat that never loaded sends no read', () => {
+      const h = harness({ ...reading, fetchState: 'error' });
+      applyMessageSync(
+        groupCtx(h, textOnly),
+        { gen: 0, messages: [action(15, 64, 'groupMember', 'joined')], outcome: 'COMPLETE' },
+        false
+      );
+      expect(h.manager.markAsRead).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe('useMessageListEvents with offline ON', () => {
@@ -507,11 +675,11 @@ describe('useMessageListEvents with offline ON', () => {
       },
       publish: vi.fn(),
     };
-    renderHook(
-      () => {
+    const hook = renderHook(
+      ({ user }: { user: CometChat.User }) => {
         useMessageListEvents(
           {
-            user: peer,
+            user,
             group: undefined,
             loggedInUser: me,
             messagesRequestBuilder: undefined,
@@ -529,6 +697,7 @@ describe('useMessageListEvents with offline ON', () => {
         );
       },
       {
+        initialProps: { user: peer },
         wrapper: ({ children }: { children: React.ReactNode }) => (
           <CometChatEventsContext.Provider value={bridge}>
             {children}
@@ -543,8 +712,15 @@ describe('useMessageListEvents with offline ON', () => {
         });
       });
     };
+    /** The same list, now showing another chat. */
+    const showChat = (user: CometChat.User) => {
+      hook.rerender({ user });
+    };
     // Keep the harness's live `state` getter (a spread would freeze it).
-    return Object.assign(h, { emit }) as typeof h & { emit: typeof emit };
+    return Object.assign(h, { emit, showChat }) as typeof h & {
+      emit: typeof emit;
+      showChat: typeof showChat;
+    };
   }
 
   it('kill switch at the next operation: a send with offline off fails the stranded rows (no reconnect needed)', () => {
@@ -566,6 +742,87 @@ describe('useMessageListEvents with offline ON', () => {
     h.emit({ type: 'ui:message/sent', message: next, status: 'inprogress' } as never);
     expect(OfflineHub.getInstance().directFailureOf(stranded)).toBe('');
     expect(notices).toEqual(['messages_not_sent']);
+  });
+
+  it('a live read that fails is held up to that message: shown, hidden or a call the list leaves out', async () => {
+    const shown = fromPeer(40, 40);
+    const hidden = Object.assign(fromPeer(41, 41), { getType: () => 'image' });
+    const call = Object.assign(fromPeer(42, 42), {
+      getType: () => 'audio',
+      getCategory: () => 'call',
+    });
+    const events = [
+      { type: 'message/text-received', message: shown },
+      { type: 'message/media-received', message: hidden },
+      { type: 'call/incoming', call },
+    ];
+    for (const [i, event] of events.entries()) {
+      OfflineHub.resetForTests();
+      const remember = vi.spyOn(OfflineHub.getInstance(), 'rememberReadWhileOffline');
+      const h = mount({
+        messages: [fromPeer(5, 5)],
+        isAtBottom: true,
+        hasReachedLatest: true,
+        fetchState: 'loaded',
+      });
+      h.manager.markAsRead.mockRejectedValueOnce(new Error('offline'));
+      h.emit(event as never);
+      await waitFor(() => {
+        expect(remember).toHaveBeenCalledTimes(1);
+      });
+      expect(serverIdOf(remember.mock.calls[0]?.[2])).toBe(40 + i);
+    }
+  });
+
+  /** A live receipt for a call the list leaves out, answered when the test says. */
+  function liveReadOnItsWay() {
+    const h = mount({
+      messages: [fromPeer(5, 5)],
+      isAtBottom: true,
+      hasReachedLatest: true,
+      fetchState: 'loaded',
+    });
+    let fail: () => void = () => undefined;
+    h.manager.markAsRead.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        fail = () => {
+          reject(new Error('offline'));
+        };
+      })
+    );
+    const call = Object.assign(fromPeer(42, 42), {
+      getType: () => 'audio',
+      getCategory: () => 'call',
+    });
+    h.emit({ type: 'call/incoming', call } as never);
+    expect(h.manager.markAsRead).toHaveBeenCalledTimes(1);
+    return { h, fail };
+  }
+
+  it('a live read that fails after the list moved to another chat is held for the chat it was sent in', async () => {
+    OfflineHub.resetForTests();
+    const hub = OfflineHub.getInstance();
+    const { h, fail } = liveReadOnItsWay();
+    h.showChat(new CometChat.User({ uid: 'other', name: 'other' }));
+    fail();
+    await waitFor(() => {
+      expect(hub.readStillUnsent('peer', 'user')).toBe(true);
+    });
+    expect(serverIdOf(hub.readMarkFor('peer', 'user'))).toBe(42);
+    expect(hub.readStillUnsent('other', 'user')).toBe(false);
+  });
+
+  it('a live read that fails after a logout is not held into the next session', async () => {
+    OfflineHub.resetForTests();
+    const hub = OfflineHub.getInstance();
+    const remember = vi.spyOn(hub, 'rememberReadWhileOffline');
+    const { fail } = liveReadOnItsWay();
+    hub.endSession();
+    fail();
+    await waitFor(() => {
+      expect(remember).toHaveBeenCalledTimes(1);
+    });
+    expect(hub.readStillUnsent('peer', 'user')).toBe(false);
   });
 
   it('reconnect makes no message-list fetch with offline on (UIK-SYNC-01)', () => {

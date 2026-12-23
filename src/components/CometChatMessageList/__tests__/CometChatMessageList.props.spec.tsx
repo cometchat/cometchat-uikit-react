@@ -94,15 +94,20 @@ describe('CometChatMessageList props: what is fetched', () => {
     expect(container.querySelector('.cometchat-message-list__bubble-highlight')).toBeNull();
   });
 
-  it("an app's messagesRequestBuilder is the one fetched from; the list builds no request of its own", async () => {
+  it("an app's messagesRequestBuilder is the one fetched from, for the list's chat; the list builds no request of its own", async () => {
     covers('CometChatMessageList.messagesRequestBuilder', 'used');
     const fetchPrevious = vi.fn().mockResolvedValue([text({ id: 1, from: bob, text: 'From the app' })]);
     const builder = {
+      setUID: vi.fn(),
+      setGUID: vi.fn(),
       setMessageId: vi.fn(),
       build: vi.fn(() => ({ fetchPrevious, fetchNext: vi.fn().mockResolvedValue([]) })),
     };
     show({ messagesRequestBuilder: builder as unknown as CometChat.MessagesRequestBuilder });
     expect(await bubbleText('From the app')).toBeInTheDocument();
+    // The app's builder need not name the chat: the list sets its own (as v6 did).
+    expect(builder.setUID).toHaveBeenCalledWith('bob');
+    expect(builder.setGUID).not.toHaveBeenCalled();
     expect(builder.build).toHaveBeenCalled();
     expect(fetchPrevious).toHaveBeenCalled();
     expect(sdk.messageRequests).toHaveLength(0);
@@ -117,6 +122,28 @@ describe('CometChatMessageList props: what is fetched', () => {
     await bubbleText('Hi');
     expect(sdk.messageRequests[0]?.setTypes).toEqual([['text']]);
     expect(sdk.messageRequests[0]?.setCategories).toEqual([['message']]);
+  });
+
+  it('hideGroupActionMessages leaves the action category out of the request, not only out of view', async () => {
+    history(text({ id: 1, from: bob, text: 'Hi' }));
+    show({ hideGroupActionMessages: true });
+    await bubbleText('Hi');
+    expect(sdk.messageRequests[0]?.setTypes).toEqual([['text', 'groupMember']]);
+    expect(sdk.messageRequests[0]?.setCategories).toEqual([['message']]);
+  });
+
+  it('hideGroupActionMessages applies to messageCategories too, unless action is all the list asks for', async () => {
+    history(text({ id: 1, from: bob, text: 'Hi' }));
+    const view = show({ hideGroupActionMessages: true, messageCategories: ['message', 'action'] });
+    await bubbleText('Hi');
+    expect(sdk.messageRequests[0]?.setCategories).toEqual([['message']]);
+    view.unmount();
+
+    show({ hideGroupActionMessages: true, messageCategories: ['action'] });
+    await waitFor(() => {
+      expect(sdk.messageRequests).toHaveLength(2);
+    });
+    expect(sdk.messageRequests[1]?.setCategories).toEqual([['action']]);
   });
 
   it("messageTypes and messageCategories win over the types the app's plugins add", async () => {

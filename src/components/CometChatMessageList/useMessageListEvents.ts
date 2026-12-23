@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { CometChat } from '@cometchat/chat-sdk-javascript';
 import { CometChatMessageListManager } from './CometChatMessageListManager';
-import type { CometChatMessageListManagerOptions } from './CometChatMessageList.types';
+import type {
+  CometChatMessageListManagerOptions,
+} from './CometChatMessageList.types';
 import { useCometChatEvents } from '../../hooks/useCometChatEvents';
 import { usePublishEvent } from '../../context/CometChatEventsContext';
 import type { CometChatEvent } from '../../context/CometChatEvents.types';
@@ -10,6 +12,7 @@ import {
   isMessageForConversation,
   isThreadReplyForConversation,
   isReactionForConversation,
+  showsLiveMessage,
 } from './CometChatMessageList.utils';
 import { playIncomingSound } from './CometChatMessageList.sound';
 import {
@@ -18,6 +21,7 @@ import {
   mirrorThreadSubscribed,
 } from '../../utils/CometChatThreadSubscription';
 import { noop, extractGroupFromEvent } from './messageListHelpers';
+import { isAtNewest, keepsUnread, noteUnreadNotShown, readsHiddenNow } from './messageListRefs';
 import type { MessageListRefs, MessageListDispatch } from './messageListRefs';
 import { CometChatUIKitConstants } from '../../constants/CometChatUIKitConstants';
 import { fetchAfterCallEnd, isCallOutcome, onRingingCallEnded } from '../../context/calls/callEndSync';
@@ -43,6 +47,7 @@ import {
   offlineStateOf,
   recoverEmptyChat,
   refreshNewestWindow,
+  holdReadIfItFails,
   type OfflineListContext,
 } from './messageListOffline';
 
@@ -124,6 +129,49 @@ export function useMessageListEvents(
   };
   const offlineContextRef = useRef(offlineContext);
   offlineContextRef.current = offlineContext;
+
+  /** Whether this list shows a message arriving live (see showsLiveMessage). */
+  const showsLive = (message: CometChat.BaseMessage): boolean =>
+    showsLiveMessage(
+      {
+        messageTypes,
+        messageCategories,
+        builder: messagesRequestBuilder,
+        hideGroupActionMessages: refs.optionsRef.current.hideGroupActionMessages,
+      },
+      message
+    );
+
+  /**
+   * Send the read receipt for a message that arrived live. With offline support
+   * on, a receipt that fails is sent again after the next sync, up to this
+   * message, as the list's other reads are (AC-7.4). The chat is taken now: the
+   * list may show another one by the time the receipt fails.
+   */
+  const sendLiveRead = (message: CometChat.BaseMessage): void => {
+    const manager = refs.managerRef.current;
+    if (!manager) return;
+    manager
+      .markAsRead(message)
+      .catch(isOfflineOn() ? holdReadIfItFails(offlineContextRef.current(), message) : noop);
+  };
+
+  /**
+   * Someone else's message that this list doesn't show: read it now if the
+   * user is at the newest messages, or else when they reach the bottom, so it
+   * doesn't keep the chat unread. Threads leave receipts to the main list.
+   */
+  const readOrHoldNotShown = (message: CometChat.BaseMessage): void => {
+    if (parentMessageId || message.getSender().getUid() === loggedInUser.getUid()) return;
+    if (readsHiddenNow(refs)) {
+      sendLiveRead(message);
+      message.setReadAt(Math.floor(Date.now() / 1000));
+      publish({ type: 'ui:message/read', message });
+      refs.optionsRef.current.onMessageRead?.(message);
+    } else {
+      noteUnreadNotShown(refs, message);
+    }
+  };
 
   useCometChatEvents(
     (event: CometChatEvent) => {
@@ -241,13 +289,19 @@ export function useMessageListEvents(
               publish,
             });
 
+            // A message this list never loads isn't added live: no row, count
+            // or sound. Its receipts below still go out: the chat is open.
+            const shown = showsLive(msg);
+
             // hasReachedLatest check is done by the reducer
-            dispatch({
-              type: 'MESSAGE_RECEIVED',
-              message: msg,
-              fromLoggedInUser: isOwnMessageFromElsewhere,
-              ...(offlineOn && { offline: { swept } }),
-            });
+            if (shown) {
+              dispatch({
+                type: 'MESSAGE_RECEIVED',
+                message: msg,
+                fromLoggedInUser: isOwnMessageFromElsewhere,
+                ...(offlineOn && { offline: { swept } }),
+              });
+            }
 
             if (!isFromLoggedInUser && !msg.getDeliveredAt() && !swept) {
               refs.managerRef.current?.markAsDelivered(msg).catch(noop);
@@ -263,21 +317,24 @@ export function useMessageListEvents(
               dispatch({ type: 'SET_CONVERSATION_READ' });
             }
 
-            if (!disableSoundForMessages && !isOwnMessageFromElsewhere && !swept) {
+            if (shown && !disableSoundForMessages && !isOwnMessageFromElsewhere && !swept) {
               playIncomingSound(customSoundForMessages);
             }
 
             // Mark as read if at bottom and at latest, but NOT if user manually
             // marked unread, and NEVER on our own messages (from another tab/device
             // or our own optimistic send bouncing back).
-            if (
+            const readNow =
               !isOwnMessageFromElsewhere &&
               !swept &&
-              currentState.isAtBottom &&
-              currentState.hasReachedLatest &&
-              !currentState.markedUnreadByUser
-            ) {
-              refs.managerRef.current?.markAsRead(msg).catch(noop);
+              isAtNewest(currentState) &&
+              !keepsUnread(refs);
+            // A hidden message left unread: reaching the bottom reads it.
+            if (!shown && !readNow && !isFromLoggedInUser && !swept) {
+              noteUnreadNotShown(refs, msg);
+            }
+            if (readNow) {
+              sendLiveRead(msg);
               // Set readAt locally so markConversationAsReadIfUnread won't re-trigger
               const now = Math.floor(Date.now() / 1000);
               msg.setReadAt(now);
@@ -287,7 +344,7 @@ export function useMessageListEvents(
             }
 
             // scrollToBottomOnNewMessages force-scroll
-            if (scrollToBottomOnNewMessages) {
+            if (shown && scrollToBottomOnNewMessages) {
               dispatch({ type: 'SET_AT_BOTTOM', isAtBottom: true });
             }
           } else if (isThreadReplyForConversation(msg, user, group)) {
@@ -516,10 +573,41 @@ export function useMessageListEvents(
             refs.groupRef.current = eventGroup;
             dispatch({ type: 'UPDATE_GROUP_REFERENCE', group: eventGroup });
 
+            // At the newest messages the notice is read, shown or not, or it
+            // alone keeps the chat unread. Threads leave receipts to the main list.
+            // A notice that the user was removed from the group isn't read: they
+            // are no longer a member there.
+            const notice = actionMsg as CometChat.BaseMessage;
+            const removedUser =
+              event.type === 'group/member-kicked'
+                ? event.kickedUser
+                : event.type === 'group/member-banned'
+                  ? event.bannedUser
+                  : undefined;
+            const noticeFromOther =
+              notice.getSender().getUid() !== loggedInUser.getUid() &&
+              removedUser?.getUid() !== loggedInUser.getUid();
+            const noticeReadNow = !parentMessageId && readsHiddenNow(refs) && noticeFromOther;
+            if (noticeReadNow) {
+              sendLiveRead(notice);
+              notice.setReadAt(Math.floor(Date.now() / 1000));
+              publish({ type: 'ui:message/read', message: notice });
+              opts.onMessageRead?.(notice);
+            }
+
+            // Threads, and lists that filter out or hide action messages, take
+            // only the group reference.
+            if (parentMessageId) break;
+            if (!showsLive(notice)) {
+              // A hidden notice left unread: reaching the bottom reads it.
+              if (noticeFromOther && !noticeReadNow) noteUnreadNotShown(refs, notice);
+              break;
+            }
+
             // Add action message to list (sorted by identity with offline on)
             dispatch({
               type: 'MESSAGE_RECEIVED',
-              message: actionMsg as CometChat.BaseMessage,
+              message: notice,
               ...(isOfflineOn() && { offline: { swept: false } }),
             });
 
@@ -586,14 +674,15 @@ export function useMessageListEvents(
                 if (refs.generationRef.current !== gen) return;
 
                 if (newMessages.length > 0) {
+                  const full = newMessages.length >= manager.getPageLimit();
                   dispatch({
                     type: 'FETCH_NEXT_SUCCESS',
                     messages: newMessages,
-                    hasMoreNewer: newMessages.length >= 30,
+                    hasMoreNewer: full,
                   });
 
                   // If no more newer messages, we've caught up
-                  if (newMessages.length < 30) {
+                  if (!full) {
                     dispatch({ type: 'SET_HAS_REACHED_LATEST', hasReachedLatest: true });
                   }
                 }
@@ -625,16 +714,21 @@ export function useMessageListEvents(
           // The ringing flow's own copy: the list fetches the call's messages when it ends.
           if (isKitPublishedCall(callMsg)) break;
           if (
-            isMessageForConversation(callMsg, user, group, parentMessageId, loggedInUser.getUid(), {
+            !isMessageForConversation(callMsg, user, group, parentMessageId, loggedInUser.getUid(), {
               excludeSender: false,
             })
           ) {
+            break;
+          }
+          if (showsLive(callMsg)) {
             // With offline on, sorted by identity like other live messages: below the sent rows.
             dispatch({
               type: 'MESSAGE_RECEIVED',
               message: callMsg,
               ...(isOfflineOn() && { offline: { swept: false } }),
             });
+          } else {
+            readOrHoldNotShown(callMsg);
           }
           break;
         }
@@ -868,26 +962,29 @@ export function useMessageListEvents(
           refs.groupRef.current = event.group;
           dispatch({ type: 'UPDATE_GROUP_REFERENCE', group: event.group });
 
-          // Add action message(s) to the list.
-          if (event.type === 'ui:group/member-added') {
-            for (const actionMsg of event.messages) {
-              dispatch({
-                type: 'MESSAGE_RECEIVED',
-                message: actionMsg as CometChat.BaseMessage,
-                isLocalGroupAction: true,
-              });
-            }
-          } else if ('message' in event) {
-            const msg = event.message as CometChat.BaseMessage;
+          // Add the action message(s), unless the list filters or hides them.
+          const actionMessages = (
+            event.type === 'ui:group/member-added'
+              ? event.messages
+              : 'message' in event
+                ? [event.message]
+                : []
+          ) as CometChat.BaseMessage[];
+          let added = false;
+          for (const actionMsg of actionMessages) {
+            if (!showsLive(actionMsg)) continue;
             dispatch({
               type: 'MESSAGE_RECEIVED',
-              message: msg,
+              message: actionMsg,
               isLocalGroupAction: true,
+              // The user's own action, from this app's group screens.
+              ownAction: true,
             });
+            added = true;
           }
 
           // Scroll behavior
-          if (scrollToBottomOnNewMessages || currentState.isAtBottom) {
+          if (added && (scrollToBottomOnNewMessages || currentState.isAtBottom)) {
             dispatch({ type: 'SET_AT_BOTTOM', isAtBottom: true });
           }
           break;
@@ -903,6 +1000,7 @@ export function useMessageListEvents(
         }
 
         // --- UI Events: call actions performed locally ---
+        // The user's own call actions are never counted as new (ownAction).
         case 'ui:call/outgoing':
         case 'ui:call/accepted':
         case 'ui:call/rejected': {
@@ -912,7 +1010,12 @@ export function useMessageListEvents(
               excludeSender: false,
             })
           ) {
-            dispatch({ type: 'MESSAGE_RECEIVED', message: call });
+            if (showsLive(call)) {
+              dispatch({ type: 'MESSAGE_RECEIVED', message: call, ownAction: true });
+            } else {
+              // A call someone else started, answered here.
+              readOrHoldNotShown(call);
+            }
           }
           break;
         }
@@ -925,7 +1028,11 @@ export function useMessageListEvents(
                 excludeSender: false,
               })
             ) {
-              dispatch({ type: 'MESSAGE_RECEIVED', message: call });
+              if (showsLive(call)) {
+                dispatch({ type: 'MESSAGE_RECEIVED', message: call, ownAction: true });
+              } else {
+                readOrHoldNotShown(call);
+              }
             }
           }
           break;
@@ -1071,7 +1178,7 @@ export function useMessageListEvents(
           const newer = await manager.fetchNext();
           if (refs.generationRef.current !== generation) return true;
           if (newer.length > 0) {
-            const more = newer.length >= 30;
+            const more = newer.length >= manager.getPageLimit();
             if (isOfflineOn()) {
               // Offline support keeps unsent messages at the bottom: the call's rows go into their
               // sorted place above them, not after them.
@@ -1086,7 +1193,11 @@ export function useMessageListEvents(
           // Nothing marks a call's messages read as they land, so mark the chat read here, as a live
           // message is marked: the list is at the bottom with the newest messages, the user hasn't
           // marked it unread, and someone else's message is still unread.
-          const onScreen = !parentMessageId && state.isAtBottom && !state.markedUnreadByUser && newer.length < 30;
+          const onScreen =
+            !parentMessageId &&
+            state.isAtBottom &&
+            !state.markedUnreadByUser &&
+            newer.length < manager.getPageLimit();
           const unread = onScreen ? newestFromOthers([...state.messages, ...newer], loggedInUid) : undefined;
           if (unread && !unread.getReadAt()) {
             manager.markConversationAsRead().catch(noop);

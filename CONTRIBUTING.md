@@ -2,9 +2,8 @@
 
 Thank you for helping improve the CometChat React UI Kit. Bug reports, fixes and docs improvements are welcome.
 
-Releases are published to this repository from CometChat's internal source by an automated pipeline.
-A change merged here is overwritten by the next release unless a maintainer carries it upstream, so
-small fixes are welcome as pull requests and larger changes should start with an issue.
+Small fixes are welcome as pull requests; for a larger change, open an issue first so we can agree on
+the approach.
 
 ## Reporting issues
 
@@ -27,6 +26,7 @@ Security problems must not go in a public issue. Follow [SECURITY.md](SECURITY.m
    npm ci
    npx eslint src/ --max-warnings=0
    npm run typecheck
+   npm run typecheck:spec
    npm test
    ```
 5. Commit with a clear Conventional Commits message, `type(scope): summary`, for example
@@ -46,9 +46,10 @@ Use lowercase kebab-case with no special characters except hyphens.
 
 ## Pull request checklist
 
-- `npx eslint src/ --max-warnings=0`, `npm run typecheck` and `npm test` pass
+- `npx eslint src/ --max-warnings=0`, `npm run typecheck`, `npm run typecheck:spec` and `npm test` pass
 - Tests are added or updated for the change
-- CHANGELOG.md has an entry for any user-visible change
+- CHANGELOG.md has an entry under `## Unreleased` (at the top; add the heading if it isn't there) for any
+  user-visible change
 - README or the docs are updated if behaviour changed
 - No App IDs, auth keys, REST API keys or tokens are committed
 - The description says what changed, why, and how you tested it

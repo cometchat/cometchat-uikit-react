@@ -14,6 +14,7 @@ import {
   type CometChatUseMessageListOptions,
 } from '../CometChatMessageList.types';
 import { readPageOffline, rowsOf, type OfflineListContext } from '../messageListOffline';
+import { categoriesToRequest } from '../CometChatMessageList.utils';
 import type { MessageListRefs } from '../messageListRefs';
 import { OfflineHub } from '../../../utils/offline/hub';
 import { serverIdOf } from '../../../utils/offline/identity';
@@ -309,6 +310,39 @@ describe('paging by the raw page', () => {
     expect(result.notConnected).toBe(true);
     expect(h.state.fetchState).not.toBe('loading');
     expect(h.state.offlineFooter).toBe('connect_to_load_more');
+  });
+
+  it('hideGroupActionMessages: a newest page of mostly notices reads on until the list has a full page', async () => {
+    const opts = (hide: boolean) => ({
+      user: peer,
+      messageTypes: ['text', 'groupMember'],
+      messageCategories: categoriesToRequest(['message', 'action'], hide),
+    });
+    const newest = () => [
+      ...pageOf(71, 96, { type: 'groupMember', category: 'action' }),
+      ...pageOf(97, 100),
+    ];
+
+    // Hidden: the 26 notices are filtered out, so the read goes on to an older page.
+    const hidden = managerWithRead(opts(true));
+    const h = harness(hidden.manager);
+    const reading = readPageOffline(h.ctx, hidden.manager, 'previous', 0);
+    hidden.read.last().server(newest());
+    await nextRead();
+    expect(hidden.read.calls).toHaveLength(2);
+    hidden.read.last().server(pageOf(41, 70));
+    await reading;
+    expect(h.state.messages).toHaveLength(34);
+    expect(h.state.messages.some(m => (m.getCategory() as string) === 'action')).toBe(false);
+
+    // Shown: the notices are rows, so the first page is full.
+    const shown = managerWithRead(opts(false));
+    const s = harness(shown.manager);
+    const shownRead = readPageOffline(s.ctx, shown.manager, 'previous', 0);
+    shown.read.last().server(newest());
+    await shownRead;
+    expect(shown.read.calls).toHaveLength(1);
+    expect(s.state.messages).toHaveLength(30);
   });
 
   it('a filtered page that keeps moving still stops at the read cap', async () => {

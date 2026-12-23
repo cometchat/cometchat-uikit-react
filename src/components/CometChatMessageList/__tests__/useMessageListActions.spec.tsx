@@ -17,6 +17,13 @@ import type {
 } from '../CometChatMessageList.types';
 import { initialMessageListState } from '../CometChatMessageList.types';
 import { buildTextMessage } from '../../../testing/mock-builders';
+import { isOfflineOn } from '../../../utils/offline/gate';
+import { OfflineHub } from '../../../utils/offline/hub';
+
+vi.mock('../../../utils/offline/gate', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../../utils/offline/gate')>()),
+  isOfflineOn: vi.fn(() => false),
+}));
 
 function makeRefs(initialState: CometChatMessageListState = initialMessageListState): {
   refs: MessageListRefs;
@@ -26,6 +33,8 @@ function makeRefs(initialState: CometChatMessageListState = initialMessageListSt
     deleteMessage: vi.fn(),
     markMessageAsUnread: vi.fn(),
     markConversationAsRead: vi.fn().mockResolvedValue(undefined),
+    getReceiverId: () => 'peer',
+    getReceiverType: () => 'user',
   };
   const refs: MessageListRefs = {
     generationRef: { current: 0 },
@@ -54,6 +63,7 @@ function useHarness(options: Parameters<typeof useMessageListActions>[0], refs: 
 describe('useMessageListActions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(isOfflineOn).mockReturnValue(false);
   });
 
   // ---------------------------------------------------------------------------
@@ -153,6 +163,75 @@ describe('useMessageListActions', () => {
       ])
     );
     expect(onConversationUpdated).toHaveBeenCalledWith(conversation);
+  });
+
+  it('with offline on, a Mark as unread drops the held read of the chat it was made in', async () => {
+    vi.mocked(isOfflineOn).mockReturnValue(true);
+    OfflineHub.resetForTests();
+    const hub = OfflineHub.getInstance();
+    hub.rememberReadWhileOffline('peer', 'user');
+    hub.rememberReadWhileOffline('other', 'user');
+    const { refs, manager } = makeRefs();
+    Object.assign(manager, { getReceiverId: () => 'peer', getReceiverType: () => 'user' });
+    let answer: () => void = () => undefined;
+    manager.markMessageAsUnread.mockReturnValueOnce(
+      new Promise(resolve => {
+        answer = () => {
+          resolve({ getLastReadMessageId: () => '39', getUnreadMessageCount: () => 1 });
+        };
+      })
+    );
+    const { result } = renderHook(() =>
+      useHarness({ onError: undefined, onMessageDeleted: undefined, onConversationUpdated: undefined }, refs)
+    );
+
+    let marking: Promise<void> = Promise.resolve();
+    act(() => {
+      marking = result.current.api.markMessageAsUnread(buildTextMessage({ id: 40 }) as never);
+    });
+    // The list moves to another chat before the server answers.
+    refs.managerRef.current = { getReceiverId: () => 'other', getReceiverType: () => 'user' } as never;
+    await act(async () => {
+      answer();
+      await marking;
+    });
+
+    expect(hub.readStillUnsent('peer', 'user')).toBe(false);
+    expect(hub.readStillUnsent('other', 'user')).toBe(true);
+  });
+
+  it('with offline on, a Mark as unread answered after a logout leaves the next session alone', async () => {
+    vi.mocked(isOfflineOn).mockReturnValue(true);
+    OfflineHub.resetForTests();
+    const hub = OfflineHub.getInstance();
+    const { refs, manager } = makeRefs();
+    Object.assign(manager, { getReceiverId: () => 'peer', getReceiverType: () => 'user' });
+    let answer: () => void = () => undefined;
+    manager.markMessageAsUnread.mockReturnValueOnce(
+      new Promise(resolve => {
+        answer = () => {
+          resolve({ getLastReadMessageId: () => '39', getUnreadMessageCount: () => 1 });
+        };
+      })
+    );
+    const { result } = renderHook(() =>
+      useHarness({ onError: undefined, onMessageDeleted: undefined, onConversationUpdated: undefined }, refs)
+    );
+
+    let marking: Promise<void> = Promise.resolve();
+    act(() => {
+      marking = result.current.api.markMessageAsUnread(buildTextMessage({ id: 40 }) as never);
+    });
+    // Before the server answers, the user logs out and back in, and a read of
+    // the same chat fails in the new session.
+    hub.endSession();
+    hub.rememberReadWhileOffline('peer', 'user');
+    await act(async () => {
+      answer();
+      await marking;
+    });
+
+    expect(hub.readStillUnsent('peer', 'user')).toBe(true);
   });
 
   it('markMessageAsUnread handles null lastReadMessageId from conversation', async () => {

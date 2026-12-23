@@ -134,6 +134,13 @@ describe('useCometChatMessageList', () => {
     expect(initOptions()).toMatchObject({ messageTypes: ['custom'], messageCategories: ['custom'] });
   });
 
+  it('tells init whether group notices are left out, with the request that leaves them out', () => {
+    run({ messageCategories: ['message', 'action'] });
+    expect(initOptions()).toMatchObject({ hideGroupActionMessages: false, messageCategories: ['message', 'action'] });
+    run({ messageCategories: ['message', 'action'], hideGroupActionMessages: true });
+    expect(initOptions()).toMatchObject({ hideGroupActionMessages: true, messageCategories: ['message'] });
+  });
+
   it('passes agent-chat settings to init with their defaults', () => {
     run();
     expect(initOptions()).toMatchObject({ isAgentChat: false, loadLastAgentConversation: false, startFromUnreadMessages: false });

@@ -3,6 +3,7 @@ import { CometChat } from '@cometchat/chat-sdk-javascript';
 import { usePublishEvent } from '../../context/CometChatEventsContext';
 import type { MessageListRefs, MessageListDispatch } from './messageListRefs';
 import { isOfflineOn } from '../../utils/offline/gate';
+import { OfflineHub } from '../../utils/offline/hub';
 
 // ---------------------------------------------------------------------------
 // Message actions sub-hook (delete, mark as unread, react)
@@ -102,8 +103,30 @@ export function useMessageListActions(
       // Offline support: read once for this action (README §3.1).
       const offlineOn = isOfflineOn();
 
+      // The chat this mark is for, taken now: the list may show another by the
+      // time the server answers.
+      const manager = refs.managerRef.current;
+      // The login session the mark is made in: the server may answer after it ends.
+      const sentInSession = offlineOn ? OfflineHub.getInstance().loginSession : 0;
+
+      // Until the answer, nothing reads the chat: the read would undo the mark.
+      const marking = {
+        receiverId: manager.getReceiverId(),
+        receiverType: manager.getReceiverType(),
+      };
+      if (refs.markingUnreadRef) refs.markingUnreadRef.current = marking;
+
       try {
-        const conversation = await refs.managerRef.current.markMessageAsUnread(message);
+        const conversation = await manager.markMessageAsUnread(message);
+        // A read of this chat held for retry, or still on its way, would undo
+        // the mark once it is sent: drop it.
+        if (offlineOn) {
+          OfflineHub.getInstance().markedUnread(
+            marking.receiverId,
+            marking.receiverType,
+            sentInSession
+          );
+        }
         const rawLastRead = conversation.getLastReadMessageId();
         const lastReadId = rawLastRead ? Number(rawLastRead) : null;
         const unreadCount = conversation.getUnreadMessageCount() || 0;
@@ -122,9 +145,11 @@ export function useMessageListActions(
         // (UIK-MUT-01); with offline off, today's guard is kept.
         if (offlineOn) refs.lastUnreadMarkedIdRef.current = '';
         onError?.(error as CometChat.CometChatException);
+      } finally {
+        if (refs.markingUnreadRef?.current === marking) refs.markingUnreadRef.current = null;
       }
     },
-    [onError, onConversationUpdated, refs.managerRef, refs.lastUnreadMarkedIdRef, dispatch, publish]
+    [onError, onConversationUpdated, refs, dispatch, publish]
   );
 
   const reactToMessage = useCallback(

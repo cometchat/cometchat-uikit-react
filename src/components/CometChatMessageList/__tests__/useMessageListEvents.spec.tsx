@@ -6,7 +6,6 @@
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { CometChat } from '@cometchat/chat-sdk-javascript';
 import { CALL_END_FETCH_DELAYS_MS, announceRingingCallEnded } from '../../../context/calls/callEndSync';
 import { publishCallEvent, setCallEventsEmitter } from '../../../context/calls/callEvents';
 import { renderHook, act, waitFor } from '@testing-library/react';
@@ -33,7 +32,14 @@ import type {
 import { initialMessageListState } from '../CometChatMessageList.types';
 import { messageListReducer } from '../CometChatMessageList.reducer';
 import { isOfflineOn } from '../../../utils/offline/gate';
-import { buildUser, buildGroup, buildTextMessage } from '../../../testing/mock-builders';
+import { CometChat } from '@cometchat/chat-sdk-javascript';
+import {
+  buildUser,
+  buildGroup,
+  buildTextMessage,
+  buildMediaMessage,
+  buildActionMessage,
+} from '../../../testing/mock-builders';
 
 // --- Test harness ---
 
@@ -44,6 +50,7 @@ function makeRefs(
   const manager = {
     markAsRead: vi.fn().mockResolvedValue(undefined),
     markConversationAsRead: vi.fn().mockResolvedValue(undefined),
+    getPageLimit: vi.fn().mockReturnValue(30),
   };
   const loggedInUser = options.loggedInUser ?? (buildUser({ uid: 'me' }) as never);
   const refs: MessageListRefs = {
@@ -61,6 +68,7 @@ function makeRefs(
       } as CometChatUseMessageListOptions,
     },
     initializeRef: { current: null },
+    unreadNotShownRef: { current: null },
     pendingMessagesMap: {},
   };
   return { refs, manager };
@@ -988,7 +996,7 @@ describe('useMessageListEvents', () => {
 
   it('dispatches MESSAGE_RECEIVED + UPDATE_GROUP_REFERENCE on member-joined', () => {
     const { refs } = makeRefs();
-    const actionMsg = buildTextMessage({ id: 100 });
+    const actionMsg = Object.assign(buildTextMessage({ id: 100 }), { setReadAt: vi.fn() });
 
     const { emit, dispatched } = setup(
       baseOptions({ group: group as never, loggedInUser: me as never }),
@@ -1245,7 +1253,7 @@ describe('useMessageListEvents', () => {
   for (const variant of groupEventVariants) {
     it(`handles ${variant.type} events`, () => {
       const { refs } = makeRefs();
-      const actionMsg = buildTextMessage({ id: 100 });
+      const actionMsg = Object.assign(buildTextMessage({ id: 100 }), { setReadAt: vi.fn() });
 
       const { emit, dispatched } = setup(
         baseOptions({ group: group as never, loggedInUser: me as never }),
@@ -1269,7 +1277,7 @@ describe('useMessageListEvents', () => {
   it('ignores group events for a different group', () => {
     const { refs } = makeRefs();
     const otherGroup = buildGroup({ guid: 'other-room' });
-    const actionMsg = buildTextMessage({ id: 100 });
+    const actionMsg = Object.assign(buildTextMessage({ id: 100 }), { setReadAt: vi.fn() });
 
     const { emit, dispatched } = setup(
       baseOptions({ group: group as never, loggedInUser: me as never }),
@@ -1538,8 +1546,21 @@ describe('useMessageListEvents: a ringing-flow call ended', () => {
     vi.mocked(isOfflineOn).mockReturnValue(true);
     try {
       const { refs } = listWithMessages();
-      const { emit, dispatched } = setup(baseOptions({ user: peer as never, loggedInUser: me as never }), refs);
-      const call = { ...(endedCall() as object), getCategory: () => 'call' } as unknown as CometChat.Call;
+      // A list that shows calls: one that doesn't never adds them live.
+      const { emit, dispatched } = setup(
+        baseOptions({
+          user: peer as never,
+          loggedInUser: me as never,
+          messageTypes: ['text', 'audio'],
+          messageCategories: ['message', 'call'],
+        }),
+        refs
+      );
+      const call = {
+        ...(endedCall() as object),
+        getCategory: () => 'call',
+        getType: () => 'audio',
+      } as unknown as CometChat.Call;
 
       emit({ type: 'call/incoming', call: call as never });
 
@@ -1705,5 +1726,543 @@ describe('useMessageListEvents: a ringing-flow call ended', () => {
 
       expect(manager.markConversationAsRead).not.toHaveBeenCalled();
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The list's filter on the live paths
+// ---------------------------------------------------------------------------
+
+describe('useMessageListEvents: a live message the list does not show', () => {
+  const me = buildUser({ uid: 'me' });
+  const peer = buildUser({ uid: 'peer' });
+  const group = buildGroup({ guid: 'room' });
+  /** A list whose types and categories include group member notices. */
+  const showsNotices = {
+    messageTypes: ['text', 'groupMember'],
+    messageCategories: ['message', 'action'],
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function notice(id = 200, actionBy = peer) {
+    return Object.assign(buildActionMessage({ id, groupId: 'room', actionBy, actionOn: peer }), {
+      setReadAt: vi.fn(),
+    });
+  }
+
+  function joined(action: ReturnType<typeof notice>): CometChatEvent {
+    return { type: 'group/member-joined', action, joinedGroup: group } as never;
+  }
+
+  /** A call message; an outgoing one is sent by me to the peer. */
+  function call(id: number, sender = peer) {
+    const receiverId = sender === me ? 'peer' : 'me';
+    return Object.assign(buildTextMessage({ id, sender: sender as never, receiverId }), {
+      getType: () => 'audio',
+      getCategory: () => 'call',
+      setReadAt: vi.fn(),
+    });
+  }
+
+  const atBottom = {
+    ...initialMessageListState,
+    hasReachedLatest: true,
+    isAtBottom: true,
+    fetchState: 'loaded' as const,
+  };
+  const scrolledUp = { ...atBottom, isAtBottom: false };
+
+  it('a group notice outside messageTypes / messageCategories updates the group but adds no row', () => {
+    const { refs } = makeRefs(atBottom);
+    const { emit, dispatched } = setup(
+      baseOptions({ group: group as never, loggedInUser: me as never }),
+      refs
+    );
+
+    act(() => {
+      emit(joined(notice()));
+    });
+
+    expect(dispatched.map(a => a.type)).toEqual(['UPDATE_GROUP_REFERENCE']);
+  });
+
+  it('hideGroupActionMessages keeps a live group notice out of the list', () => {
+    const { refs } = makeRefs(atBottom, { hideGroupActionMessages: true });
+    const { emit, dispatched } = setup(
+      baseOptions({ group: group as never, loggedInUser: me as never, ...showsNotices }),
+      refs
+    );
+
+    act(() => {
+      emit(joined(notice()));
+    });
+
+    expect(dispatched.map(a => a.type)).toEqual(['UPDATE_GROUP_REFERENCE']);
+  });
+
+  it('a list that shows group notices still adds them live', () => {
+    const { refs } = makeRefs(atBottom);
+    const action = notice();
+    const { emit, dispatched } = setup(
+      baseOptions({ group: group as never, loggedInUser: me as never, ...showsNotices }),
+      refs
+    );
+
+    act(() => {
+      emit(joined(action));
+    });
+
+    expect(dispatched).toContainEqual(
+      expect.objectContaining({ type: 'MESSAGE_RECEIVED', message: action })
+    );
+  });
+
+  it("a consumer builder's types and categories decide, not the list props", () => {
+    const hiding = makeRefs(atBottom);
+    const hidingList = setup(
+      baseOptions({
+        group: group as never,
+        loggedInUser: me as never,
+        ...showsNotices,
+        messagesRequestBuilder: new CometChat.MessagesRequestBuilder()
+          .setTypes(['text'])
+          .setCategories(['message']),
+      }),
+      hiding.refs
+    );
+    const showing = makeRefs(atBottom);
+    const showingList = setup(
+      baseOptions({
+        group: group as never,
+        loggedInUser: me as never,
+        messagesRequestBuilder: new CometChat.MessagesRequestBuilder()
+          .setTypes(['groupMember'])
+          .setCategories(['action']),
+      }),
+      showing.refs
+    );
+
+    // Both lists hear the same event.
+    const event = joined(notice());
+    act(() => {
+      hidingList.emit(event);
+      showingList.emit(event);
+    });
+
+    expect(hidingList.dispatched.some(a => a.type === 'MESSAGE_RECEIVED')).toBe(false);
+    expect(showingList.dispatched.some(a => a.type === 'MESSAGE_RECEIVED')).toBe(true);
+  });
+
+  it('a thread list takes the group reference from a group event, never the notice', () => {
+    const { refs } = makeRefs(atBottom);
+    const { emit, dispatched } = setup(
+      baseOptions({
+        group: group as never,
+        loggedInUser: me as never,
+        parentMessageId: 5,
+        ...showsNotices,
+      }),
+      refs
+    );
+
+    act(() => {
+      emit(joined(notice()));
+    });
+
+    expect(dispatched.map(a => a.type)).toEqual(['UPDATE_GROUP_REFERENCE']);
+  });
+
+  it('a live message of a type the list leaves out: no row, no sound, no forced scroll; still read at the bottom', () => {
+    const { refs, manager } = makeRefs(atBottom);
+    const image = Object.assign(
+      buildMediaMessage({ id: 30, type: 'image', sender: peer, receiverId: 'me' }),
+      { setReadAt: vi.fn() }
+    );
+    const { emit, dispatched } = setup(
+      baseOptions({
+        user: peer as never,
+        loggedInUser: me as never,
+        scrollToBottomOnNewMessages: true,
+      }),
+      refs
+    );
+
+    act(() => {
+      emit({ type: 'message/media-received', message: image as never });
+    });
+
+    expect(dispatched.some(a => a.type === 'MESSAGE_RECEIVED')).toBe(false);
+    expect(dispatched.some(a => a.type === 'SET_AT_BOTTOM')).toBe(false);
+    expect(playIncomingSound).not.toHaveBeenCalled();
+    // The user has the chat open at its newest message, as before.
+    expect(manager.markAsRead).toHaveBeenCalledWith(image);
+  });
+
+  it('a live message of a type the list leaves out, while scrolled up: left for the bottom to read', () => {
+    const { refs, manager } = makeRefs({ ...atBottom, isAtBottom: false });
+    const image = buildMediaMessage({ id: 31, type: 'image', sender: peer, receiverId: 'me' });
+    const text = buildTextMessage({ id: 32, sender: peer as never, receiverId: 'me' });
+    const { emit } = setup(baseOptions({ user: peer as never, loggedInUser: me as never }), refs);
+
+    // A shown message is the last row, so reaching the bottom finds it unread.
+    act(() => {
+      emit({ type: 'message/text-received', message: text as never });
+    });
+    expect(refs.unreadNotShownRef?.current).toBeNull();
+
+    act(() => {
+      emit({ type: 'message/media-received', message: image as never });
+    });
+    expect(manager.markAsRead).not.toHaveBeenCalled();
+    expect(refs.unreadNotShownRef?.current).toBe(image);
+  });
+
+  it('a hidden live message read at once at the bottom leaves nothing for later', () => {
+    const { refs } = makeRefs(atBottom);
+    const image = Object.assign(
+      buildMediaMessage({ id: 33, type: 'image', sender: peer, receiverId: 'me' }),
+      { setReadAt: vi.fn() }
+    );
+    const { emit } = setup(baseOptions({ user: peer as never, loggedInUser: me as never }), refs);
+    act(() => {
+      emit({ type: 'message/media-received', message: image as never });
+    });
+    expect(refs.unreadNotShownRef?.current).toBeNull();
+  });
+
+  it('a live call is added only when the list shows calls', () => {
+    const hiding = makeRefs(atBottom);
+    const hidingList = setup(
+      baseOptions({ user: peer as never, loggedInUser: me as never }),
+      hiding.refs
+    );
+    const showing = makeRefs(atBottom);
+    const showingList = setup(
+      baseOptions({
+        user: peer as never,
+        loggedInUser: me as never,
+        messageTypes: ['text', 'audio'],
+        messageCategories: ['message', 'call'],
+      }),
+      showing.refs
+    );
+
+    const event = { type: 'call/incoming', call: call(40) } as never;
+    act(() => {
+      hidingList.emit(event);
+      showingList.emit(event);
+    });
+
+    expect(hidingList.dispatched.some(a => a.type === 'MESSAGE_RECEIVED')).toBe(false);
+    expect(showingList.dispatched.some(a => a.type === 'MESSAGE_RECEIVED')).toBe(true);
+  });
+
+  it('a call the list leaves out is read at the newest messages, else when the user reaches the bottom', () => {
+    const onMessageRead = vi.fn();
+    const reading = makeRefs(atBottom, { onMessageRead });
+    const readingList = setup(
+      baseOptions({ user: peer as never, loggedInUser: me as never }),
+      reading.refs
+    );
+    const away = makeRefs(scrolledUp);
+    const awayList = setup(baseOptions({ user: peer as never, loggedInUser: me as never }), away.refs);
+    const seen = call(42);
+    const missed = call(43);
+
+    act(() => {
+      readingList.emit({ type: 'call/incoming', call: seen } as never);
+      awayList.emit({ type: 'call/cancelled', call: missed } as never);
+    });
+
+    expect(reading.manager.markAsRead).toHaveBeenCalledWith(seen);
+    expect(seen.setReadAt).toHaveBeenCalled();
+    expect(readingList.publish).toHaveBeenCalledWith({ type: 'ui:message/read', message: seen });
+    expect(onMessageRead).toHaveBeenCalledWith(seen);
+    expect(reading.refs.unreadNotShownRef?.current).toBeNull();
+    // Scrolled up: nothing read yet; reaching the bottom reads it.
+    expect(away.manager.markAsRead).not.toHaveBeenCalled();
+    expect(away.refs.unreadNotShownRef?.current).toBe(missed);
+    expect(awayList.dispatched.some(a => a.type === 'MESSAGE_RECEIVED')).toBe(false);
+  });
+
+  it('a call the list leaves out that arrives while the list is still loading waits for the bottom', () => {
+    // After a reset (a reload, a jump) the state says "at the newest" before
+    // anything is on screen.
+    const loading = makeRefs({ ...atBottom, fetchState: 'loading' });
+    const list = setup(baseOptions({ user: peer as never, loggedInUser: me as never }), loading.refs);
+    const missed = call(44);
+
+    act(() => {
+      list.emit({ type: 'call/incoming', call: missed } as never);
+    });
+
+    expect(loading.manager.markAsRead).not.toHaveBeenCalled();
+    expect(loading.refs.unreadNotShownRef?.current).toBe(missed);
+  });
+
+  it('a hidden call is not read when it is my own or the user marked the chat unread', () => {
+    const own = makeRefs(atBottom);
+    const ownList = setup(baseOptions({ user: peer as never, loggedInUser: me as never }), own.refs);
+    const marked = makeRefs({ ...atBottom, markedUnreadByUser: true });
+    const markedList = setup(
+      baseOptions({ user: peer as never, loggedInUser: me as never }),
+      marked.refs
+    );
+
+    act(() => {
+      ownList.emit({ type: 'call/accepted', call: call(44, me) } as never);
+      markedList.emit({ type: 'call/incoming', call: call(45) } as never);
+    });
+
+    expect(own.manager.markAsRead).not.toHaveBeenCalled();
+    expect(own.refs.unreadNotShownRef?.current).toBeNull();
+    expect(marked.manager.markAsRead).not.toHaveBeenCalled();
+  });
+
+  it('a call someone else placed, answered in this app, is read when the list leaves it out', () => {
+    const { refs, manager } = makeRefs(atBottom);
+    const { emit, dispatched } = setup(
+      baseOptions({ user: peer as never, loggedInUser: me as never }),
+      refs
+    );
+    const answered = call(46);
+
+    act(() => {
+      emit({ type: 'ui:call/accepted', call: answered } as never);
+    });
+
+    expect(dispatched.some(a => a.type === 'MESSAGE_RECEIVED')).toBe(false);
+    expect(manager.markAsRead).toHaveBeenCalledWith(answered);
+  });
+
+  it("the user's own group action from this app is added as an own action", () => {
+    const { refs } = makeRefs(scrolledUp);
+    const action = notice(201, me);
+    const { emit, dispatched } = setup(
+      baseOptions({ group: group as never, loggedInUser: me as never, ...showsNotices }),
+      refs
+    );
+
+    act(() => {
+      emit({ type: 'ui:group/member-kicked', message: action, user: peer, group } as never);
+    });
+
+    expect(dispatched).toContainEqual({
+      type: 'MESSAGE_RECEIVED',
+      message: action,
+      isLocalGroupAction: true,
+      ownAction: true,
+    });
+  });
+
+  it('an own group action the list hides adds no row and forces no scroll', () => {
+    const { refs } = makeRefs(scrolledUp, { hideGroupActionMessages: true });
+    const { emit, dispatched } = setup(
+      baseOptions({
+        group: group as never,
+        loggedInUser: me as never,
+        scrollToBottomOnNewMessages: true,
+        ...showsNotices,
+      }),
+      refs
+    );
+
+    act(() => {
+      emit({
+        type: 'ui:group/member-added',
+        messages: [notice(202, me), notice(203, me)],
+        group,
+      } as never);
+    });
+
+    expect(dispatched.map(a => a.type)).toEqual(['UPDATE_GROUP_REFERENCE']);
+  });
+
+  it("a call the user places from this app is added as an own action", () => {
+    const { refs } = makeRefs(scrolledUp);
+    const outgoing = call(41, me);
+    const { emit, dispatched } = setup(
+      baseOptions({
+        user: peer as never,
+        loggedInUser: me as never,
+        messageTypes: ['text', 'audio'],
+        messageCategories: ['message', 'call'],
+      }),
+      refs
+    );
+
+    act(() => {
+      emit({ type: 'ui:call/outgoing', call: outgoing } as never);
+    });
+
+    expect(dispatched).toContainEqual({
+      type: 'MESSAGE_RECEIVED',
+      message: outgoing,
+      ownAction: true,
+    });
+  });
+
+  it('the new-message badge counts only what the list shows (events through the reducer)', () => {
+    const { refs } = makeRefs(scrolledUp);
+    const { emit, dispatched } = setup(
+      baseOptions({ group: group as never, loggedInUser: me as never }),
+      refs
+    );
+    const text = Object.assign(
+      buildTextMessage({ id: 50, sender: peer as never, receiverType: 'group', receiverId: 'room' }),
+      { setReadAt: vi.fn() }
+    );
+
+    act(() => {
+      emit(joined(notice(204)));
+      emit(joined(notice(205)));
+      emit({ type: 'message/text-received', message: text as never });
+    });
+
+    const state = dispatched.reduce<CometChatMessageListState>(messageListReducer, scrolledUp);
+    expect(state.messages.map(m => m.getId())).toEqual([50]);
+    expect(state.newMessageCount).toBe(1);
+  });
+
+  it("the user's own group action never moves the badge", () => {
+    const { refs } = makeRefs({ ...scrolledUp, newMessageCount: 2 });
+    const { emit, dispatched } = setup(
+      baseOptions({ group: group as never, loggedInUser: me as never, ...showsNotices }),
+      refs
+    );
+
+    act(() => {
+      emit({ type: 'ui:group/member-kicked', message: notice(206, me), user: peer, group } as never);
+    });
+
+    const state = dispatched.reduce<CometChatMessageListState>(messageListReducer, {
+      ...scrolledUp,
+      newMessageCount: 2,
+    });
+    expect(state.messages).toHaveLength(1);
+    expect(state.newMessageCount).toBe(2);
+  });
+});
+
+describe('useMessageListEvents: a live group notice while the user reads the newest messages', () => {
+  const me = buildUser({ uid: 'me' });
+  const peer = buildUser({ uid: 'peer' });
+  const group = buildGroup({ guid: 'room' });
+  const atBottom = {
+    ...initialMessageListState,
+    hasReachedLatest: true,
+    isAtBottom: true,
+    fetchState: 'loaded' as const,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function notice(actionBy = peer) {
+    return Object.assign(buildActionMessage({ id: 300, groupId: 'room', actionBy }), {
+      setReadAt: vi.fn(),
+    });
+  }
+
+  function hear(
+    state: CometChatMessageListState,
+    action: ReturnType<typeof notice>,
+    overrides: Partial<Parameters<typeof useMessageListEvents>[0]> = {},
+    event: CometChatEvent = { type: 'group/member-joined', action, joinedGroup: group } as never
+  ) {
+    const onMessageRead = vi.fn();
+    const { refs, manager } = makeRefs(state, { onMessageRead });
+    const { emit, publish } = setup(
+      baseOptions({ group: group as never, loggedInUser: me as never, ...overrides }),
+      refs
+    );
+    act(() => {
+      emit(event);
+    });
+    return { manager, publish, onMessageRead, refs };
+  }
+
+  it('while the list is still loading (a reload or a jump), a notice waits for the bottom', () => {
+    // After a reset the state says "at the newest" before anything is on screen.
+    for (const fetchState of ['idle', 'loading'] as const) {
+      const action = notice();
+      const { manager, refs } = hear({ ...atBottom, fetchState }, action);
+      expect(manager.markAsRead).not.toHaveBeenCalled();
+      expect(refs.unreadNotShownRef?.current).toBe(action);
+    }
+    // A chat with nothing to show is on screen: read.
+    expect(hear({ ...atBottom, fetchState: 'empty' }, notice()).manager.markAsRead).toHaveBeenCalled();
+  });
+
+  it('a notice that the user was kicked or banned is not read, now or at the bottom', () => {
+    for (const type of ['group/member-kicked', 'group/member-banned'] as const) {
+      const action = notice();
+      const event = (
+        type === 'group/member-kicked'
+          ? { type, action, kickedUser: me, kickedBy: peer, kickedFrom: group }
+          : { type, action, bannedUser: me, bannedBy: peer, bannedFrom: group }
+      ) as never;
+      const { manager, refs } = hear(atBottom, action, {}, event);
+      expect(manager.markAsRead).not.toHaveBeenCalled();
+      expect(refs.unreadNotShownRef?.current).toBeNull();
+    }
+    // Someone else kicked: read as before.
+    const other = notice();
+    const kickedOther = { type: 'group/member-kicked', action: other, kickedUser: buildUser({ uid: 'third' }), kickedBy: peer, kickedFrom: group } as never;
+    expect(hear(atBottom, other, {}, kickedOther).manager.markAsRead).toHaveBeenCalledWith(other);
+  });
+
+  it('scrolled up: a notice the list leaves out is left for the bottom to read', () => {
+    const scrolledUp = { ...atBottom, isAtBottom: false };
+    const action = notice();
+    expect(hear(scrolledUp, action).refs.unreadNotShownRef?.current).toBe(action);
+    // Read at once, shown, my own, or in a thread: nothing left for later.
+    expect(hear(atBottom, notice()).refs.unreadNotShownRef?.current).toBeNull();
+    const shows = { messageTypes: ['text', 'groupMember'], messageCategories: ['message', 'action'] };
+    expect(hear(scrolledUp, notice(), shows).refs.unreadNotShownRef?.current).toBeNull();
+    expect(hear(scrolledUp, notice(me)).refs.unreadNotShownRef?.current).toBeNull();
+    expect(
+      hear(scrolledUp, notice(), { parentMessageId: 5 }).refs.unreadNotShownRef?.current
+    ).toBeNull();
+  });
+
+  it('a notice the list leaves out is read, like any message from someone else', () => {
+    const action = notice();
+    const { manager, publish, onMessageRead } = hear(atBottom, action);
+
+    expect(manager.markAsRead).toHaveBeenCalledWith(action);
+    expect(action.setReadAt).toHaveBeenCalled();
+    expect(publish).toHaveBeenCalledWith({ type: 'ui:message/read', message: action });
+    expect(onMessageRead).toHaveBeenCalledWith(action);
+  });
+
+  it('a notice the list shows is read too', () => {
+    const action = notice();
+    const { manager } = hear(atBottom, action, {
+      messageTypes: ['text', 'groupMember'],
+      messageCategories: ['message', 'action'],
+    });
+    expect(manager.markAsRead).toHaveBeenCalledWith(action);
+  });
+
+  it('scrolled up, or reading older messages: not read', () => {
+    expect(
+      hear({ ...atBottom, isAtBottom: false }, notice()).manager.markAsRead
+    ).not.toHaveBeenCalled();
+    expect(
+      hear({ ...atBottom, hasReachedLatest: false }, notice()).manager.markAsRead
+    ).not.toHaveBeenCalled();
+  });
+
+  it('a thread list, a chat marked unread, or my own action: not read', () => {
+    expect(hear(atBottom, notice(), { parentMessageId: 5 }).manager.markAsRead).not.toHaveBeenCalled();
+    expect(
+      hear({ ...atBottom, markedUnreadByUser: true }, notice()).manager.markAsRead
+    ).not.toHaveBeenCalled();
+    expect(hear(atBottom, notice(me)).manager.markAsRead).not.toHaveBeenCalled();
   });
 });

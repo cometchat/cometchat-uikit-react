@@ -42,6 +42,8 @@ import type {
 } from '../CometChatMessageList.types';
 import { initialMessageListState } from '../CometChatMessageList.types';
 import { buildUser, buildGroup, buildTextMessage } from '../../../testing/mock-builders';
+import { OfflineHub } from '../../../utils/offline/hub';
+import { installOfflineSdk } from '../../../testing/offline-sdk-fake';
 
 function makeRefs(
   initialState: CometChatMessageListState = initialMessageListState,
@@ -53,6 +55,7 @@ function makeRefs(
     fetchAroundMessageId: vi.fn().mockResolvedValue({ messages: [], hasMoreNewer: false }),
     markConversationAsRead: vi.fn().mockResolvedValue(undefined),
     getConversation: vi.fn().mockResolvedValue({}),
+    startsAtNewest: vi.fn().mockReturnValue(true),
   };
   const loggedInUser = options.loggedInUser ?? (buildUser({ uid: 'me' }) as never);
   const refs: MessageListRefs = {
@@ -475,6 +478,41 @@ describe('useMessageListScroll', () => {
     expect(types).toContain('FETCH_AROUND_SUCCESS');
   });
 
+  it("goToMessage keeps the user's Mark as unread across the new window", async () => {
+    const { refs, manager } = makeRefs({
+      ...initialMessageListState,
+      markedUnreadByUser: true,
+      unreadCount: 2,
+      lastReadMessageId: 9,
+      showUnreadBanner: true,
+    });
+    manager.fetchAroundMessageId.mockResolvedValueOnce({
+      messages: [buildTextMessage({ id: 100 })],
+      hasMoreNewer: true,
+    });
+    const { result } = renderHook(() => useHarness(baseOptions({ user: user as never }), refs));
+
+    await act(async () => {
+      await result.current.api.goToMessage(100);
+    });
+
+    const jump = result.current.dispatched.slice(
+      result.current.dispatched.findIndex(a => a.type === 'RESET')
+    );
+    expect(jump).toContainEqual({ type: 'SET_MARKED_UNREAD_BY_USER', value: true });
+    expect(jump).toContainEqual({ type: 'SET_UNREAD_COUNT', count: 2 });
+    expect(jump).toContainEqual({ type: 'SET_LAST_READ_MESSAGE_ID', messageId: 9 });
+    expect(jump).toContainEqual({ type: 'SET_SHOW_UNREAD_BANNER', value: true });
+    // Without a mark of the user's, the jump starts afresh as before.
+    const plain = makeRefs();
+    plain.manager.fetchAroundMessageId.mockResolvedValueOnce({ messages: [], hasMoreNewer: false });
+    const other = renderHook(() => useHarness(baseOptions({ user: user as never }), plain.refs));
+    await act(async () => {
+      await other.result.current.api.goToMessage(100);
+    });
+    expect(other.result.current.dispatched.some(a => a.type === 'SET_MARKED_UNREAD_BY_USER')).toBe(false);
+  });
+
   it('goToMessage: an older-page read already in flight never lands in the jumped-to window', async () => {
     const { refs, manager } = makeRefs();
     let finishOlder!: (rows: unknown[]) => void;
@@ -753,3 +791,173 @@ function baseOptions(
     onConversationMarkedAsRead: overrides.onConversationMarkedAsRead,
   } as Parameters<typeof useMessageListScroll>[0];
 }
+
+describe('useMessageListScroll: reaching the bottom with unread messages the list does not show', () => {
+  const peer = buildUser({ uid: 'peer' });
+  const me = buildUser({ uid: 'me' });
+
+  /** The newest row is my own message; the open left `unreadCount` unread. */
+  /** A message from the peer that the list doesn't show (see unreadNotShownRef). */
+  const hidden = buildTextMessage({ id: 12, sender: peer as never });
+
+  function atBottom(state: Partial<CometChatMessageListState>, hiddenUnread = false) {
+    const own = Object.assign(buildTextMessage({ id: 9, sender: me as never }), {
+      getReadAt: () => 0,
+      setReadAt: vi.fn(),
+    });
+    const { refs, manager } = makeRefs({
+      ...initialMessageListState,
+      messages: [own as never],
+      ...state,
+    });
+    refs.unreadNotShownRef = { current: hiddenUnread ? (hidden as never) : null };
+    const { result } = renderHook(() => useHarness(baseOptions({ user: peer as never }), refs));
+    act(() => {
+      result.current.api.markConversationAsReadIfUnread();
+    });
+    return { result, manager, own, refs };
+  }
+
+  it('the newest messages loaded and an unread count left: marks the conversation read', () => {
+    const { result, manager, own } = atBottom({ unreadCount: 2, hasReachedLatest: true });
+
+    expect(manager.markConversationAsRead).toHaveBeenCalled();
+    expect(result.current.dispatched).toContainEqual({ type: 'SET_CONVERSATION_READ' });
+    // My own message keeps its receipt: its readAt is the other side's read.
+    expect(own.setReadAt).not.toHaveBeenCalled();
+  });
+
+  it('a window short of the newest messages marks nothing yet', () => {
+    const { manager } = atBottom({ unreadCount: 2, hasReachedLatest: false });
+    expect(manager.markConversationAsRead).not.toHaveBeenCalled();
+  });
+
+  it("an app's builder that starts at an older message: the unread count is for messages it never loads", () => {
+    const own = Object.assign(buildTextMessage({ id: 9, sender: me as never }), {
+      getReadAt: () => 0,
+      setReadAt: vi.fn(),
+    });
+    const { refs, manager } = makeRefs({
+      ...initialMessageListState,
+      messages: [own as never],
+      unreadCount: 2,
+      hasReachedLatest: true,
+    });
+    manager.startsAtNewest.mockReturnValue(false);
+    refs.unreadNotShownRef = { current: null };
+    const { result } = renderHook(() => useHarness(baseOptions({ user: peer as never }), refs));
+
+    act(() => {
+      result.current.api.markConversationAsReadIfUnread();
+    });
+    expect(manager.markConversationAsRead).not.toHaveBeenCalled();
+
+    // A message that arrived while the list was open is still read, as a shown one is.
+    refs.unreadNotShownRef.current = hidden as never;
+    act(() => {
+      result.current.api.markConversationAsReadIfUnread();
+    });
+    expect(manager.markConversationAsRead).toHaveBeenCalledTimes(1);
+  });
+
+  it('a hidden message that arrived unread while scrolled up: read on reaching the bottom, once', () => {
+    const { manager, refs, result } = atBottom({ unreadCount: 0, hasReachedLatest: true }, true);
+    expect(manager.markConversationAsRead).toHaveBeenCalledTimes(1);
+    expect(refs.unreadNotShownRef?.current).toBeNull();
+    act(() => {
+      result.current.api.markConversationAsReadIfUnread();
+    });
+    expect(manager.markConversationAsRead).toHaveBeenCalledTimes(1);
+  });
+
+  it('with offline on, a read that cannot reach the server is held up to the hidden message', async () => {
+    OfflineHub.resetForTests();
+    const fake = installOfflineSdk({ enabled: true });
+    try {
+      const remember = vi.spyOn(OfflineHub.getInstance(), 'rememberReadWhileOffline');
+      const own = Object.assign(buildTextMessage({ id: 9, sender: me as never }), {
+        getReadAt: () => 0,
+        setReadAt: vi.fn(),
+      });
+      const { refs, manager } = makeRefs({
+        ...initialMessageListState,
+        messages: [own as never],
+        hasReachedLatest: true,
+      });
+      manager.markConversationAsRead.mockRejectedValueOnce(new Error('offline'));
+      refs.unreadNotShownRef = { current: hidden as never };
+      const { result } = renderHook(() => useHarness(baseOptions({ user: peer as never }), refs));
+
+      act(() => {
+        result.current.api.markConversationAsReadIfUnread();
+      });
+
+      await waitFor(() => {
+        expect(remember).toHaveBeenCalledTimes(1);
+      });
+      // Not the newest shown row (9): the hidden message (12) is the mark.
+      expect(remember.mock.calls[0]?.[2]).toBe(hidden);
+    } finally {
+      fake.restore();
+      OfflineHub.resetForTests();
+    }
+  });
+
+  it('with offline on, a row that lands while the read is on its way is not in the held read', async () => {
+    OfflineHub.resetForTests();
+    const fake = installOfflineSdk({ enabled: true });
+    try {
+      const remember = vi.spyOn(OfflineHub.getInstance(), 'rememberReadWhileOffline');
+      const own = Object.assign(buildTextMessage({ id: 9, sender: me as never }), {
+        getReadAt: () => 0,
+        setReadAt: vi.fn(),
+      });
+      const { refs, manager } = makeRefs({
+        ...initialMessageListState,
+        messages: [own as never],
+        hasReachedLatest: true,
+      });
+      let reject: (reason: unknown) => void = () => undefined;
+      manager.markConversationAsRead.mockReturnValueOnce(
+        new Promise((_, rejectRead) => {
+          reject = rejectRead;
+        })
+      );
+      refs.unreadNotShownRef = { current: hidden as never };
+      const { result } = renderHook(() => useHarness(baseOptions({ user: peer as never }), refs));
+
+      act(() => {
+        result.current.api.markConversationAsReadIfUnread();
+      });
+      // A newer message lands, then the read fails.
+      const later = buildTextMessage({ id: 20, sender: peer as never });
+      refs.stateRef.current = {
+        ...refs.stateRef.current,
+        messages: [own as never, later as never],
+      };
+      reject(new Error('offline'));
+
+      await waitFor(() => {
+        expect(remember).toHaveBeenCalledTimes(1);
+      });
+      expect(remember.mock.calls[0]?.[2]).toBe(hidden);
+    } finally {
+      fake.restore();
+      OfflineHub.resetForTests();
+    }
+  });
+
+  it('nothing unread: no call, as before', () => {
+    const { manager } = atBottom({ unreadCount: 0, hasReachedLatest: true });
+    expect(manager.markConversationAsRead).not.toHaveBeenCalled();
+  });
+
+  it('a message the user marked unread keeps the conversation unread', () => {
+    const { manager } = atBottom({
+      unreadCount: 2,
+      hasReachedLatest: true,
+      markedUnreadByUser: true,
+    });
+    expect(manager.markConversationAsRead).not.toHaveBeenCalled();
+  });
+});

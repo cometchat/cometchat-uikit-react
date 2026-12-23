@@ -148,6 +148,8 @@ describe("offline ON: open at a target message that may not be cached", () => {
         resetPreviousRequest: resetPrevious,
         initNextRequest: vi.fn(),
         getPageLimit: () => 30,
+        startsAtNewest: () => true,
+        acceptsMessage: () => true,
         markAsDelivered: vi.fn().mockResolvedValue(undefined),
         markConversationAsRead: vi.fn().mockResolvedValue(undefined),
       }) as never;

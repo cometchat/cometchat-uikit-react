@@ -1,6 +1,7 @@
 import { CometChat } from '@cometchat/chat-sdk-javascript';
 import type { CometChatMessageListManagerOptions } from './CometChatMessageList.types';
 import { copyRequestBuilder } from '../../utils/copyRequestBuilder';
+import { matchesConfiguredFilter } from './CometChatMessageList.utils';
 import { fetchTwoPhase, type TwoPhaseHandlers } from '../../utils/offline/two-phase';
 import { isOfflineOn, makeSdkListener } from '../../utils/offline/gate';
 
@@ -47,11 +48,17 @@ export class CometChatMessageListManager {
   private buildRequest(messageId?: number): CometChat.MessagesRequest {
     const opts = this.builderConfig;
 
-    // If a custom builder was provided, use it as the base.
-    // Only set messageId for pagination — all other config is the consumer's responsibility.
-    // The anchor is set on a copy: the consumer's builder is never changed.
+    // A consumer's builder is used as given, on a copy (theirs never changes):
+    // the list sets only its own chat, as v6 did, and the pagination anchor.
     if (opts.builder) {
       const builder = copyRequestBuilder(opts.builder);
+      if (opts.user) {
+        delete builder.guid;
+        builder.setUID(opts.user.getUid());
+      } else if (opts.group) {
+        delete builder.uid;
+        builder.setGUID(opts.group.getGuid());
+      }
       if (messageId !== undefined) {
         builder.setMessageId(messageId);
       }
@@ -134,6 +141,15 @@ export class CometChatMessageListManager {
     return true;
   }
 
+  /**
+   * Whether this list's pages would include `message` (type and category). A
+   * jump's target is read by id, so it is checked here like its pages.
+   */
+  acceptsMessage(message: CometChat.BaseMessage): boolean {
+    const { builder, messageTypes, messageCategories } = this.builderConfig;
+    return matchesConfiguredFilter({ builder, messageTypes, messageCategories }, message);
+  }
+
   private filterPage(
     request: CometChat.MessagesRequest,
     page: CometChat.BaseMessage[]
@@ -192,12 +208,14 @@ export class CometChatMessageListManager {
    * fetchNext returns messages AFTER the target.
    * We fetch the target message separately and combine all three sets.
    *
-   * Returns `{ messages, hasMoreNewer }` so callers can determine if there are
-   * newer messages beyond the fetched window.
+   * Returns `{ messages, hasMoreNewer, anchor }`. `anchor` is the target if it
+   * exists; it is in `messages` only if {@link acceptsMessage} passes it.
    */
-  async fetchAroundMessageId(
-    messageId: number
-  ): Promise<{ messages: CometChat.BaseMessage[]; hasMoreNewer: boolean }> {
+  async fetchAroundMessageId(messageId: number): Promise<{
+    messages: CometChat.BaseMessage[];
+    hasMoreNewer: boolean;
+    anchor: CometChat.BaseMessage | null;
+  }> {
     // 1. Build request anchored at messageId and fetch messages BEFORE the target
     const request = this.buildRequest(messageId);
     this.previousRequest = request;
@@ -219,18 +237,17 @@ export class CometChatMessageListManager {
     this.nextRequest = this.buildRequest(messageId);
     const nextMessages = await this.nextRequest.fetchNext();
 
-    // 4. Combine: previous + target + next
+    // 4. Combine: previous + target (if the list shows it) + next.
     const allMessages: CometChat.BaseMessage[] = [...previousMessages];
-    if (targetMessage) {
+    if (targetMessage && this.acceptsMessage(targetMessage)) {
       allMessages.push(targetMessage);
     }
     allMessages.push(...nextMessages);
 
     // hasMoreNewer: if we got a full page of next messages, there are likely more
-    const limit = this.builderConfig.limit ?? 30;
-    const hasMoreNewer = nextMessages.length >= limit;
+    const hasMoreNewer = nextMessages.length >= this.getPageLimit();
 
-    return { messages: allMessages, hasMoreNewer };
+    return { messages: allMessages, hasMoreNewer, anchor: targetMessage };
   }
 
   // --- Offline support (two-phase reads; used only with offline on) ---
@@ -255,9 +272,19 @@ export class CometChatMessageListManager {
     return fetchTwoPhase(request, 'next', 'messages', this.filteredHandlers(request, handlers));
   }
 
-  /** The page size a server-side filter would have filled. */
+  /** The page size this list's requests ask for: a consumer's builder's own, when given. */
   getPageLimit(): number {
-    return this.builderConfig.limit ?? 30;
+    const builder = this.builderConfig.builder as { limit?: number } | undefined;
+    return builder?.limit ?? this.builderConfig.limit ?? 30;
+  }
+
+  /**
+   * Whether the first older page is the newest messages. A consumer's builder
+   * set to a message id or a time starts there instead.
+   */
+  startsAtNewest(): boolean {
+    const builder = this.builderConfig.builder as { id?: number; timestamp?: number } | undefined;
+    return !builder?.id && !builder?.timestamp;
   }
 
   /**

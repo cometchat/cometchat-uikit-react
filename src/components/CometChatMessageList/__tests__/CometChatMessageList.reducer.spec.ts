@@ -523,6 +523,58 @@ describe('messageListReducer', () => {
     expect(state.newMessageCount).toBe(0); // at bottom, so count stays 0
   });
 
+  it('MESSAGE_RECEIVED with ownAction appends while scrolled up and leaves the count as it is', () => {
+    const prev: CometChatMessageListState = {
+      ...initialMessageListState,
+      hasReachedLatest: true,
+      isAtBottom: false,
+      messages: [msg(1)],
+      newMessageCount: 2,
+      fetchState: 'loaded',
+    };
+    const state = messageListReducer(prev, {
+      type: 'MESSAGE_RECEIVED',
+      message: msg(2),
+      ownAction: true,
+    });
+    expect(state.messages).toHaveLength(2);
+    expect(state.newMessageCount).toBe(2);
+  });
+
+  it('MESSAGE_RECEIVED with ownAction while reading older messages does not count it', () => {
+    const prev: CometChatMessageListState = {
+      ...initialMessageListState,
+      hasReachedLatest: false,
+      messages: [msg(1)],
+      fetchState: 'loaded',
+    };
+    const state = messageListReducer(prev, {
+      type: 'MESSAGE_RECEIVED',
+      message: msg(2),
+      ownAction: true,
+    });
+    expect(state.messages).toHaveLength(1);
+    expect(state.newMessageCount).toBe(0);
+  });
+
+  it('MESSAGE_RECEIVED with ownAction does not add to a marked-unread count', () => {
+    const prev: CometChatMessageListState = {
+      ...initialMessageListState,
+      hasReachedLatest: true,
+      isAtBottom: false,
+      markedUnreadByUser: true,
+      unreadCount: 3,
+      fetchState: 'loaded',
+    };
+    const state = messageListReducer(prev, {
+      type: 'MESSAGE_RECEIVED',
+      message: msg(2),
+      ownAction: true,
+    });
+    expect(state.unreadCount).toBe(3);
+    expect(state.newMessageCount).toBe(0);
+  });
+
   it('MESSAGE_EDITED replaces message in place', () => {
     const original = msg(1);
     const edited = msg(1);

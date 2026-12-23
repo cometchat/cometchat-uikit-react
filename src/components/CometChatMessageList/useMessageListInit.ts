@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { CometChat } from '@cometchat/chat-sdk-javascript';
 import { CometChatMessageListManager } from './CometChatMessageListManager';
 import type { CometChatMessageListManagerOptions } from './CometChatMessageList.types';
@@ -11,7 +11,8 @@ import { reportsReadError } from '../../utils/offline/entityList';
 import {
   fetchAroundOffline,
   readPageOffline,
-  rememberOfflineRead,
+  offlineReadMark,
+  holdReadIfItFails,
   rowsOf,
   type OfflineListContext,
 } from './messageListOffline';
@@ -30,6 +31,11 @@ export interface UseMessageListInitOptions {
   goToMessageId: number | undefined;
   messageTypes: string[] | undefined;
   messageCategories: string[];
+  /**
+   * Whether the list leaves group notices out of its request (see
+   * categoriesToRequest). A change reloads the chat with the new request.
+   */
+  hideGroupActionMessages?: boolean;
   onError: ((error: CometChat.CometChatException) => void) | null | undefined;
   /**
    * When true and no parentMessageId is set, skip the initial fetch and show
@@ -79,6 +85,7 @@ export function useMessageListInit(
     goToMessageId,
     messageTypes,
     messageCategories,
+    hideGroupActionMessages = false,
     onError,
     isAgentChat,
     loadLastAgentConversation,
@@ -86,6 +93,8 @@ export function useMessageListInit(
   } = options;
 
   const publish = usePublishEvent();
+  /** The chat and the notice setting the last open ran with (see the effect). */
+  const lastOpenRef = useRef<{ chatKey: string; hideGroupActionMessages: boolean } | null>(null);
 
   useEffect(() => {
     if (!user && !group) return;
@@ -105,8 +114,27 @@ export function useMessageListInit(
       return;
     }
 
+    // Reloading the same chat because hideGroupActionMessages changed keeps the
+    // user's own Mark as unread: its flag, count and read point stay, and this
+    // open doesn't read the chat. Any other open starts afresh.
+    const chatKey = `${user?.getUid() ?? ''}:${group?.getGuid() ?? ''}`;
+    const previousOpen = lastOpenRef.current;
+    lastOpenRef.current = { chatKey, hideGroupActionMessages };
+    const before = refs.stateRef.current;
+    let keepMarkedUnread =
+      previousOpen?.chatKey === chatKey &&
+      previousOpen.hideGroupActionMessages !== hideGroupActionMessages &&
+      before.markedUnreadByUser;
+
     refs.generationRef.current += 1;
     dispatch({ type: 'RESET' });
+    if (refs.unreadNotShownRef) refs.unreadNotShownRef.current = null;
+    if (keepMarkedUnread) {
+      dispatch({ type: 'SET_MARKED_UNREAD_BY_USER', value: true });
+      dispatch({ type: 'SET_UNREAD_COUNT', count: before.unreadCount });
+      dispatch({ type: 'SET_LAST_READ_MESSAGE_ID', messageId: before.lastReadMessageId });
+      if (before.showUnreadBanner) dispatch({ type: 'SET_SHOW_UNREAD_BANNER', value: true });
+    }
 
     // The manager reads each option only when it is set.
     const managerOpts: CometChatMessageListManagerOptions = {
@@ -145,6 +173,7 @@ export function useMessageListInit(
       try {
         let lastReadId: number | null = null;
         let convUnreadCount = 0;
+        let openedConversation: CometChat.Conversation | null = null;
 
         // Fetch conversation for unread info (non-thread mode)
         if (!parentMessageId) {
@@ -155,6 +184,7 @@ export function useMessageListInit(
               : await manager.getConversation();
             if (aborted || refs.generationRef.current !== gen) return;
             if (conversation) {
+              openedConversation = conversation;
               const rawLastRead = conversation.getLastReadMessageId();
               lastReadId = rawLastRead ? Number(rawLastRead) : null;
               convUnreadCount = conversation.getUnreadMessageCount() || 0;
@@ -173,6 +203,10 @@ export function useMessageListInit(
           target = lastReadId;
         }
         let fetchedMessages: CometChat.BaseMessage[] = [];
+        // Read around an existing target (in the rows only if the list shows it).
+        let anchored = false;
+        // The read reached the newest message, so every shown unread one is loaded.
+        let reachedLatest = false;
 
         if (target && offlineOn) {
           // Offline path: the window around the target, two-phase (cached first).
@@ -197,6 +231,8 @@ export function useMessageListInit(
           // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
           if (aborted || around.stale) return;
           fetchedMessages = around.rows;
+          anchored = around.anchor !== undefined;
+          reachedLatest = !around.hasMoreNewer && around.error === undefined;
           // D84: a jump that could not load reports once with nothing on screen, offline too;
           // over rows only a real error does.
           if (
@@ -215,6 +251,8 @@ export function useMessageListInit(
             if (aborted || refs.generationRef.current !== gen) return;
 
             fetchedMessages = result.messages;
+            anchored = result.anchor !== null;
+            reachedLatest = !result.hasMoreNewer;
             dispatch({
               type: 'FETCH_AROUND_SUCCESS',
               messages: result.messages,
@@ -258,6 +296,8 @@ export function useMessageListInit(
           // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
           if (aborted || page.stale) return;
           fetchedMessages = rowsOf(page);
+          // Only the server's page is known to be the newest; the device's may be behind.
+          reachedLatest = page.serverPage !== null && manager.startsAtNewest();
           // D84: the open reports a failed read with nothing on screen, "not connected"
           // included; over saved rows only a real error reaches onError (offline is silent).
           if (
@@ -289,6 +329,8 @@ export function useMessageListInit(
             if (aborted || refs.generationRef.current !== gen) return;
 
             fetchedMessages = messages;
+            // A consumer's builder may start older than the newest messages.
+            reachedLatest = manager.startsAtNewest();
 
             // In agent chat with parentMessageId: the parent message (user's question)
             // is not included in thread replies. Fetch it separately and prepend.
@@ -335,31 +377,37 @@ export function useMessageListInit(
         }
 
         // Mark conversation as read if appropriate
-        const shouldMarkRead = shouldMarkConversationRead(
-          fetchedMessages,
-          lastReadId,
-          convUnreadCount,
-          parentMessageId
-        );
+        const shouldMarkRead =
+          !keepMarkedUnread &&
+          shouldMarkConversationRead(fetchedMessages, lastReadId, convUnreadCount, parentMessageId, {
+            aroundReadPoint: anchored && target === lastReadId,
+            reachedLatest,
+          });
         if (shouldMarkRead) {
+          // The read covers the conversation up to its newest message, shown or not.
+          // The device's copy of the conversation may not be an SDK instance.
+          const newestOfConversation = (
+            openedConversation as { getLastMessage?: () => CometChat.BaseMessage } | null
+          )?.getLastMessage?.();
+          const readMark = offlineOn
+            ? offlineReadMark(fetchedMessages, newestOfConversation)
+            : undefined;
           manager
             .markConversationAsRead()
             // Offline: the SDK clears the cached unread count; the server hears
             // about it after the next sync (AC-7.4).
-            .catch(
-              offlineOn
-                ? () => {
-                    rememberOfflineRead(offlineCtx);
-                  }
-                : noop
-            );
+            .catch(offlineOn ? holdReadIfItFails(offlineCtx, readMark) : noop);
 
+          // A list that shows none of the conversation's messages still read it.
           const lastFetchedMsg = fetchedMessages[fetchedMessages.length - 1];
-          if (lastFetchedMsg) {
-            publish({
-              type: 'ui:conversation/read',
-              conversationId: lastFetchedMsg.getConversationId(),
-            });
+          // The device's copy of the conversation may not be an SDK instance.
+          const readConversationId =
+            lastFetchedMsg?.getConversationId() ??
+            (
+              openedConversation as { getConversationId?: () => string } | null
+            )?.getConversationId?.();
+          if (readConversationId) {
+            publish({ type: 'ui:conversation/read', conversationId: readConversationId });
           }
 
           // Set readAt locally on the last message so markConversationAsReadIfUnread
@@ -373,8 +421,8 @@ export function useMessageListInit(
           }
         }
 
-        // Set unread tracking state
-        if (lastReadId) {
+        // Set unread tracking state. A kept Mark as unread keeps its own.
+        if (lastReadId && !keepMarkedUnread) {
           dispatch({ type: 'SET_LAST_READ_MESSAGE_ID', messageId: lastReadId });
         }
         // Show unread banner if init went to lastRead (startFromUnreadMessages)
@@ -384,7 +432,7 @@ export function useMessageListInit(
         if (shouldMarkRead) {
           // Conversation was marked as read — clear unread count
           dispatch({ type: 'SET_UNREAD_COUNT', count: 0 });
-        } else if (convUnreadCount > 0) {
+        } else if (convUnreadCount > 0 && !keepMarkedUnread) {
           dispatch({ type: 'SET_UNREAD_COUNT', count: convUnreadCount });
         }
 
@@ -421,7 +469,9 @@ export function useMessageListInit(
     // Store initialize so connection/connected can call it. It runs against the
     // manager and generation current at call time (the caller has just replaced
     // the manager and bumped the generation).
-    refs.initializeRef.current = () => {
+    refs.initializeRef.current = (keep = false) => {
+      // A reconnect's fresh start has reset the list: nothing is kept.
+      keepMarkedUnread = keep;
       const manager = refs.managerRef.current ?? new CometChatMessageListManager(managerOpts);
       refs.managerRef.current = manager;
       void initialize(manager, refs.generationRef.current);
@@ -434,5 +484,5 @@ export function useMessageListInit(
       refs.generationRef.current += 1;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.getUid(), group?.getGuid(), goToMessageId, startFromUnreadMessages]);
+  }, [user?.getUid(), group?.getGuid(), goToMessageId, startFromUnreadMessages, hideGroupActionMessages]);
 }

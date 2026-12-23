@@ -12,8 +12,17 @@ import {
   updateQuotedMessageReferences,
   isLastReadInRange,
   shouldMarkConversationRead,
+  matchesConfiguredFilter,
+  showsLiveMessage,
+  indexOfFirstUnread,
+  categoriesToRequest,
 } from '../CometChatMessageList.utils';
-import { buildUser, buildGroup, buildTextMessage } from '../../../testing/mock-builders';
+import {
+  buildUser,
+  buildGroup,
+  buildTextMessage,
+  buildActionMessage,
+} from '../../../testing/mock-builders';
 import { CometChat } from '@cometchat/chat-sdk-javascript';
 
 // ---------------------------------------------------------------------------
@@ -639,5 +648,130 @@ describe('shouldMarkConversationRead', () => {
 
   it('returns false in thread mode', () => {
     expect(shouldMarkConversationRead(msgs(1, 2, 3), 2, 5, 99)).toBe(false);
+  });
+});
+
+describe('matchesConfiguredFilter / showsLiveMessage', () => {
+  const text = buildTextMessage({ id: 1 }) as unknown as CometChat.BaseMessage;
+  const notice = buildActionMessage({ id: 2 }) as unknown as CometChat.BaseMessage;
+
+  it('absent or empty types and categories accept every message', () => {
+    expect(matchesConfiguredFilter({}, notice)).toBe(true);
+    expect(matchesConfiguredFilter({ messageTypes: [], messageCategories: [] }, notice)).toBe(
+      true
+    );
+  });
+
+  it('a message must match both the types and the categories', () => {
+    const filter = { messageTypes: ['text', 'groupMember'], messageCategories: ['message'] };
+    expect(matchesConfiguredFilter(filter, text)).toBe(true);
+    expect(matchesConfiguredFilter(filter, notice)).toBe(false);
+  });
+
+  it("a builder's own types and categories decide, its single setters included", () => {
+    const props = { messageTypes: ['text'], messageCategories: ['message'] };
+    const onlyNotices = new CometChat.MessagesRequestBuilder();
+    onlyNotices.setType('groupMember');
+    onlyNotices.setCategory('action');
+    expect(matchesConfiguredFilter({ ...props, builder: onlyNotices }, notice)).toBe(true);
+    expect(matchesConfiguredFilter({ ...props, builder: onlyNotices }, text)).toBe(false);
+    // A builder that narrows nothing lets every type through.
+    const open = new CometChat.MessagesRequestBuilder();
+    expect(matchesConfiguredFilter({ ...props, builder: open }, notice)).toBe(true);
+  });
+
+  it('hideGroupActionMessages hides every action message, whatever the types', () => {
+    expect(showsLiveMessage({ hideGroupActionMessages: true }, notice)).toBe(false);
+    expect(showsLiveMessage({ hideGroupActionMessages: true }, text)).toBe(true);
+    expect(showsLiveMessage({ hideGroupActionMessages: false }, notice)).toBe(true);
+  });
+});
+
+describe('categoriesToRequest', () => {
+  it('hideGroupActionMessages takes the action category out of the request', () => {
+    expect(categoriesToRequest(['message', 'action', 'custom'], true)).toEqual(['message', 'custom']);
+  });
+
+  it('without the flag, or with no action category, the categories are unchanged', () => {
+    const categories = ['message', 'action'];
+    expect(categoriesToRequest(categories, false)).toBe(categories);
+    expect(categoriesToRequest(['message', 'custom'], true)).toEqual(['message', 'custom']);
+  });
+
+  it('a list asking for action alone keeps it: an empty list would ask for every category', () => {
+    expect(categoriesToRequest(['action'], true)).toEqual(['action']);
+  });
+});
+
+describe('indexOfFirstUnread', () => {
+  const peer = buildUser({ uid: 'peer' });
+  const me = buildUser({ uid: 'me' });
+  const rows = (...ids: number[]) =>
+    ids.map(id => buildTextMessage({ id, sender: peer as never })) as unknown as CometChat.BaseMessage[];
+  const mine = (id: number) => buildTextMessage({ id, sender: me as never }) as unknown as CometChat.BaseMessage;
+
+  it('finds the first message newer than an id that is loaded', () => {
+    expect(indexOfFirstUnread(rows(10, 20, 30), 20, 'me')).toBe(2);
+  });
+
+  it('finds the first message newer than an id that is not loaded', () => {
+    expect(indexOfFirstUnread(rows(10, 30, 40), 20, 'me')).toBe(1);
+    expect(indexOfFirstUnread(rows(30, 40), 20, 'me')).toBe(0);
+  });
+
+  it('is -1 when nothing newer is loaded, or only rows still sending', () => {
+    expect(indexOfFirstUnread(rows(10, 20), 20, 'me')).toBe(-1);
+    expect(indexOfFirstUnread(rows(10, 0, -5), 10, 'me')).toBe(-1);
+  });
+
+  it("skips the user's own messages after the read point", () => {
+    const msgs = [...rows(10), mine(11), mine(12), ...rows(13, 14)];
+    expect(indexOfFirstUnread(msgs, 10, 'me')).toBe(3);
+    expect(indexOfFirstUnread([...rows(10), mine(11)], 10, 'me')).toBe(-1);
+  });
+});
+
+describe('shouldMarkConversationRead: a window read around the read point', () => {
+  const rows = (...ids: number[]) =>
+    ids.map(id => buildTextMessage({ id })) as unknown as CometChat.BaseMessage[];
+
+  it('covers the read point even when the list does not show it', () => {
+    const around = { aroundReadPoint: true };
+    expect(shouldMarkConversationRead(rows(40, 60), 50, 3, undefined, around)).toBe(true);
+    expect(shouldMarkConversationRead(rows(40), 50, 3, undefined, around)).toBe(true);
+  });
+
+  it('without it, a read point missing between loaded rows is not covered (unchanged)', () => {
+    expect(shouldMarkConversationRead(rows(40, 60), 50, 3, undefined)).toBe(false);
+  });
+
+  it('never marks a thread', () => {
+    expect(
+      shouldMarkConversationRead(rows(40, 60), 50, 3, 7, {
+        aroundReadPoint: true,
+        reachedLatest: true,
+      })
+    ).toBe(false);
+  });
+});
+
+describe('shouldMarkConversationRead: rows that reach the newest message', () => {
+  const rows = (...ids: number[]) =>
+    ids.map(id => buildTextMessage({ id })) as unknown as CometChat.BaseMessage[];
+  const latest = { reachedLatest: true };
+
+  it('cover a read point the list does not show, and the unread messages it does not show', () => {
+    // Read point 50 between shown rows; read point 70 newer than every shown row.
+    expect(shouldMarkConversationRead(rows(40, 60), 50, 3, undefined, latest)).toBe(true);
+    expect(shouldMarkConversationRead(rows(40, 60), 70, 2, undefined, latest)).toBe(true);
+  });
+
+  it('cover a conversation the list shows none of', () => {
+    expect(shouldMarkConversationRead([], 50, 2, undefined, latest)).toBe(true);
+  });
+
+  it('without them, a read point newer than every row is not covered (a jumped window)', () => {
+    expect(shouldMarkConversationRead(rows(40, 60), 70, 2, undefined)).toBe(false);
+    expect(shouldMarkConversationRead([], 50, 2, undefined)).toBe(false);
   });
 });

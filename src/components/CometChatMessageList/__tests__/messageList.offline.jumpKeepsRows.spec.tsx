@@ -76,6 +76,8 @@ function harness(initial: Partial<CometChatMessageListState>) {
     resetPreviousRequest: vi.fn(),
     initNextRequest: vi.fn(),
     getPageLimit: () => 30,
+    startsAtNewest: () => true,
+    acceptsMessage: () => true,
     markAsRead: vi.fn().mockResolvedValue(undefined),
     markAsDelivered: vi.fn().mockResolvedValue(undefined),
     markConversationAsRead: vi.fn().mockResolvedValue(undefined),

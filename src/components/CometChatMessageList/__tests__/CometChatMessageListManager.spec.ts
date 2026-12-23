@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { buildUser, buildGroup } from '../../../testing/mock-builders';
+import {
+  buildUser,
+  buildGroup,
+  buildTextMessage,
+  buildActionMessage,
+} from '../../../testing/mock-builders';
 
 // Hoist mocks for vi.mock factory
 const {
@@ -16,6 +21,7 @@ const {
   mockMarkMessageAsUnread,
   mockBuild,
   mockWithParent,
+  mockGetMessageDetails,
 } = vi.hoisted(() => ({
   mockFetchPrevious: vi.fn().mockResolvedValue([]),
   mockFetchNext: vi.fn().mockResolvedValue([]),
@@ -30,6 +36,7 @@ const {
   mockMarkMessageAsUnread: vi.fn().mockResolvedValue({}),
   mockBuild: vi.fn(),
   mockWithParent: vi.fn(),
+  mockGetMessageDetails: vi.fn(),
 }));
 
 vi.mock('@cometchat/chat-sdk-javascript', () => {
@@ -69,6 +76,7 @@ vi.mock('@cometchat/chat-sdk-javascript', () => {
       markAsDelivered: mockMarkAsDelivered,
       getConversation: mockGetConversation,
       markMessageAsUnread: mockMarkMessageAsUnread,
+      getMessageDetails: mockGetMessageDetails,
     },
   };
 });
@@ -229,5 +237,170 @@ describe('CometChatMessageListManager', () => {
     mockFetchPrevious.mockRejectedValueOnce(new Error('SDK error'));
     const manager = new CometChatMessageListManager({ user: user as never });
     await expect(manager.fetchPrevious()).rejects.toThrow('SDK error');
+  });
+});
+
+describe('CometChatMessageListManager — the message a jump opens at follows the list filter', () => {
+  const group = buildGroup({ guid: 'group-1' });
+  const notice = buildActionMessage({ id: 50, groupId: 'group-1' });
+  const text = (id: number) =>
+    buildTextMessage({ id, receiverType: 'group', receiverId: 'group-1' });
+
+  /** The page before the target, the target (or how reading it fails), the page after it. */
+  function primeWindow(target: Promise<unknown> = Promise.resolve(notice)) {
+    mockFetchPrevious.mockResolvedValueOnce([text(40)]);
+    mockFetchNext.mockResolvedValueOnce([text(60)]);
+    mockGetMessageDetails.mockReturnValueOnce(target);
+  }
+
+  it('leaves out a target of a type the list does not load, and still reports it as the anchor', async () => {
+    primeWindow();
+    const manager = new CometChatMessageListManager({
+      group: group as never,
+      messageTypes: ['text'],
+      messageCategories: ['message'],
+    });
+    const result = await manager.fetchAroundMessageId(50);
+    expect(result.messages.map(m => m.getId())).toEqual([40, 60]);
+    expect(result.anchor).toBe(notice);
+  });
+
+  it('keeps a target the list shows', async () => {
+    primeWindow();
+    const manager = new CometChatMessageListManager({
+      group: group as never,
+      messageTypes: ['text', 'groupMember'],
+      messageCategories: ['message', 'action'],
+    });
+    const result = await manager.fetchAroundMessageId(50);
+    expect(result.messages.map(m => m.getId())).toEqual([40, 50, 60]);
+    expect(result.anchor).toBe(notice);
+  });
+
+  it('reports no anchor when the target cannot be read', async () => {
+    primeWindow(Promise.reject(new Error('not found')));
+    const manager = new CometChatMessageListManager({ group: group as never });
+    const result = await manager.fetchAroundMessageId(50);
+    expect(result.messages.map(m => m.getId())).toEqual([40, 60]);
+    expect(result.anchor).toBeNull();
+  });
+
+  it("acceptsMessage goes by a consumer builder's types and categories over the list props", () => {
+    const builder = {
+      types: ['groupMember'],
+      categories: ['action'],
+      setGUID: vi.fn(),
+      setMessageId: vi.fn(),
+      build: () => ({ fetchPrevious: mockFetchPrevious, fetchNext: mockFetchNext }),
+    };
+    const manager = new CometChatMessageListManager({
+      group: group as never,
+      builder: builder as never,
+      messageTypes: ['text'],
+      messageCategories: ['message'],
+    });
+    expect(manager.acceptsMessage(notice as never)).toBe(true);
+    expect(manager.acceptsMessage(text(1) as never)).toBe(false);
+  });
+});
+
+describe("CometChatMessageListManager — an app's request builder gets the list's chat", () => {
+  /** A builder like the SDK's: setters write fields on `this`; `built` records each build. */
+  function appBuilder(fields: { uid?: string; guid?: string } = {}) {
+    const built: { uid?: string; guid?: string; messageId?: number }[] = [];
+    const builder = {
+      ...fields,
+      types: ['text'],
+      setUID(this: Record<string, unknown>, uid: string) {
+        this.uid = uid;
+        return this;
+      },
+      setGUID(this: Record<string, unknown>, guid: string) {
+        this.guid = guid;
+        return this;
+      },
+      setMessageId(this: Record<string, unknown>, id: number) {
+        this.messageId = id;
+        return this;
+      },
+      build(this: { uid?: string; guid?: string; messageId?: number }) {
+        built.push({ uid: this.uid, guid: this.guid, messageId: this.messageId });
+        return { fetchPrevious: mockFetchPrevious, fetchNext: mockFetchNext };
+      },
+    };
+    return { builder, built };
+  }
+
+  it('a 1:1 list sets its user, over a group the builder named', () => {
+    const { builder, built } = appBuilder({ guid: 'other-group' });
+    new CometChatMessageListManager({ user: buildUser({ uid: 'bob' }) as never, builder: builder as never });
+    expect(built).toEqual([{ uid: 'bob', guid: undefined, messageId: undefined }]);
+  });
+
+  it('a group list sets its group, over a user the builder named', () => {
+    const { builder, built } = appBuilder({ uid: 'someone' });
+    new CometChatMessageListManager({ group: buildGroup({ guid: 'room' }) as never, builder: builder as never });
+    expect(built).toEqual([{ uid: undefined, guid: 'room', messageId: undefined }]);
+  });
+
+  it("the pagination anchor and the chat go on a copy: the app's builder never changes", async () => {
+    mockFetchPrevious.mockResolvedValueOnce([]);
+    mockFetchNext.mockResolvedValueOnce([]);
+    mockGetMessageDetails.mockReturnValueOnce(Promise.resolve(null));
+    const { builder, built } = appBuilder();
+    const manager = new CometChatMessageListManager({
+      user: buildUser({ uid: 'bob' }) as never,
+      builder: builder as never,
+    });
+    await manager.fetchAroundMessageId(50);
+    expect(built.at(-1)).toEqual({ uid: 'bob', guid: undefined, messageId: 50 });
+    expect(builder).not.toHaveProperty('uid');
+    expect(builder).not.toHaveProperty('messageId');
+  });
+});
+
+describe("CometChatMessageListManager — an app's builder's own limit and starting point", () => {
+  const user = buildUser({ uid: 'bob' });
+  const text = (id: number) => buildTextMessage({ id, receiverId: 'bob' });
+
+  /** A builder like the SDK's, with the fields its setters write. */
+  function appBuilder(fields: { limit?: number; id?: number; timestamp?: number } = {}) {
+    return {
+      ...fields,
+      setUID: vi.fn(),
+      setMessageId: vi.fn(),
+      build: () => ({ fetchPrevious: mockFetchPrevious, fetchNext: mockFetchNext }),
+    };
+  }
+
+  it("a jump's newer page is full at the builder's own limit, so more may follow", async () => {
+    mockFetchPrevious.mockResolvedValueOnce([text(39)]);
+    mockGetMessageDetails.mockReturnValueOnce(Promise.resolve(text(40)));
+    mockFetchNext.mockResolvedValueOnce([text(41)]);
+    const manager = new CometChatMessageListManager({
+      user: user as never,
+      builder: appBuilder({ limit: 1 }) as never,
+    });
+
+    const result = await manager.fetchAroundMessageId(40);
+
+    expect(manager.getPageLimit()).toBe(1);
+    expect(result.hasMoreNewer).toBe(true);
+  });
+
+  it("the list's own limit, or 30, without a builder limit", () => {
+    expect(new CometChatMessageListManager({ user: user as never, limit: 50 }).getPageLimit()).toBe(50);
+    expect(
+      new CometChatMessageListManager({ user: user as never, builder: appBuilder() as never }).getPageLimit()
+    ).toBe(30);
+  });
+
+  it('a builder set to a message id or a time does not start at the newest messages', () => {
+    const startsAtNewest = (builder?: ReturnType<typeof appBuilder>) =>
+      new CometChatMessageListManager({ user: user as never, builder: builder as never }).startsAtNewest();
+    expect(startsAtNewest()).toBe(true);
+    expect(startsAtNewest(appBuilder())).toBe(true);
+    expect(startsAtNewest(appBuilder({ id: 39 }))).toBe(false);
+    expect(startsAtNewest(appBuilder({ timestamp: 1_700_000_000 }))).toBe(false);
   });
 });

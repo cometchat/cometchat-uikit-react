@@ -2,9 +2,11 @@ import { useCallback, useRef } from 'react';
 import type { CometChat } from '@cometchat/chat-sdk-javascript';
 import { CometChatMessageListManager } from './CometChatMessageListManager';
 import type { CometChatMessageListManagerOptions } from './CometChatMessageList.types';
+import { isListSettled } from './CometChatMessageList.utils';
 import { noop } from './messageListHelpers';
 import { usePublishEvent } from '../../context/CometChatEventsContext';
 import type { MessageListRefs, MessageListDispatch } from './messageListRefs';
+import { keepsUnread } from './messageListRefs';
 import { isOfflineOn } from '../../utils/offline/gate';
 import { reportsReadError } from '../../utils/offline/entityList';
 import { isNotConnectedError } from '../../utils/offline/reconcile';
@@ -12,7 +14,8 @@ import {
   failStrandedSends,
   fetchAroundOffline,
   readPageOffline,
-  rememberOfflineRead,
+  offlineReadMark,
+  holdReadIfItFails,
   type OfflineListContext,
   jumpToLatest,
 } from './messageListOffline';
@@ -314,69 +317,70 @@ export function useMessageListScroll(
   }, [dispatch]);
 
   /**
-   * Mark the conversation as read, but ONLY if the last message is unread.
+   * Mark the conversation as read, but ONLY if something in it is unread.
    *
    * This is the unified "reached the bottom" handler — called by:
    * - The bottom sentinel observer (manual scroll to bottom)
    * - The scroll-to-bottom button
    * - Auto-scroll on new messages (scrollToBottomOnNewMessages)
    *
-   * Checks the last message's readAt to avoid redundant API calls on every
-   * scroll bounce. After marking, dispatches SET_CONVERSATION_READ so the
-   * check won't fire again until a new unread message arrives.
+   * Unread means the last message is from someone else with no readAt, or (at
+   * the newest messages) an unread count is left or a hidden message arrived
+   * unread. Marking dispatches SET_CONVERSATION_READ, so it won't fire again
+   * until a new unread message arrives.
    */
   const markConversationAsReadIfUnread = useCallback(() => {
     if (!refs.managerRef.current) return;
 
     if (parentMessageId) return;
 
+    const state = refs.stateRef.current;
     // If the user manually marked a message as unread, don't auto-read
-    if (refs.stateRef.current.markedUnreadByUser) {
+    if (keepsUnread(refs)) {
       return;
     }
 
-    const currentMessages = refs.stateRef.current.messages;
-    if (currentMessages.length === 0) {
-      return;
-    }
-
+    const currentMessages = state.messages;
     const lastMsg = currentMessages[currentMessages.length - 1];
-    if (!lastMsg) return;
+    // The newest unread message the list doesn't show, if one arrived. It is
+    // all an empty list has to read, once the list has finished loading.
+    const notShown = refs.unreadNotShownRef?.current ?? null;
+    if (!lastMsg && !(notShown && isListSettled(state))) return;
 
-    // Only relevant if the last message is from another user
-    const senderId = lastMsg.getSender().getUid();
+    // The last message is from another user and not read yet (readAt > 0 is read)
     const loggedInUserId = refs.optionsRef.current.loggedInUser?.getUid();
-    if (senderId === loggedInUserId) {
-      return;
-    }
-
-    // Check if already read — readAt > 0 means it's been read
-    const readAt = lastMsg.getReadAt();
-    if (readAt && readAt > 0) {
+    const lastFromOther = lastMsg !== undefined && lastMsg.getSender().getUid() !== loggedInUserId;
+    const lastReadAt = lastMsg?.getReadAt();
+    const lastUnread = lastFromOther && !(lastReadAt && lastReadAt > 0);
+    // An unread count from the open covers the newest messages, which a builder
+    // that starts at an older message never loads.
+    const countLeft = state.unreadCount > 0 && refs.managerRef.current.startsAtNewest();
+    const unreadNotShown = (countLeft || notShown !== null) && state.hasReachedLatest;
+    if (!lastUnread && !unreadNotShown) {
       return;
     }
 
     const offlineOn = isOfflineOn();
+    // Up to the newest message shown now, or the newer one not shown.
+    const readMark = offlineOn ? offlineReadMark(currentMessages, notShown) : undefined;
     refs.managerRef.current
       .markConversationAsRead()
       // Offline: sent again after the next sync (AC-7.4).
-      .catch(
-        offlineOn
-          ? () => {
-              rememberOfflineRead(offlineContext());
-            }
-          : noop
-      );
+      .catch(offlineOn ? holdReadIfItFails(offlineContext(), readMark) : noop);
 
-    // Set readAt locally so subsequent observer fires won't re-trigger
-    const now = Math.floor(Date.now() / 1000);
-    lastMsg.setReadAt(now);
+    // Set readAt locally so later observer fires don't re-trigger. Not on an
+    // own message: its readAt means the other side read it.
+    if (lastFromOther) {
+      const now = Math.floor(Date.now() / 1000);
+      lastMsg.setReadAt(now);
+    }
 
     dispatch({ type: 'SET_CONVERSATION_READ' });
+    if (refs.unreadNotShownRef) refs.unreadNotShownRef.current = null;
 
     // Publish UI event so sibling components (conversations list) can react
     const currentMsgs = refs.stateRef.current.messages;
-    const lastMessage = currentMsgs[currentMsgs.length - 1];
+    const lastMessage = currentMsgs[currentMsgs.length - 1] ?? notShown;
     if (lastMessage) {
       const conversationId = lastMessage.getConversationId();
       publish({
@@ -436,8 +440,18 @@ export function useMessageListScroll(
 
       // A new window: an older-page read still in flight must not land in it.
       refs.generationRef.current += 1;
+      // The user's own Mark as unread outlives the new window: its flag, count,
+      // read point and banner are put back after the reset, as scroll to bottom's
+      // reload does.
+      const before = refs.stateRef.current;
       // Show loading shimmer while fetching
       dispatch({ type: 'RESET' });
+      if (before.markedUnreadByUser) {
+        dispatch({ type: 'SET_MARKED_UNREAD_BY_USER', value: true });
+        dispatch({ type: 'SET_UNREAD_COUNT', count: before.unreadCount });
+        dispatch({ type: 'SET_LAST_READ_MESSAGE_ID', messageId: before.lastReadMessageId });
+        if (before.showUnreadBanner) dispatch({ type: 'SET_SHOW_UNREAD_BANNER', value: true });
+      }
       dispatch({ type: 'FETCH_PREVIOUS_START' });
 
       const gen = refs.generationRef.current;
@@ -599,10 +613,14 @@ export function useMessageListScroll(
           dispatch({ type: 'SET_AT_BOTTOM', isAtBottom: true });
           if (!wasMarkedUnreadByUser) {
             dispatch({ type: 'SET_UNREAD_COUNT', count: 0 });
-            newManager.markConversationAsRead().catch(() => {
-              rememberOfflineRead(ctx);
-            });
+            // Up to the newest message this reload read, or the newer one not shown.
+            const readMark = offlineReadMark(
+              [...(page.serverPage ?? []), ...page.cachedPage],
+              refs.unreadNotShownRef?.current ?? null
+            );
+            newManager.markConversationAsRead().catch(holdReadIfItFails(ctx, readMark));
             dispatch({ type: 'SET_CONVERSATION_READ' });
+            if (refs.unreadNotShownRef) refs.unreadNotShownRef.current = null;
           }
         });
         return 'refetching' as const;
@@ -630,6 +648,7 @@ export function useMessageListScroll(
             dispatch({ type: 'SET_UNREAD_COUNT', count: 0 });
             newManager.markConversationAsRead().catch(noop);
             dispatch({ type: 'SET_CONVERSATION_READ' });
+            if (refs.unreadNotShownRef) refs.unreadNotShownRef.current = null;
           }
         } catch (error) {
           if (refs.generationRef.current !== gen) return;

@@ -1,4 +1,4 @@
-import { useMemo, useReducer, useRef } from 'react';
+import { useEffect, useMemo, useReducer, useRef } from 'react';
 import type { CometChat } from '@cometchat/chat-sdk-javascript';
 import { isOfflineOn } from '../../utils/offline/gate';
 import { CometChatUIKit } from '../../CometChatUIKit/CometChatUIKit';
@@ -13,11 +13,12 @@ import {
   useDefaultMessageTypes,
   useDefaultMessageCategories,
 } from '../../hooks/useDefaultMessageTypes';
+import { categoriesToRequest, isListSettled } from './CometChatMessageList.utils';
 import { useMessageListInit } from './useMessageListInit';
 import { useMessageListEvents } from './useMessageListEvents';
 import { useMessageListActions } from './useMessageListActions';
 import { useMessageListScroll } from './useMessageListScroll';
-import type { MessageListRefs } from './messageListRefs';
+import type { MarkedChat, MessageListRefs } from './messageListRefs';
 import { useGlobalConfig } from '../../context/GlobalConfigContext';
 
 // ---------------------------------------------------------------------------
@@ -100,7 +101,12 @@ export function useCometChatMessageList(
   const defaultMessageTypes = useDefaultMessageTypes();
   const defaultMessageCategories = useDefaultMessageCategories();
   const messageTypes = messageTypesProp ?? defaultMessageTypes;
-  const messageCategories = messageCategoriesProp ?? defaultMessageCategories;
+  const listCategories = messageCategoriesProp ?? defaultMessageCategories;
+  // hideGroupActionMessages drops `action` from the request, offline and live filters.
+  const messageCategories = categoriesToRequest(
+    listCategories,
+    options.hideGroupActionMessages === true
+  );
 
   // --- Reducer ---
   const [state, dispatch] = useReducer(messageListReducer, initialMessageListState);
@@ -128,13 +134,15 @@ export function useCometChatMessageList(
    * Core initialization logic. Extracted so it can be called from both
    * the initialization effect and the connection/connected handler.
    */
-  const initializeRef = useRef<(() => void) | null>(null);
+  const initializeRef = useRef<((keepMarkedUnread?: boolean) => void) | null>(null);
   const reconnectEdgesRef = useRef<(() => void) | null>(null);
   /**
    * The view's prepend bookkeeping, for an older read the kit starts itself.
    * Set by the view's scroll hook, called by the scroll hook's reconnect edge load.
    */
   const markOlderPrependRef = useRef<(() => void) | null>(null);
+  const unreadNotShownRef = useRef<CometChat.BaseMessage | null>(null);
+  const markingUnreadRef = useRef<MarkedChat | null>(null);
 
   // --- Shared refs object (memoized so sub-hook useCallback deps stay stable) ---
   // Each individual ref is already stable (from useRef), but the container object
@@ -152,6 +160,8 @@ export function useCometChatMessageList(
       initializeRef,
       reconnectEdgesRef,
       markOlderPrependRef,
+      unreadNotShownRef,
+      markingUnreadRef,
       pendingMessagesMap: {},
     }),
     []
@@ -173,6 +183,7 @@ export function useCometChatMessageList(
       goToMessageId,
       messageTypes,
       messageCategories,
+      hideGroupActionMessages: options.hideGroupActionMessages === true,
       onError,
       isAgentChat,
       loadLastAgentConversation: options.loadLastAgentConversation ?? false,
@@ -239,6 +250,15 @@ export function useCometChatMessageList(
     refs,
     dispatch
   );
+
+  // A list with no rows has no bottom to reach. Once it has finished loading at
+  // the newest messages, a message it doesn't show that arrived meanwhile is
+  // read here.
+  const emptyAtNewest =
+    state.fetchState === 'empty' && state.hasReachedLatest && isListSettled(state);
+  useEffect(() => {
+    if (emptyAtNewest) markConversationAsReadIfUnread();
+  }, [emptyAtNewest, markConversationAsReadIfUnread]);
 
   // ---------------------------------------------------------------------------
   // Computed values

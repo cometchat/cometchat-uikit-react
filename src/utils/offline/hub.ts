@@ -58,6 +58,16 @@ export interface SendStateEvent {
   direct?: boolean;
 }
 
+/**
+ * When a read was sent: the login session it belongs to, and how many times
+ * the user had marked its chat unread by then. A read that fails is held for
+ * retry only while both still hold (see `rememberReadWhileOffline`).
+ */
+export interface ReadSentAt {
+  loginSession: number;
+  unreadMarks: number;
+}
+
 export interface MessageSyncEvent {
   gen: number;
   messages: CometChat.BaseMessage[];
@@ -254,6 +264,8 @@ export class OfflineHub {
 
   private started = false;
   private genValue = 0;
+  /** Counts login sessions only: unlike `gen`, a cache reset leaves it. */
+  private loginSessionValue = 0;
 
   /**
    * "Unsent message removed" notices raised in the turn running now, cleared on
@@ -282,6 +294,8 @@ export class OfflineHub {
     string,
     { id: string; type: string; upTo?: CometChat.BaseMessage }
   >();
+  /** Per conversation: how many times the user marked it unread this session. */
+  private readonly unreadMarks = new Map<string, number>();
   /**
    * Own messages that failed without entering the outbox (failed "direct"),
    * keyed by muid. They have no FAILED status to derive from, so this
@@ -321,6 +335,14 @@ export class OfflineHub {
 
   get gen(): number {
     return this.genValue;
+  }
+
+  /**
+   * The login session, for what outlives a cache reset: a read or a Mark as
+   * unread belongs to the user signed in, not to the device's copy of the chats.
+   */
+  get loginSession(): number {
+    return this.loginSessionValue;
   }
 
   get isStarted(): boolean {
@@ -474,6 +496,7 @@ export class OfflineHub {
     this.sessionEnded = true;
     this.lastState.clear();
     this.readWhileOffline.clear();
+    this.unreadMarks.clear();
     this.directFailures.clear();
     this.failureReasons.clear();
     this.sentCopies.clear();
@@ -482,6 +505,7 @@ export class OfflineHub {
     clearAliases();
     this.sessionNoticeBuffer = [];
     this.sessionUid = null;
+    this.loginSessionValue++;
     this.genValue++;
     this.session.emit(this.genValue);
     this.sessionEnd.emit(this.genValue);
@@ -820,18 +844,57 @@ export class OfflineHub {
    * the flush marks read up to that message and nothing after it.
    *
    * A later read of the same chat keeps the newer mark: the user read further.
+   *
+   * `sentAt` is what `readSentAt` gave when the read was sent. A read that
+   * fails after the session ended (logout, user switch), or after
+   * the user marked the chat unread, is not held: sent again, it would read a
+   * chat in the next session, or past the point the user marked unread.
    */
   rememberReadWhileOffline(
     receiverId: string,
     receiverType: string,
-    upTo?: CometChat.BaseMessage
+    upTo?: CometChat.BaseMessage,
+    sentAt?: ReadSentAt
   ): void {
     if (!receiverId || !receiverType) return;
     const key = readKey(receiverId, receiverType);
+    if (sentAt && !this.stillCurrent(key, sentAt)) return;
     const previous = this.readWhileOffline.get(key)?.upTo;
     const mark =
       previous && (!upTo || previous.getId() >= upTo.getId()) ? previous : (upTo ?? previous);
     this.readWhileOffline.set(key, { id: receiverId, type: receiverType, upTo: mark });
+  }
+
+  /** Take this when a read is sent, and give it back if the read fails. */
+  readSentAt(receiverId: string, receiverType: string): ReadSentAt {
+    return {
+      loginSession: this.loginSessionValue,
+      unreadMarks: this.unreadMarks.get(readKey(receiverId, receiverType)) ?? 0,
+    };
+  }
+
+  /**
+   * The user marked this chat unread, and the server has it. A read held for
+   * the chat is dropped, and so is one still on its way: sent again after the
+   * next sync, it would read past the point the user marked unread.
+   *
+   * `sentInSession` is `loginSession` when the mark was sent. A mark the server answers
+   * after a logout or a user switch belongs to a session that has ended, and
+   * leaves the reads of the session now running alone.
+   */
+  markedUnread(receiverId: string, receiverType: string, sentInSession: number): void {
+    if (!receiverId || !receiverType) return;
+    if (sentInSession !== this.loginSessionValue) return;
+    const key = readKey(receiverId, receiverType);
+    this.readWhileOffline.delete(key);
+    this.unreadMarks.set(key, (this.unreadMarks.get(key) ?? 0) + 1);
+  }
+
+  private stillCurrent(key: string, sentAt: ReadSentAt): boolean {
+    return (
+      sentAt.loginSession === this.loginSessionValue &&
+      sentAt.unreadMarks === (this.unreadMarks.get(key) ?? 0)
+    );
   }
 
   /**
@@ -860,8 +923,10 @@ export class OfflineHub {
       // The generation this flush belongs to, read NOW and not when the answer
       // comes back: a read that settles after a logout or a user switch must
       // not zero a badge, or re-arm itself, in the next session's list
-      // (Aanshi F2 on #2460).
-      const gen = this.genValue;
+      // (Aanshi F2 on #2460). Nor after the user marked the chat unread: the
+      // badge they asked for stays, and the read is not sent again.
+      const sentAt = this.readSentAt(id, type);
+      const key = readKey(id, type);
       try {
         // `markAsRead` marks every message up to that one; `markConversationAsRead`
         // clears the chat whole, so it is the fallback for a read with no mark.
@@ -872,16 +937,15 @@ export class OfflineHub {
         // read having failed, which would remember it again.
         sent.then(
           () => {
-            if (gen !== this.genValue) return;
-            this.conversationRead.emit({ gen, id, type, upToId: upTo?.getId() });
+            if (!this.stillCurrent(key, sentAt)) return;
+            this.conversationRead.emit({ gen: this.genValue, id, type, upToId: upTo?.getId() });
           },
           () => {
-            if (gen !== this.genValue) return;
-            this.rememberReadWhileOffline(id, type, upTo);
+            this.rememberReadWhileOffline(id, type, upTo, sentAt);
           }
         );
       } catch {
-        if (gen === this.genValue) this.rememberReadWhileOffline(id, type, upTo);
+        this.rememberReadWhileOffline(id, type, upTo, sentAt);
       }
     }
   }

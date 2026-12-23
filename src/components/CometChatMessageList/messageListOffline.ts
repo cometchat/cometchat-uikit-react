@@ -15,7 +15,13 @@
 import { CometChat } from '@cometchat/chat-sdk-javascript';
 import type { CometChatMessageListManager } from './CometChatMessageListManager';
 import type { MessageListRefs, MessageListDispatch } from './messageListRefs';
-import { cloneMessage, isMessageForConversation } from './CometChatMessageList.utils';
+import {
+  cloneMessage,
+  isMessageForConversation,
+  matchesConfiguredFilter,
+} from './CometChatMessageList.utils';
+import { isAtNewest, keepsUnread, noteUnreadNotShown, readsHiddenNow } from './messageListRefs';
+import { noop } from './messageListHelpers';
 import type { CometChatUIEvent } from '../../context/CometChatEvents.types';
 import {
   isSending,
@@ -110,26 +116,6 @@ export function belongsToList(ctx: OfflineListContext, message: CometChat.BaseMe
   }
 }
 
-/**
- * Whether the list's configured types and categories show `message`: the
- * acceptance a page load applies. A consumer's builder decides when given
- * (its own types/categories), else the list's. Unlike a page load it does not
- * drop deleted rows: a swept delete updates the row in place (the live delete
- * path), and the server's edit/delete action rows (category action, type
- * message) are not a type any list shows.
- */
-function matchesConfiguredFilter(ctx: OfflineListContext, message: CometChat.BaseMessage): boolean {
-  const b = ctx.builder as unknown as
-    | { types?: string[]; type?: string; categories?: string[]; category?: string }
-    | undefined;
-  const types = b ? (b.types ?? (b.type && [b.type])) : ctx.messageTypes;
-  const categories = b ? (b.categories ?? (b.category && [b.category])) : ctx.messageCategories;
-  return (
-    (!types || !types.length || types.includes(message.getType())) &&
-    (!categories || !categories.length || categories.includes(message.getCategory()))
-  );
-}
-
 /** Apply receipts that arrived before their message's ack (BEH-SEND-32). */
 function applyHeldReceipts(
   ctx: OfflineListContext,
@@ -177,6 +163,8 @@ export interface OfflineAroundResult {
   error?: unknown;
   /** That error was "not connected". */
   notConnected?: boolean;
+  /** The target, when read around it; in `rows` only if the list shows it. */
+  anchor?: CometChat.BaseMessage;
 }
 
 /**
@@ -365,14 +353,19 @@ export async function fetchAroundOffline(
   manager.resetPreviousRequest(messageId);
   const before = await readPageOffline(ctx, manager, 'previous', gen);
   if (before.stale) return { rows: [], hasMoreNewer: false, stale: true };
-  if (belongsToList(ctx, target))
+  // A target the list filters out isn't shown; the newer page still follows it.
+  const shown = manager.acceptsMessage(target);
+  if (shown && belongsToList(ctx, target))
     ctx.dispatch({ type: 'OFFLINE_UPSERT', messages: [target] });
   const anchor =
     Math.max(newestServerId(rowsOf(before)), serverIdOf(target)) || messageId;
   manager.initNextRequest(anchor);
   const after = await readPageOffline(ctx, manager, 'next', gen);
   if (after.stale) return { rows: [], hasMoreNewer: false, stale: true };
-  const rows = upsertSorted(rowsOf(before), [target, ...rowsOf(after)]).rows;
+  const rows = upsertSorted(rowsOf(before), [
+    ...(shown ? [target] : []),
+    ...rowsOf(after),
+  ]).rows;
   const hasMoreNewer = after.moreOnServer !== false;
   ctx.dispatch({ type: 'SET_HAS_REACHED_LATEST', hasReachedLatest: !hasMoreNewer });
   ctx.dispatch({ type: 'SET_SCROLL_TO_MESSAGE', messageId, highlight });
@@ -385,6 +378,7 @@ export async function fetchAroundOffline(
     rows,
     hasMoreNewer,
     stale: false,
+    anchor: target,
     ...(error !== undefined && { error, notConnected }),
   };
 }
@@ -505,7 +499,8 @@ export function recoverEmptyChat(
   if (!initialize) return;
   ctx.refs.generationRef.current += 1;
   ctx.refs.managerRef.current = ctx.makeManager();
-  initialize();
+  // The list wasn't reset: a Mark as unread made before it failed still stands.
+  initialize(state.markedUnreadByUser);
 }
 
 /** "Jump to latest": show the newest window a sweep read, at the bottom. */
@@ -563,8 +558,8 @@ export function applyMessageSync(
   hideGroupActionMessages: boolean
 ): void {
   if (event.gen !== OfflineHub.getInstance().gen) return;
-  const forThisChat = event.messages.filter(m => {
-    if (!belongsToList(ctx, m)) return false;
+  const sweptForChat = event.messages.filter(m => belongsToList(ctx, m));
+  const forThisChat = sweptForChat.filter(m => {
     if (hideGroupActionMessages && (m.getCategory() as string) === CometChat.CATEGORY_ACTION) {
       return false;
     }
@@ -572,47 +567,72 @@ export function applyMessageSync(
   });
   offlineStateOf(ctx.refs).held.clear();
   const state = ctx.refs.stateRef.current;
+  // A hidden message swept in unread: reaching the bottom reads it, unless
+  // the read below goes out now.
+  const uid = ctx.loggedInUser.getUid();
+  for (const m of sweptForChat) {
+    if (!forThisChat.includes(m) && isUnreadFrom(m, uid)) noteUnreadNotShown(ctx.refs, m);
+  }
+  // The read covers every swept message of the chat, shown or not, so hidden
+  // ones don't keep it unread (edit and delete records aside).
   if (forThisChat.length > 0) {
     ctx.dispatch({
       type: 'OFFLINE_UPSERT',
       messages: forThisChat,
       ...(!state.hasReachedLatest && { updateOnly: true }),
     });
-    sendCumulativeRead(ctx, forThisChat);
+    sendCumulativeRead(ctx, sweptForChat);
   } else {
     recoverEmptyChat(ctx);
+    // Only hidden messages were swept: read them if the chat is on screen.
+    if (readsHiddenNow(ctx.refs)) sendCumulativeRead(ctx, sweptForChat);
   }
   if (event.outcome === 'PARTIAL') void refreshNewestWindow(ctx);
+}
+
+/** The server's record of an edit or delete (action, type `message`): never receipted. */
+function isEditOrDeleteRecord(message: CometChat.BaseMessage): boolean {
+  return (
+    (message.getCategory() as string) === CometChat.CATEGORY_ACTION &&
+    message.getType() === 'message'
+  );
+}
+
+/** A sent message from someone other than `uid`, not read yet, that a receipt can cover. */
+function isUnreadFrom(m: CometChat.BaseMessage, uid: string): boolean {
+  const senderUid = (m.getSender() as CometChat.User | undefined)?.getUid();
+  return (
+    serverIdOf(m) !== 0 &&
+    !!senderUid &&
+    senderUid !== uid &&
+    !m.getReadAt() &&
+    !isEditOrDeleteRecord(m)
+  );
 }
 
 /**
  * One read receipt for the newest swept message from someone else, when the
  * user is looking at the bottom of the chat (swept messages are never receipted
- * one by one, UIK-SYNC-02).
+ * one by one, UIK-SYNC-02). Records of edits and deletes are skipped.
  */
 function sendCumulativeRead(ctx: OfflineListContext, swept: CometChat.BaseMessage[]): void {
   const state = ctx.refs.stateRef.current;
-  if (
-    ctx.parentMessageId ||
-    !state.isAtBottom ||
-    !state.hasReachedLatest ||
-    state.markedUnreadByUser
-  ) {
-    return;
-  }
+  if (ctx.parentMessageId || !isAtNewest(state) || keepsUnread(ctx.refs)) return;
   const uid = ctx.loggedInUser.getUid();
   let newest: CometChat.BaseMessage | undefined;
   for (const m of swept) {
-    const senderUid = (m.getSender() as CometChat.User | undefined)?.getUid();
-    if (serverIdOf(m) === 0 || !senderUid || senderUid === uid || m.getReadAt()) continue;
+    if (!isUnreadFrom(m, uid)) continue;
     if (!newest || serverIdOf(m) > serverIdOf(newest)) newest = m;
   }
   if (!newest) return;
   const manager = ctx.refs.managerRef.current;
   if (!manager) return;
-  manager.markAsRead(newest).catch(() => {
-    rememberOfflineRead(ctx);
-  });
+  const readUpTo = newest;
+  // The flush reads up to this message, shown or not, and not to rows that
+  // landed while this receipt was on its way.
+  manager.markAsRead(readUpTo).catch(holdReadIfItFails(ctx, readUpTo));
+  // Read up to the newest: nothing hidden is left unread.
+  if (ctx.refs.unreadNotShownRef) ctx.refs.unreadNotShownRef.current = null;
   ctx.publish({ type: 'ui:message/read', message: newest });
 }
 
@@ -648,36 +668,51 @@ export function failStrandedSends(ctx: OfflineListContext): void {
 }
 
 /**
- * Remember that this chat's read could not reach the server (sent after the next
- * sync), and how far it was read.
+ * How far a read of the whole chat covers: the newest of the rows it read that
+ * the server knows about (a row still waiting for its ack has no server id), or a
+ * newer message it also covered (`alsoRead`: a message the list doesn't show, or
+ * the newest message of the conversation it opened on).
  *
- * The mark is the newest message the list is showing. The flush marks read up to
- * it, so a message that arrives during the outage is still unread afterwards —
- * clearing the whole conversation swallowed it silently (Aanshi N1 on #2460).
+ * Take it before the read is sent. A row that lands while the read is on its way
+ * wasn't read, so a retry of that read must not cover it.
  */
-export function rememberOfflineRead(ctx: OfflineListContext): void {
-  if (ctx.parentMessageId) return;
-  const hub = OfflineHub.getInstance();
-  const upTo = newestShownMessage(ctx);
-  if (ctx.user)
-    hub.rememberReadWhileOffline(ctx.user.getUid(), CometChat.RECEIVER_TYPE.USER, upTo);
-  else if (ctx.group)
-    hub.rememberReadWhileOffline(ctx.group.getGuid(), CometChat.RECEIVER_TYPE.GROUP, upTo);
+export function offlineReadMark(
+  rows: readonly CometChat.BaseMessage[],
+  ...alsoRead: (CometChat.BaseMessage | null | undefined)[]
+): CometChat.BaseMessage | undefined {
+  let upTo: CometChat.BaseMessage | undefined;
+  for (const message of [...rows, ...alsoRead]) {
+    if (message && serverIdOf(message) > serverIdOf(upTo)) upTo = message;
+  }
+  return upTo;
 }
 
 /**
- * The newest message on screen that the server knows about — the furthest point
- * a read can honestly claim. A row still waiting for its ack has no server id,
- * so it cannot be the mark.
+ * The catch handler for a read sent now: if it fails, this chat's read is held
+ * and sent after the next sync, up to `upTo` (the mark from
+ * {@link offlineReadMark}, or the message a receipt for one message covered).
+ *
+ * The flush marks read up to it, so a message that arrives during the outage is
+ * still unread afterwards — clearing the whole conversation swallowed it silently
+ * (Aanshi N1 on #2460).
+ *
+ * Call it when the read is sent, not when it fails: by then the list may show
+ * another chat, and the read must be held for the one it was sent in. A failure
+ * after a logout, or after the user marked the chat unread, holds nothing.
  */
-function newestShownMessage(ctx: OfflineListContext): CometChat.BaseMessage | undefined {
-  const shown = ctx.refs.stateRef.current.messages;
-  let newest: CometChat.BaseMessage | undefined;
-  for (const message of shown) {
-    if (serverIdOf(message) === 0) continue;
-    if (!newest || serverIdOf(message) > serverIdOf(newest)) newest = message;
-  }
-  return newest;
+export function holdReadIfItFails(
+  ctx: OfflineListContext,
+  upTo: CometChat.BaseMessage | undefined
+): () => void {
+  if (ctx.parentMessageId) return noop;
+  const id = ctx.user ? ctx.user.getUid() : ctx.group?.getGuid();
+  const type = ctx.user ? CometChat.RECEIVER_TYPE.USER : CometChat.RECEIVER_TYPE.GROUP;
+  if (!id) return noop;
+  const hub = OfflineHub.getInstance();
+  const sentAt = hub.readSentAt(id, type);
+  return () => {
+    hub.rememberReadWhileOffline(id, type, upTo, sentAt);
+  };
 }
 
 /**

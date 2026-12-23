@@ -18,6 +18,8 @@ export interface UseMessageListViewScrollOptions {
     scrollToMessageHighlight?: boolean;
     newMessageCount: number;
     markedUnreadByUser: boolean;
+    /** Whether the newest messages are loaded. */
+    hasReachedLatest?: boolean;
     /** Offline support: a jump read is still filling the window around this message. */
     offlineScrollAnchor?: number | null;
     /** Offline support: the "Connect to load" footers and whether scrolling retries them. */
@@ -60,6 +62,13 @@ export function canLoadOnScroll(
 
 /** The least time between two loads a scroll gesture at a "Connect to load" footer starts. */
 export const RETRY_ON_SCROLL_GAP_MS = 1_000;
+
+/** The first drawn row with a server id above `messageId` (rows are oldest first). */
+function firstRowAfter(container: HTMLElement, messageId: number): Element | undefined {
+  return Array.from(container.querySelectorAll('[data-message-id]')).find(
+    row => Number(row.getAttribute('data-message-id')) > Math.max(messageId, 0)
+  );
+}
 
 /** Which way a scroll gesture points, when the event says (wheel, keys). */
 function scrollDirectionOf(event: Event): 'up' | 'down' | undefined {
@@ -334,6 +343,32 @@ export function useMessageListViewScroll(
     };
   }, [hasMessages, scrollContainerRef]);
 
+  // The newer pages have just run out. A user already at the bottom is now at
+  // the newest messages, but the observer above reports only changes: look once.
+  const hasReachedLatest = state.hasReachedLatest === true;
+  const wasAtLatestRef = useRef(hasReachedLatest);
+  useEffect(() => {
+    const justReached = hasReachedLatest && !wasAtLatestRef.current;
+    wasAtLatestRef.current = hasReachedLatest;
+    const rootElement = scrollContainerRef.current;
+    const targetElement = bottomSentinelRef.current;
+    if (!justReached || !rootElement || !targetElement) return;
+
+    const observer = new IntersectionObserver(
+      entries => {
+        observer.disconnect();
+        if (entries[0]?.isIntersecting && !markedUnreadByUserRef.current) {
+          markConversationAsReadIfUnreadRef.current();
+        }
+      },
+      { root: rootElement, threshold: 0.1 }
+    );
+    observer.observe(targetElement);
+    return () => {
+      observer.disconnect();
+    };
+  }, [hasReachedLatest, scrollContainerRef]);
+
   // --- Offline: a "Connect to load" footer loads on scroll once online ---
   // The user scrolled to the end offline and the read stopped there; the
   // sentinel at that end is still in view, so its observer will not fire
@@ -516,6 +551,18 @@ export function useMessageListViewScroll(
             el.removeEventListener('animationend', handleAnimationEnd);
           };
           el.addEventListener('animationend', handleAnimationEnd);
+        }
+      } else {
+        // The target isn't drawn (hidden or filtered out, e.g. the read point):
+        // go to the next drawn row, unhighlighted, or else to the bottom.
+        const next = firstRowAfter(container, targetId);
+        if (next) {
+          pinToMessageIdRef.current = Number(next.getAttribute('data-message-id'));
+          next.scrollIntoView({ block: 'center', behavior: 'auto' });
+        } else {
+          pinToMessageIdRef.current = null;
+          container.scrollTop = container.scrollHeight;
+          shouldPinToBottomRef.current = true;
         }
       }
       scrollToMessage(0);

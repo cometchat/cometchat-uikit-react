@@ -344,20 +344,20 @@ export function messageListReducer(
         }
       }
 
+      // The user's own messages and actions are never new to them.
+      const isNewFromOther = !action.fromLoggedInUser && !action.ownAction;
+
       // When not at latest, only increment count — don't append out-of-order messages.
       if (!state.hasReachedLatest) {
         return {
           ...state,
-          newMessageCount: action.fromLoggedInUser
-            ? state.newMessageCount
-            : state.newMessageCount + 1,
+          newMessageCount: isNewFromOther ? state.newMessageCount + 1 : state.newMessageCount,
         };
       }
 
       const messages = [...state.messages, action.message];
       const shouldResetCount =
         !state.markedUnreadByUser && (state.isAtBottom || action.fromLoggedInUser);
-      const isNewFromOther = !action.fromLoggedInUser;
       return {
         ...state,
         messages,
@@ -703,7 +703,7 @@ function offlineMessageReceived(
     const result = upsertSorted(state.messages, [action.message]);
     return result.changed ? { ...state, messages: result.rows } : state;
   }
-  const isNewFromOther = !action.fromLoggedInUser && !swept;
+  const isNewFromOther = !action.fromLoggedInUser && !action.ownAction && !swept;
   if (!state.hasReachedLatest) {
     return {
       ...state,

@@ -67,6 +67,7 @@ function harness(initial: Partial<CometChatMessageListState> = {}) {
     initNextRequest: vi.fn(),
     getMessageDetailsTwoPhase: vi.fn().mockResolvedValue(null),
     getPageLimit: () => 30,
+    acceptsMessage: () => true,
     markAsRead: vi.fn().mockResolvedValue(undefined),
     markAsDelivered: vi.fn().mockResolvedValue(undefined),
     markConversationAsRead: vi.fn().mockResolvedValue(undefined),
@@ -244,6 +245,33 @@ describe('start from unread / jump with offline on (issue 2)', () => {
     expect(h.state.offlineScrollAnchor).toBeNull();
     expect(h.state.hasReachedLatest).toBe(false);
     expect(h.actions.findIndex(a => a.type === 'OFFLINE_AROUND_START')).toBe(0);
+  });
+
+  it("a target the list's filter leaves out is not a row; the newer page still reads from it", async () => {
+    const h = harness({ fetchState: 'loading' });
+    h.manager.acceptsMessage = () => false;
+    h.manager.fetchPreviousTwoPhase.mockImplementation(handlers => {
+      handlers.onCached(range(10, 39));
+      handlers.onServer(range(10, 39));
+      return Promise.resolve();
+    });
+    h.manager.fetchNextTwoPhase.mockImplementation(handlers => {
+      handlers.onCached(range(41, 70));
+      handlers.onServer(range(41, 70));
+      return Promise.resolve();
+    });
+    const target = fromPeer(40);
+    h.manager.getMessageDetailsTwoPhase.mockResolvedValue(target);
+    const manager = h.manager as unknown as CometChatMessageListManager;
+    const result = await fetchAroundOffline(h.ctx, manager, 40, 0, false);
+    const shown = [...range(10, 39), ...range(41, 70)].map(serverIdOf);
+    expect(result.rows.map(serverIdOf)).toEqual(shown);
+    expect(h.state.messages.map(serverIdOf)).toEqual(shown);
+    // The window still covers the target, and the newer page continues from it.
+    expect(result.anchor).toBe(target);
+    expect(h.manager.initNextRequest).toHaveBeenCalledWith(40);
+    // The view goes to the first message drawn after it.
+    expect(h.state.scrollToMessageId).toBe(40);
   });
 
   it('reducer: OFFLINE_AROUND_START sets the anchor; SET_SCROLL_TO_MESSAGE(0) keeps it; RESET drops it', () => {

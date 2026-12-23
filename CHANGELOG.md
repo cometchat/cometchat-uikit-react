@@ -1,3 +1,26 @@
+# v7.5.1
+
+## New
+- None
+
+## Enhancements
+- Updated `hideGroupActionMessages` on `CometChatMessageList` to leave group notices out of the pages it loads, as well as out of what it draws. Up to 7.5.0 the notices were fetched and then hidden, so a chat whose newest messages were mostly notices could show only a few rows and never load older ones. A `messagesRequestBuilder` keeps its own filters; any notices it fetches are hidden when drawn. Turning it on or off reloads an open chat.
+- Updated `CometChatMessageList` to mark a group notice, such as a member joining, as read when it arrives while the user is at the newest messages, unless they've marked the chat unread. This includes notices that `hideGroupActionMessages` hides. `onMessageRead` is now called for them, as for other messages.
+
+## Fixes
+- Fixed messages that a message list leaves out (through `messageTypes`, `messageCategories`, the types and categories of a `messagesRequestBuilder`, or `hideGroupActionMessages`) being treated as new when they arrive. Up to 7.5.0, such a message could be drawn until the chat was reopened, be counted on the new-messages button and play the incoming sound; a hidden group notice was only counted. It is now left out when it arrives, as it is on reload, and still marked as read.
+- Fixed a chat staying unread when its only unread messages are ones the list leaves out. Opening the chat marks it read, and so does reaching the bottom when such a message arrived while the user was scrolled up.
+- Fixed the "New messages" line going missing when the last read message is one the list leaves out. It now sits above the first unread message the list shows.
+- Fixed the "New messages" line sitting above the user's own messages. It now sits above the first unread message from someone else.
+- Fixed a jump to a message the list leaves out, from search for example. Up to 7.5.0 the list drew that message anyway, or, for a hidden group notice, didn't scroll. It now opens at the next message the list shows, centred, or at the bottom if there's none.
+- Fixed a jump to a message that isn't loaded yet, from a quoted reply for example, undoing the user's Mark as unread.
+- Fixed the user's own group and call actions on this device, such as removing a member or starting a call, counting as new messages while they were scrolled up.
+- Fixed a `messagesRequestBuilder` without `setUID` or `setGUID` loading no messages, or messages from other chats, depending on its filters. The list now sets its own user or group, as v6 did, on a copy; the builder you pass is never changed. A builder set to a different chat now loads the list's own chat.
+- Fixed a `messagesRequestBuilder` with a limit under 30 treating a full page of newer messages as the newest, after a jump or a reconnect. Up to 7.5.0 the list then skipped the messages in between until the chat was reopened.
+- Fixed, with offline support on, a chat staying unread when the messages caught up after reconnecting were all ones the list leaves out.
+- Fixed, with offline support on, a message staying unread when its read receipt failed to send as it arrived. The receipt is now sent again after the next sync.
+- Fixed, with offline support on, a failed read being sent again later, even if the user had marked the chat unread since, or had logged out before it failed.
+
 # v7.5.0
 
 ## New

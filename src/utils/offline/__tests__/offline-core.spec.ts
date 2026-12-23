@@ -543,6 +543,101 @@ describe('OfflineHub (§3.5)', () => {
     expect(read).toEqual([]);
     expect(hub.readStillUnsent('peer', 'user')).toBe(true);
   });
+
+  it('a read held before the user marked the chat unread is not sent after the sync', () => {
+    const hub = OfflineHub.getInstance();
+    hub.start();
+    hub.rememberReadWhileOffline('peer', 'user', row(42, 4200) as unknown as CometChat.BaseMessage);
+    hub.rememberReadWhileOffline('other', 'user', row(7, 700) as unknown as CometChat.BaseMessage);
+    hub.markedUnread('peer', 'user', hub.loginSession);
+    expect(hub.readStillUnsent('peer', 'user')).toBe(false);
+    fake.fire('sync', 'onMessageSyncCompleted', [], 'CAUGHT_UP');
+    // Only the other chat's read goes out.
+    expect(fake.callsTo('markAsRead')).toEqual([[7]]);
+  });
+
+  it('a read that fails after the user marked the chat unread is not held; one sent after it is', () => {
+    const hub = OfflineHub.getInstance();
+    hub.start();
+    const before = hub.readSentAt('peer', 'user');
+    hub.markedUnread('Peer', 'user', hub.loginSession);
+    hub.rememberReadWhileOffline('peer', 'user', row(42, 4200) as unknown as CometChat.BaseMessage, before);
+    expect(hub.readStillUnsent('peer', 'user')).toBe(false);
+    const after = hub.readSentAt('peer', 'user');
+    hub.rememberReadWhileOffline('peer', 'user', row(43, 4300) as unknown as CometChat.BaseMessage, after);
+    expect(hub.readMarkFor('peer', 'user')?.getId()).toBe(43);
+  });
+
+  it('a read that fails after a logout is not held into the next session', () => {
+    const hub = OfflineHub.getInstance();
+    hub.start();
+    const sentAt = hub.readSentAt('peer', 'user');
+    fake.fire('login', 'logoutSuccess');
+    fake.fire('login', 'loginSuccess', new CometChat.User({ uid: 'next', name: 'next' }));
+    hub.rememberReadWhileOffline('peer', 'user', row(42, 4200) as unknown as CometChat.BaseMessage, sentAt);
+    expect(hub.readStillUnsent('peer', 'user')).toBe(false);
+  });
+
+  it('a Mark as unread answered after a logout leaves the held read of the next session alone', () => {
+    const hub = OfflineHub.getInstance();
+    hub.start();
+    const markSentIn = hub.loginSession;
+    fake.fire('login', 'logoutSuccess');
+    fake.fire('login', 'loginSuccess', new CometChat.User({ uid: 'next', name: 'next' }));
+    hub.rememberReadWhileOffline('peer', 'user', row(42, 4200) as unknown as CometChat.BaseMessage);
+    hub.markedUnread('peer', 'user', markSentIn);
+    expect(hub.readMarkFor('peer', 'user')?.getId()).toBe(42);
+    // A read sent later in this session is still held if it fails.
+    const sentAt = hub.readSentAt('peer', 'user');
+    hub.rememberReadWhileOffline('peer', 'user', row(43, 4300) as unknown as CometChat.BaseMessage, sentAt);
+    expect(hub.readMarkFor('peer', 'user')?.getId()).toBe(43);
+  });
+
+  it('a Mark as unread answered after a cache reset still drops the held read', () => {
+    const hub = OfflineHub.getInstance();
+    hub.start();
+    hub.rememberReadWhileOffline('peer', 'user', row(42, 4200) as unknown as CometChat.BaseMessage);
+    hub.rememberReadWhileOffline('other', 'user', row(7, 700) as unknown as CometChat.BaseMessage);
+    const markSentIn = hub.loginSession;
+    fake.fire('cacheReset', 'onOfflineCacheReset', 'CORRUPTED', 0);
+    // The same user is still signed in: the mark counts.
+    hub.markedUnread('peer', 'user', markSentIn);
+    expect(hub.readStillUnsent('peer', 'user')).toBe(false);
+    fake.fire('sync', 'onMessageSyncCompleted', [], 'CAUGHT_UP');
+    // Only the other chat's read goes out.
+    expect(fake.callsTo('markAsRead')).toEqual([[7]]);
+  });
+
+  it('a flushed read on its way when the user marks the chat unread neither clears the badge nor comes back', async () => {
+    const hub = OfflineHub.getInstance();
+    hub.start();
+    const read: unknown[] = [];
+    hub.conversationRead.subscribe(event => read.push(event));
+    const markConversationAsRead = (CometChat as unknown as Record<string, unknown>)
+      .markConversationAsRead as {
+      mockImplementationOnce: (fn: () => Promise<unknown>) => void;
+    };
+    for (const outcome of ['lands', 'fails'] as const) {
+      let settle: (ok: boolean) => void = () => undefined;
+      markConversationAsRead.mockImplementationOnce(
+        () =>
+          new Promise((resolve, reject) => {
+            settle = ok => {
+              if (ok) resolve('ok');
+              else reject(new Error('offline'));
+            };
+          })
+      );
+      hub.rememberReadWhileOffline('peer', 'user');
+      fake.fire('sync', 'onMessageSyncCompleted', [], 'CAUGHT_UP');
+      hub.markedUnread('peer', 'user', hub.loginSession);
+      settle(outcome === 'lands');
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(read).toEqual([]);
+      expect(hub.readStillUnsent('peer', 'user')).toBe(false);
+    }
+  });
 });
 
 describe('send state machine (§3.4)', () => {

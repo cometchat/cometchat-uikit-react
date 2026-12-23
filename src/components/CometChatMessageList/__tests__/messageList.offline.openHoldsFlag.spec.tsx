@@ -133,6 +133,8 @@ describe('offline ON: the open holds the fetching flags while its read is in fli
         resetPreviousRequest: vi.fn(),
         initNextRequest: vi.fn(),
         getPageLimit: () => 30,
+        startsAtNewest: () => true,
+        acceptsMessage: () => true,
         markAsDelivered: vi.fn().mockResolvedValue(undefined),
         markConversationAsRead: vi.fn().mockResolvedValue(undefined),
       }) as never;
@@ -186,5 +188,91 @@ describe('offline ON: the open holds the fetching flags while its read is in fli
       expect(r.refs.isFetchingPrevRef.current).toBe(false);
     });
     expect(r.refs.isFetchingNextRef.current).toBe(false);
+  });
+});
+
+describe('offline ON: a read on open that cannot reach the server', () => {
+  let fake: OfflineSdkFake;
+
+  beforeEach(() => {
+    OfflineHub.resetForTests();
+    fake = installOfflineSdk({ enabled: true });
+    managers.length = 0;
+  });
+
+  afterEach(() => {
+    fake.restore();
+    OfflineHub.resetForTests();
+  });
+
+  it("is held up to the conversation's newest message, past the shown rows", async () => {
+    const remember = vi.spyOn(OfflineHub.getInstance(), 'rememberReadWhileOffline');
+    // The chat's newest message (a notice, say) is one the list doesn't show.
+    const newest = fromPeer(120);
+    makeManager = () =>
+      ({
+        getConversationTwoPhase: vi.fn().mockResolvedValue({
+          getLastReadMessageId: () => '50',
+          getUnreadMessageCount: () => 2,
+          getLastMessage: () => newest,
+        }),
+        fetchPreviousTwoPhase: vi.fn().mockImplementation((h: Handlers) => {
+          h.onCached(range(61, 90));
+          h.onServer(range(61, 90));
+          return Promise.resolve();
+        }),
+        resetPreviousRequest: vi.fn(),
+        initNextRequest: vi.fn(),
+        getPageLimit: () => 30,
+        startsAtNewest: () => true,
+        acceptsMessage: () => true,
+        markAsDelivered: vi.fn().mockResolvedValue(undefined),
+        markConversationAsRead: vi.fn().mockRejectedValue(new Error('offline')),
+      }) as never;
+
+    run();
+
+    await waitFor(() => {
+      expect(remember).toHaveBeenCalledTimes(1);
+    });
+    expect(remember.mock.calls[0]?.[2]).toBe(newest);
+  });
+
+  it('is held for the chat up to its newest message, and a logout drops it', async () => {
+    const hub = OfflineHub.getInstance();
+    hub.start();
+    const newest = fromPeer(120);
+    makeManager = () =>
+      ({
+        getConversationTwoPhase: vi.fn().mockResolvedValue({
+          getLastReadMessageId: () => '50',
+          getUnreadMessageCount: () => 2,
+          getLastMessage: () => newest,
+        }),
+        fetchPreviousTwoPhase: vi.fn().mockImplementation((h: Handlers) => {
+          h.onCached(range(61, 90));
+          h.onServer(range(61, 90));
+          return Promise.resolve();
+        }),
+        resetPreviousRequest: vi.fn(),
+        initNextRequest: vi.fn(),
+        getPageLimit: () => 30,
+        startsAtNewest: () => true,
+        acceptsMessage: () => true,
+        markAsDelivered: vi.fn().mockResolvedValue(undefined),
+        markConversationAsRead: vi.fn().mockRejectedValue(new Error('offline')),
+      }) as never;
+
+    run();
+
+    // Held for the chat, up to its newest message.
+    await waitFor(() => {
+      expect(hub.readMarkFor('peer', 'user')?.getId()).toBe(120);
+    });
+    // A logout drops it: the next user's sync doesn't send it.
+    fake.fire('login', 'logoutSuccess');
+    expect(hub.readStillUnsent('peer', 'user')).toBe(false);
+    fake.fire('sync', 'onMessageSyncCompleted', [], 'CAUGHT_UP');
+    expect(fake.callsTo('markAsRead')).toEqual([]);
   });
 });

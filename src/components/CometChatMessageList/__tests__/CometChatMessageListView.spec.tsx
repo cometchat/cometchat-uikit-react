@@ -100,7 +100,12 @@ import {
   CometChatMessageListAlignment,
 } from '../CometChatMessageList.types';
 import { LocaleProvider } from '../../../context/locale/LocaleProvider';
-import { buildUser, buildGroup, buildTextMessage } from '../../../testing/mock-builders';
+import {
+  buildUser,
+  buildGroup,
+  buildTextMessage,
+  buildActionMessage,
+} from '../../../testing/mock-builders';
 import { CometChatUIKit } from '../../../CometChatUIKit/CometChatUIKit';
 import {
   installOfflineSdk,
@@ -894,5 +899,182 @@ describe('CometChatMessageListView — row keys when offline support turns off m
     } finally {
       fake.restore();
     }
+  });
+});
+
+// ===========================================================================
+// Unread separator and jump target when the read point is not shown
+// ===========================================================================
+
+describe('CometChatMessageListView — a read point or jump target the list does not show', () => {
+  /** Rows and separators in document order: a row's id, 'banner' or 'date'. */
+  function drawnOrder(container: HTMLElement): string[] {
+    return Array.from(
+      container.querySelectorAll(
+        '[data-testid="mock-bubble"], .cometchat-message-list__new-message-divider, .cometchat-message-list__date-separator'
+      )
+    ).map(el =>
+      el.className.includes('new-message-divider')
+        ? 'banner'
+        : el.className.includes('date-separator')
+          ? 'date'
+          : (el.getAttribute('data-message-id') ?? '?')
+    );
+  }
+
+  function hidingActions(ctx: CometChatUseMessageListReturn): CometChatUseMessageListReturn {
+    return { ...ctx, options: { ...ctx.options, hideGroupActionMessages: true } };
+  }
+
+  it('hideGroupActionMessages: the banner sits above the first shown message after a hidden read point', () => {
+    const msgs = [
+      buildTextMessage({ id: 10 }),
+      buildActionMessage({ id: 20 }),
+      buildTextMessage({ id: 30 }),
+    ] as never[];
+    const { container } = renderView(
+      hidingActions(
+        buildMockCtx({
+          messages: msgs,
+          fetchState: 'loaded',
+          showUnreadBanner: true,
+          lastReadMessageId: 20,
+        })
+      ),
+      { hideDateSeparator: true }
+    );
+    expect(drawnOrder(container)).toEqual(['10', 'banner', '30']);
+  });
+
+  it('a read point that is not loaded (a type the list leaves out): the banner sits above the next message', () => {
+    const msgs = [buildTextMessage({ id: 10 }), buildTextMessage({ id: 30 })] as never[];
+    const { container } = renderView(
+      buildMockCtx({
+        messages: msgs,
+        fetchState: 'loaded',
+        showUnreadBanner: true,
+        lastReadMessageId: 20,
+      }),
+      { hideDateSeparator: true }
+    );
+    expect(drawnOrder(container)).toEqual(['10', 'banner', '30']);
+  });
+
+  it("the banner sits above the first unread message from someone else, past the user's own", () => {
+    const me = buildUser({ uid: 'me' });
+    const peer = buildUser({ uid: 'peer' });
+    const msgs = [
+      buildTextMessage({ id: 10, sender: peer as never }),
+      buildTextMessage({ id: 11, sender: me as never }),
+      buildTextMessage({ id: 12, sender: me as never }),
+      buildTextMessage({ id: 13, sender: peer as never }),
+      buildTextMessage({ id: 14, sender: peer as never }),
+    ] as never[];
+    const { container } = renderView(
+      buildMockCtx({
+        messages: msgs,
+        fetchState: 'loaded',
+        showUnreadBanner: true,
+        lastReadMessageId: 10,
+      }),
+      { hideDateSeparator: true }
+    );
+    expect(drawnOrder(container)).toEqual(['10', '11', '12', 'banner', '13', '14']);
+  });
+
+  it('no banner when nothing shown follows the read point', () => {
+    const msgs = [buildTextMessage({ id: 10 }), buildActionMessage({ id: 20 })] as never[];
+    const { container } = renderView(
+      hidingActions(
+        buildMockCtx({
+          messages: msgs,
+          fetchState: 'loaded',
+          showUnreadBanner: true,
+          lastReadMessageId: 20,
+        })
+      )
+    );
+    expect(drawnOrder(container)).not.toContain('banner');
+  });
+
+  it('a message still sending after the read point is not an unread message', () => {
+    const msgs = [buildTextMessage({ id: 10 }), buildTextMessage({ id: 0 })] as never[];
+    const { container } = renderView(
+      buildMockCtx({
+        messages: msgs,
+        fetchState: 'loaded',
+        showUnreadBanner: true,
+        lastReadMessageId: 10,
+      })
+    );
+    expect(drawnOrder(container)).not.toContain('banner');
+  });
+
+  it('the banner comes before the date separator of the first unread message', () => {
+    const msgs = [
+      buildTextMessage({ id: 10, sentAt: 1_700_000_000 }),
+      buildTextMessage({ id: 30, sentAt: 1_700_200_000 }),
+    ] as never[];
+    const { container } = renderView(
+      buildMockCtx({
+        messages: msgs,
+        fetchState: 'loaded',
+        showUnreadBanner: true,
+        lastReadMessageId: 10,
+      })
+    );
+    expect(drawnOrder(container)).toEqual(['date', '10', 'banner', 'date', '30']);
+  });
+
+  it('a hidden jump target scrolls to the first message drawn after it, with no highlight', async () => {
+    const scrolled: (string | null)[] = [];
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
+      scrolled.push(this.getAttribute('data-message-id'));
+    });
+    const msgs = [
+      buildTextMessage({ id: 10 }),
+      buildActionMessage({ id: 20 }),
+      buildTextMessage({ id: 30 }),
+    ] as never[];
+    const ctx = hidingActions(
+      buildMockCtx({
+        messages: msgs,
+        fetchState: 'loaded',
+        scrollToMessageId: 20,
+        scrollToMessageHighlight: true,
+      })
+    );
+    const { container } = renderView(ctx);
+
+    await waitFor(() => {
+      expect(ctx.scrollToMessage).toHaveBeenCalledWith(0);
+    });
+    expect(scrolled).toEqual(['30']);
+    expect(container.querySelector('.cometchat-message-list__bubble-highlight')).toBeNull();
+  });
+
+  it('a target with nothing drawn after it scrolls to the bottom', async () => {
+    const scrollIntoViewSpy = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoViewSpy;
+    const msgs = [buildTextMessage({ id: 10 }), buildActionMessage({ id: 20 })] as never[];
+    const ctx = hidingActions(
+      buildMockCtx({ messages: msgs, fetchState: 'loaded', scrollToMessageId: 20 })
+    );
+    const { container } = renderView(ctx);
+    const scroller = container.querySelector('.cometchat-message-list__scroll-container');
+    if (!(scroller instanceof HTMLElement)) throw new Error('no scroll container');
+    const scrollTops: number[] = [];
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 640 });
+    Object.defineProperty(scroller, 'scrollTop', {
+      configurable: true,
+      get: () => scrollTops.at(-1) ?? 0,
+      set: (value: number) => scrollTops.push(value),
+    });
+
+    await waitFor(() => {
+      expect(ctx.scrollToMessage).toHaveBeenCalledWith(0);
+    });
+    expect(scrollIntoViewSpy).not.toHaveBeenCalled();
+    expect(scrollTops).toContain(640);
   });
 });

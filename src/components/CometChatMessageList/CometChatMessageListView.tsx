@@ -14,7 +14,7 @@ import { CometChatToast } from '../base/CometChatToast/CometChatToast';
 import { useLocale } from '../../context/locale/LocaleContext';
 import { canLoadOnScroll, useMessageListViewScroll } from './useMessageListViewScroll';
 import { useMessageListViewDialogs } from './useMessageListViewDialogs';
-import { isDifferentDay } from './CometChatMessageList.utils';
+import { indexOfFirstUnread, isDifferentDay } from './CometChatMessageList.utils';
 import { computeBatchPosition } from '../../utils/CometChatBatchUtils';
 import type { CometChatMessageListAlignment } from './CometChatMessageList.types';
 import { useOverlayContainer } from '../../context/OverlayContainerContext';
@@ -207,11 +207,33 @@ export const CometChatMessageListView: React.FC<CometChatMessageListViewProps> =
     const messages = listOptions.hideGroupActionMessages
       ? allMessages.filter(m => (m.getCategory() as string) !== CometChat.CATEGORY_ACTION)
       : allMessages;
+    // The separator goes above the first shown message from someone else after
+    // the read point, past the user's own; the read message may be hidden.
+    const firstUnreadIndex =
+      state.showUnreadBanner && state.lastReadMessageId !== null
+        ? indexOfFirstUnread(messages, state.lastReadMessageId, loggedInUid)
+        : -1;
 
     for (let i = 0; i < messages.length; i++) {
       const msg = messages[i];
       if (!msg) continue;
       const prevMsg = i > 0 ? messages[i - 1] : undefined;
+
+      // Unread messages separator
+      if (i === firstUnreadIndex) {
+        elements.push(
+          <div
+            key="unread-separator"
+            className={'cometchat-message-list__new-message-divider'}
+            role="separator"
+            aria-label={getLocalizedString('message_list_new_message')}
+          >
+            <div />
+            <span>{getLocalizedString('message_list_new_message')}</span>
+            <div />
+          </div>
+        );
+      }
 
       // Date separator
       if (!hideDateSeparator) {
@@ -299,28 +321,6 @@ export const CometChatMessageListView: React.FC<CometChatMessageListViewProps> =
           )}
         </div>
       );
-
-      // Unread messages separator
-      if (
-        state.showUnreadBanner &&
-        state.lastReadMessageId !== null &&
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-conversion
-        Number(msg.getId()) === Number(state.lastReadMessageId) &&
-        i < messages.length - 1
-      ) {
-        elements.push(
-          <div
-            key="unread-separator"
-            className={'cometchat-message-list__new-message-divider'}
-            role="separator"
-            aria-label={getLocalizedString('message_list_new_message')}
-          >
-            <div />
-            <span>{getLocalizedString('message_list_new_message')}</span>
-            <div />
-          </div>
-        );
-      }
     }
 
     return elements;

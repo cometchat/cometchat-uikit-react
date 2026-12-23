@@ -218,8 +218,12 @@ export type CometChatMessageListAction =
   | {
       type: 'MESSAGE_RECEIVED';
       message: CometChat.BaseMessage;
+      /** An own message: never counted as new, and it clears the count. */
       fromLoggedInUser?: boolean;
+      /** A group action built in this app (no server id): skips the duplicate check. */
       isLocalGroupAction?: boolean;
+      /** The user's own group or call action in this app: not counted, count kept. */
+      ownAction?: boolean;
       /**
        * Offline support only: insert in sorted place by identity; `swept` = the
        * SDK's catch-up sweep delivered it (no unread or new-message count).
@@ -366,7 +370,7 @@ export interface CometChatUseMessageListOptions {
    * and the conversation filter.
    */
   loggedInUser?: CometChat.User;
-  /** Optional custom MessagesRequestBuilder. */
+  /** Optional custom MessagesRequestBuilder. The list sets its own user or group on it. */
   messagesRequestBuilder?: CometChat.MessagesRequestBuilder;
   /**
    * Optional custom ReactionsRequestBuilder.
@@ -416,7 +420,10 @@ export interface CometChatUseMessageListOptions {
   hideStickyDate?: boolean;
   /** Hide the avatar on incoming group messages. */
   hideAvatar?: boolean;
-  /** Filter out messages in the `action` category (group join/leave/etc.). */
+  /**
+   * Hide `action` messages (group join/leave/etc.). The list's own request skips
+   * them; with `messagesRequestBuilder` they are fetched and hidden when drawn.
+   */
   hideGroupActionMessages?: boolean;
   /**
    * Number of quick-action options shown inline next to the bubble

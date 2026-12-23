@@ -1,4 +1,5 @@
 import { CometChat } from '@cometchat/chat-sdk-javascript';
+import type { CometChatMessageListState } from './CometChatMessageList.types';
 
 // ---------------------------------------------------------------------------
 // Conversation Filter
@@ -86,6 +87,74 @@ export function isThreadReplyForConversation(
   }
 
   return false;
+}
+
+// ---------------------------------------------------------------------------
+// List Filter
+// ---------------------------------------------------------------------------
+
+/** The configuration that decides which messages a list shows. */
+export interface MessageListFilter {
+  /** The list's types (ignored when a consumer's builder is given). */
+  messageTypes?: string[] | undefined;
+  /** The list's categories (ignored when a consumer's builder is given). */
+  messageCategories?: string[] | undefined;
+  /** A consumer's request builder: its own types and categories decide. */
+  builder?: CometChat.MessagesRequestBuilder | undefined;
+}
+
+/**
+ * Whether `message` passes the list's types and categories (a consumer's
+ * builder's own, when given), as a page load would. Deleted rows pass: a
+ * swept delete updates its row in place.
+ */
+export function matchesConfiguredFilter(
+  filter: MessageListFilter,
+  message: CometChat.BaseMessage
+): boolean {
+  const b = filter.builder as unknown as
+    | { types?: string[]; type?: string; categories?: string[]; category?: string }
+    | undefined;
+  const types = b ? (b.types ?? (b.type && [b.type])) : filter.messageTypes;
+  const categories = b ? (b.categories ?? (b.category && [b.category])) : filter.messageCategories;
+  return (
+    (!types || !types.length || types.includes(message.getType())) &&
+    (!categories || !categories.length || categories.includes(message.getCategory()))
+  );
+}
+
+/**
+ * The categories the list requests. With `hideGroupActionMessages`, `action` is
+ * left out so hidden rows don't fill pages (too few shown rows to scroll means
+ * older ones never load). `action` alone is kept: an empty list asks for every
+ * category. A consumer's builder is used as given.
+ */
+export function categoriesToRequest(
+  categories: string[],
+  hideGroupActionMessages: boolean
+): string[] {
+  if (!hideGroupActionMessages) return categories;
+  const shown = categories.filter(c => c !== CometChat.CATEGORY_ACTION);
+  return shown.length > 0 ? shown : categories;
+}
+
+/**
+ * Whether the list shows a message that arrives while it's open: the page-load
+ * filter, plus `hideGroupActionMessages`. The list's own categories already
+ * leave `action` out with the flag; the check covers a consumer's builder and
+ * a list of `action` alone, whose action rows are only hidden when drawn.
+ */
+export function showsLiveMessage(
+  filter: MessageListFilter & { hideGroupActionMessages?: boolean | undefined },
+  message: CometChat.BaseMessage
+): boolean {
+  if (
+    filter.hideGroupActionMessages &&
+    (message.getCategory() as string) === CometChat.CATEGORY_ACTION
+  ) {
+    return false;
+  }
+  return matchesConfiguredFilter(filter, message);
 }
 
 /**
@@ -425,16 +494,63 @@ export function isLastReadInRange(
 }
 
 /**
+ * Index of the first loaded message from someone else after the read point
+ * `messageId`: where the "New messages" separator goes. The user's own messages
+ * are never new to them, and the read message itself may not be shown. Sending
+ * (id 0) and streaming (negative id) rows never match; -1 if none.
+ */
+export function indexOfFirstUnread(
+  messages: readonly CometChat.BaseMessage[],
+  messageId: number,
+  loggedInUid: string
+): number {
+  return messages.findIndex(
+    m =>
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-conversion -- the SDK may hand back a string id
+      Number(m.getId()) > Math.max(messageId, 0) &&
+      (m.getSender() as CometChat.User | undefined)?.getUid() !== loggedInUid
+  );
+}
+
+/**
+ * Whether the list has finished loading what it opens on. After a reset (an
+ * open, a reload, a jump) the state says "at the newest messages" before
+ * anything is on screen. With offline support on, a jump also draws the rows
+ * before its target first, and `offlineScrollAnchor` stays set until the rows
+ * after it are in too.
+ */
+export function isListSettled(
+  state: Pick<CometChatMessageListState, 'fetchState' | 'offlineScrollAnchor'>
+): boolean {
+  return (
+    (state.fetchState === 'loaded' || state.fetchState === 'empty') && !state.offlineScrollAnchor
+  );
+}
+
+/** What the open's read covered beyond its rows; see {@link shouldMarkConversationRead}. */
+export interface ReadPointCoverage {
+  /** The rows were read around the read point itself (a jump to it). */
+  aroundReadPoint?: boolean;
+  /** The rows reach the newest message of the conversation. */
+  reachedLatest?: boolean;
+}
+
+/**
  * Determine if conversation should be marked as read based on fetched messages
  * and the lastReadMessageId position.
  *
  * the unread count fits in one page.
+ *
+ * The rows can leave out the read message and unread ones (types the list
+ * doesn't load). A read around the read point, or one reaching the newest
+ * message (`coverage`), still marks the conversation read.
  */
 export function shouldMarkConversationRead(
   messages: CometChat.BaseMessage[],
   lastReadId: number | null,
   unreadCount: number,
-  parentMessageId: number | undefined
+  parentMessageId: number | undefined,
+  coverage: ReadPointCoverage = {}
 ): boolean {
   // Never auto-mark in thread mode
   if (parentMessageId) return false;
@@ -442,6 +558,8 @@ export function shouldMarkConversationRead(
   if (unreadCount === 0) return true;
   // No lastReadId — treat as all read
   if (!lastReadId) return true;
+  // The read covers the read point, whatever the rows show
+  if (coverage.aroundReadPoint || coverage.reachedLatest) return true;
   // lastReadId is in the fetched range
   // SDK getId() may return string despite number type annotation — Number() ensures safe comparison
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-conversion
