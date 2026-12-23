@@ -3,6 +3,7 @@ import React, {
   LegacyRef,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useReducer,
   useRef,
@@ -553,6 +554,7 @@ export function CometChatMessageComposer(props: MessageComposerProps) {
   const textInputRef = useRef<HTMLDivElement | null>(null);
   const mediaFilePickerRef = useRef<HTMLInputElement | null>(null);
   const uniqueIdRef = useRef<string | null>("");
+  const emojiPickerId = useId();
   const aiBtnRef = React.createRef<{
     openPopover: () => void;
     closePopover: () => void;
@@ -2622,6 +2624,9 @@ try {
     const defaultAuxiliaryBtn = (
       <CometChatButton
         onClick={onEmojiButtonClick}
+        aria-haspopup="dialog"
+        aria-expanded={state.contentToDisplay === "emojiKeyboard"}
+        aria-controls={state.contentToDisplay === "emojiKeyboard" ? emojiPickerId : undefined}
         hoverText={getLocalizedString("message_composer_emoji_icon_hover")}
         iconURL={
           state.contentToDisplay === "emojiKeyboard"
@@ -2633,6 +2638,9 @@ try {
     // Use default auxiliary content
     const defaultAuxiliaryContent = (
       <CometChatEmojiKeyboard
+        id={emojiPickerId}
+        role="dialog"
+        aria-label={getLocalizedString("message_composer_emoji_icon_hover")}
         onEmojiClick={onEmojiClicked}
       />
     );

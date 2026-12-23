@@ -13,6 +13,8 @@ interface ListItemProps {
     title: string;
     /* callback which is triggered on click of the list item. If not provided, the item will be display-only (not interactive). */
     onListItemClicked?: (input: { id?: string }) => void;
+    /* whether this item opens the currently displayed conversation. */
+    isCurrent?: boolean;
     /* html component which is used for showing menu. */
     menuView?: ReactNode;
     /* html component which is used for showing subtitle view. */
@@ -41,6 +43,7 @@ const CometChatListItem = (props: ListItemProps) => {
         avatarName = "",
         title = "",
         onListItemClicked,
+        isCurrent,
         menuView,
         subtitleView,
         trailingView,
@@ -84,6 +87,7 @@ const CometChatListItem = (props: ListItemProps) => {
                 role={isInteractive ? "button" : undefined}
                 tabIndex={isInteractive ? 0 : undefined}
                 aria-label={isInteractive ? `Open conversation with ${title}` : undefined}
+                aria-current={isInteractive && isCurrent ? "true" : undefined}
             >
                 {!leadingView ?
                     avatarName?.trim()?.length > 0 ||

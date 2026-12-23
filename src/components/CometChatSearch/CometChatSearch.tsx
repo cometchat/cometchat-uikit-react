@@ -183,6 +183,9 @@ interface SearchProps {
    */
   onConversationClicked?: (conversation: CometChat.Conversation, searchKeyword?: string) => void;
 
+  /** The currently open conversation, including when search results are shown. */
+  activeConversation?: CometChat.Conversation | null;
+
   /**
    * Callback triggered when a message is clicked in search results
    * Receives the message object and the search keyword that was used
@@ -424,6 +427,7 @@ export function CometChatSearch(props: SearchProps) {
     onBack = () => { },
     hideBackButton = false,
     onConversationClicked,
+    activeConversation,
     onMessageClicked,
     searchFilters = [CometChatSearchFilter.Audio, CometChatSearchFilter.Documents, CometChatSearchFilter.Groups, CometChatSearchFilter.Photos, CometChatSearchFilter.Videos, CometChatSearchFilter.Links, CometChatSearchFilter.Unread],
     initialSearchFilter,
@@ -595,6 +599,7 @@ export function CometChatSearch(props: SearchProps) {
   const { renderConversationsList } = useCometChatSearchConversationsList({
     searchKeyword: searchText,
     onItemClick: onConversationClicked,
+    activeConversation,
     hideUserStatus,
     hideGroupType,
     activeFilters: activeFilters,
@@ -900,7 +905,7 @@ export function CometChatSearch(props: SearchProps) {
                       {(searchValue || activeFilters.length > 0) && (
             <div className="cometchat-search__input-clear-button">
               <CometChatButton onClick={handleClearSearch}
-                aria-label="Clear search" iconURL={CloseIcon} />
+                ariaLabel="Clear search" iconURL={CloseIcon} />
             </div>
 
           )}

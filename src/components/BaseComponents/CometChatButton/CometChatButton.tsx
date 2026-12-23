@@ -1,6 +1,6 @@
-import { MouseEvent } from "react";
+import { AriaAttributes, MouseEvent } from "react";
 import LoadingIcon from '../../../assets/loading_animation.svg'
-interface ButtonProps {
+interface ButtonProps extends Pick<AriaAttributes, "aria-haspopup" | "aria-expanded" | "aria-controls"> {
     text?: string,
     hoverText?: string,
     iconURL?: string,
@@ -20,6 +20,9 @@ const CometChatButton = (props: ButtonProps) => {
         isLoading = false,
         onClick = () => { },
         ariaLabel,
+        "aria-haspopup": ariaHasPopup,
+        "aria-expanded": ariaExpanded,
+        "aria-controls": ariaControls,
     } = props;
 
     // Determine accessible label: explicit ariaLabel > hoverText > text
@@ -36,6 +39,9 @@ const CometChatButton = (props: ButtonProps) => {
                 onClick={(event: CustomEvent<{ event: PointerEvent }> & MouseEvent<HTMLButtonElement>) => onClick(event)}
                 disabled={disabled || isLoading}
                 aria-label={!text ? accessibleLabel : undefined}
+                aria-haspopup={ariaHasPopup}
+                aria-expanded={ariaExpanded}
+                aria-controls={ariaControls}
                 aria-busy={isLoading}
                 aria-disabled={disabled || isLoading}
             >

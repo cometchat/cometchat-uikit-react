@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef } from "react";
+import { HTMLAttributes, useCallback, useEffect, useRef } from "react";
 import { useCometChatEmojiKeyboard } from "./useCometChatEmojiKeyboard";
 import { CometChatEmoji, CometChatEmojiCategory } from "./CometChatEmoji";
 import { getLocalizedString } from "../../../resources/CometChatLocalize/cometchat-localize";
 import { CometChatSearchBar } from "../CometChatSearchBar/CometChatSearchBar";
 
-interface EmojiKeyboardProps {
+interface EmojiKeyboardProps extends Pick<HTMLAttributes<HTMLDivElement>, "id" | "role" | "aria-label"> {
   /* Array of required emoji data to be shown in the keyboard as category wise. */
   emojiData?: CometChatEmojiCategory[];
   /* callback function which is triggered on any emoji click. */
@@ -18,7 +18,7 @@ interface EmojiKeyboardProps {
     It accepts emojiData, an array of emojis to be displayed, and onEmojiClick, a callback function triggered when any emoji is clicked.
 */
 const CometChatEmojiKeyboard = (props: EmojiKeyboardProps) => {
-  const { emojiData = [], onEmojiClick, panelType } = props;
+  const { emojiData = [], onEmojiClick, panelType, id, role, "aria-label": ariaLabel } = props;
 
   const {
     emojiDataState,
@@ -126,6 +126,9 @@ const CometChatEmojiKeyboard = (props: EmojiKeyboardProps) => {
   return (
     <div
       className='cometchat'
+      id={id}
+      role={role}
+      aria-label={ariaLabel}
       style={{
         height: "inherit",
         width: "inherit",

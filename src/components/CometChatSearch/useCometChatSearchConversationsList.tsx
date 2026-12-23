@@ -1777,6 +1777,7 @@ export function useCometChatSearchConversationsList(props: UseCometChatSearchCon
           `}>
             <CometChatListItem
               id={conversation.getConversationId()}
+              isCurrent={isActive}
               avatarURL={getListItemAvatarURL(conversation)}
               avatarName={resolveDisplayName(conversation.getConversationWith().getName(), conversation.getConversationType() === "user" ? conversation.getConversationWith() as CometChat.User : null)}
               title={resolveDisplayName(conversation.getConversationWith().getName(), conversation.getConversationType() === "user" ? conversation.getConversationWith() as CometChat.User : null)}
