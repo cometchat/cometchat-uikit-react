@@ -7,6 +7,7 @@ import { useLocale } from '../../context/locale/LocaleContext';
 import { CometChatUrlFormatter } from '../../formatters/CometChatUrlFormatter';
 import { CometChatMarkdownFormatter } from '../../formatters/CometChatMarkdownFormatter';
 import { applyDisplayFormatters } from '../../formatters/applyDisplayFormatters';
+import { CometChatMentionsFormatter } from '../../formatters/CometChatMentionsFormatter';
 import DOMPurify from 'dompurify';
 import './CometChatMessageComposer.css';
 
@@ -83,15 +84,27 @@ export const CometChatMessageComposerReplyPreview: React.FC<
     );
 
     const mentionedUsers = message.getMentionedUsers();
-    if (mentionedUsers.length > 0) {
-      formatted = formatted.replace(/<@uid:(.*?)>/g, (_match, uid: string) => {
-        const user = mentionedUsers.find(u => u.getUid() === uid);
-        if (user) {
-          return `<span style="color: var(--cometchat-primary-color, #6852d6); font-weight: 500;">@${user.getName()}</span>`;
+    const mentionsFormatter = textFormatters?.find(
+      (f): f is CometChatMentionsFormatter => f instanceof CometChatMentionsFormatter
+    );
+
+    formatted = formatted.replace(/<@uid:(.*?)>/g, (match, uid: string) => {
+      const user = mentionedUsers.find(u => u.getUid() === uid);
+      if (user) {
+        return `<span style="color: var(--cometchat-primary-color, #6852d6); font-weight: 500;">@${user.getName()}</span>`;
+      }
+      if (mentionsFormatter) {
+        try {
+          return mentionsFormatter.formatSdkMentions(
+            match,
+            mentionedUsers as (CometChat.User | CometChat.GroupMember)[]
+          );
+        } catch {
+          return '';
         }
-        return '';
-      });
-    }
+      }
+      return '';
+    });
 
     formatted = formatted.replace(/<@all:(.*?)>/g, (_match, label: string) => {
       return `<span class="cometchat-mentions-you" style="color: var(--cometchat-warning-color, #ffab00); background: rgba(255, 171, 0, 0.2); font-weight: 500;">@${label}</span>`;

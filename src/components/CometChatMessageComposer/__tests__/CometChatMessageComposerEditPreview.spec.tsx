@@ -15,6 +15,19 @@ vi.mock('../CometChatMessageComposer.context', () => ({
 
 import { CometChatMessageComposerEditPreview } from '../CometChatMessageComposerEditPreview';
 import { LocaleProvider } from '../../../context/locale/LocaleProvider';
+import { CometChatMentionsFormatter } from '../../../formatters/CometChatMentionsFormatter';
+
+class FallbackMentionsFormatter extends CometChatMentionsFormatter {
+  override formatSdkMentions(
+    text: string,
+    mentionedUsers: Parameters<CometChatMentionsFormatter['formatSdkMentions']>[1] = []
+  ): string {
+    return text.replace(/<@uid:(.*?)>/g, (_match, uid: string) => {
+      const user = mentionedUsers.find(u => u.getUid() === uid);
+      return user ? `@${user.getName()}` : '@Deleted user';
+    });
+  }
+}
 
 interface FakeOptions {
   type?: string;
@@ -104,6 +117,30 @@ describe('CometChatMessageComposerEditPreview', () => {
       );
       expect(subtitle().textContent).toBe('hi @Ann and , ping @everyone');
       expect(subtitle().querySelector('.cometchat-mentions-you')?.textContent).toBe('@everyone');
+    });
+
+    it('delegates unresolved mentions to a custom mentions formatter when getMentionedUsers() is empty', () => {
+      renderPreview(
+        message({
+          text: 'hi <@uid:ghost>',
+          mentioned: [],
+        }),
+        { textFormatters: [new FallbackMentionsFormatter()] }
+      );
+      expect(subtitle().textContent).toBe('hi @Deleted user');
+      expect(subtitle().innerHTML).not.toContain('<@uid:');
+    });
+
+    it('delegates unresolved mentions to a custom mentions formatter when getMentionedUsers() only contains other users', () => {
+      renderPreview(
+        message({
+          text: 'hi <@uid:ann> and <@uid:ghost>',
+          mentioned: [{ uid: 'ann', name: 'Ann' }],
+        }),
+        { textFormatters: [new FallbackMentionsFormatter()] }
+      );
+      expect(subtitle().textContent).toBe('hi @Ann and @Deleted user');
+      expect(subtitle().querySelector('span[style*="6852d6"]')?.textContent).toBe('@Ann');
     });
 
     it('turns URLs into links', () => {

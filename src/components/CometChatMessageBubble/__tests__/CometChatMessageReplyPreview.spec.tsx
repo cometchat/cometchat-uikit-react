@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import type { CometChat } from '@cometchat/chat-sdk-javascript';
 import { CometChatMessageReplyPreview } from '../CometChatMessageReplyPreview';
 import { CometChatTextFormatter } from '../../../formatters/CometChatTextFormatter';
+import { CometChatMentionsFormatter } from '../../../formatters/CometChatMentionsFormatter';
 
 /**
  * Test doubles that reproduce the real formatters' behavior for the reply-preview
@@ -111,5 +112,54 @@ describe('CometChatMessageReplyPreview — custom formatting', () => {
     const message = quotedTextMessage('hey <@uid:u1>', [{ uid: 'u1', name: 'Andrew Joseph' }]);
     const { container } = renderPreview(message, []);
     expect(container.innerHTML).toContain('@Andrew Joseph');
+  });
+
+  it('delegates unresolved mentions to a custom mentions formatter when getMentionedUsers() is empty', () => {
+    class FallbackMentionsFormatter extends CometChatMentionsFormatter {
+      override formatSdkMentions(
+        text: string,
+        mentionedUsers: Parameters<CometChatMentionsFormatter['formatSdkMentions']>[1] = []
+      ): string {
+        return text.replace(/<@uid:(.*?)>/g, (_match, uid: string) => {
+          const user = mentionedUsers.find(u => u.getUid() === uid);
+          return user ? `@${user.getName()}` : '@Deleted user';
+        });
+      }
+    }
+
+    const message = quotedTextMessage('hey <@uid:ghost>', []);
+    const { container } = renderPreview(message, [new FallbackMentionsFormatter()]);
+    const subtitle = container.querySelector('.cometchat-message-reply-preview__subtitle-text');
+    expect(subtitle?.textContent).toBe('hey @Deleted user');
+    expect(container.innerHTML).not.toContain('@uid');
+  });
+
+  it('delegates unresolved mentions to a custom mentions formatter when getMentionedUsers() only contains other users', () => {
+    class FallbackMentionsFormatter extends CometChatMentionsFormatter {
+      override formatSdkMentions(
+        text: string,
+        mentionedUsers: Parameters<CometChatMentionsFormatter['formatSdkMentions']>[1] = []
+      ): string {
+        return text.replace(/<@uid:(.*?)>/g, (_match, uid: string) => {
+          const user = mentionedUsers.find(u => u.getUid() === uid);
+          return user ? `@${user.getName()}` : '@Deleted user';
+        });
+      }
+    }
+
+    const message = quotedTextMessage('hey <@uid:u1> and <@uid:ghost>', [
+      { uid: 'u1', name: 'Andrew Joseph' },
+    ]);
+    const { container } = renderPreview(message, [new FallbackMentionsFormatter()]);
+    const subtitle = container.querySelector('.cometchat-message-reply-preview__subtitle-text');
+    expect(subtitle?.textContent).toBe('hey @Andrew Joseph and @Deleted user');
+    expect(subtitle?.querySelector('span[style*="6852d6"]')?.textContent).toBe('@Andrew Joseph');
+  });
+
+  it('falls back to @uid when getMentionedUsers() is empty and no mentions formatter is provided', () => {
+    const message = quotedTextMessage('hey <@uid:ghost>', []);
+    const { container } = renderPreview(message, []);
+    const subtitle = container.querySelector('.cometchat-message-reply-preview__subtitle-text');
+    expect(subtitle?.textContent).toBe('hey @ghost');
   });
 });
