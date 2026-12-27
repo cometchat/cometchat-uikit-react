@@ -16,6 +16,7 @@ vi.mock('../CometChatMessageComposer.context', () => ({
 import { CometChatMessageComposerReplyPreview } from '../CometChatMessageComposerReplyPreview';
 import { CometChatUIKit } from '../../../CometChatUIKit/CometChatUIKit';
 import { CometChatTextFormatter } from '../../../formatters/CometChatTextFormatter';
+import { CometChatMentionsFormatter } from '../../../formatters/CometChatMentionsFormatter';
 import { LocaleProvider } from '../../../context/locale/LocaleProvider';
 import { buildUser, buildTextMessage } from '../../../testing/mock-builders';
 import type { CometChat } from '@cometchat/chat-sdk-javascript';
@@ -130,5 +131,57 @@ describe('CometChatMessageComposerReplyPreview — custom formatters × mentions
     // The formatter never got to wrap the token internals.
     expect(subtitle.innerHTML).not.toContain('@uid');
     expect(subtitle.querySelector('.atword')).toBeNull();
+  });
+
+  it('delegates unresolved mentions to a custom mentions formatter when getMentionedUsers() is empty', () => {
+    class FallbackMentionsFormatter extends CometChatMentionsFormatter {
+      override formatSdkMentions(
+        text: string,
+        mentionedUsers: Parameters<CometChatMentionsFormatter['formatSdkMentions']>[1] = []
+      ): string {
+        return text.replace(/<@uid:(.*?)>/g, (_match, uid: string) => {
+          const user = mentionedUsers.find(u => u.getUid() === uid);
+          return user ? `@${user.getName()}` : '@Deleted user';
+        });
+      }
+    }
+
+    mockCtx.messageToReply = {
+      ...buildTextMessage({ sender: buildUser({ uid: 'other', name: 'Alice' }) as never }),
+      getText: () => 'hey <@uid:ghost>',
+      getMentionedUsers: () => [],
+    } as unknown as CometChat.BaseMessage;
+    mockCtx.textFormatters = [new FallbackMentionsFormatter()];
+    renderPreview();
+
+    const subtitle = document.querySelector('.cometchat-message-composer__reply-preview-subtitle')!;
+    expect(subtitle.textContent).toBe('hey @Deleted user');
+    expect(subtitle.innerHTML).not.toContain('@uid');
+  });
+
+  it('delegates unresolved mentions to a custom mentions formatter when getMentionedUsers() only contains other users', () => {
+    class FallbackMentionsFormatter extends CometChatMentionsFormatter {
+      override formatSdkMentions(
+        text: string,
+        mentionedUsers: Parameters<CometChatMentionsFormatter['formatSdkMentions']>[1] = []
+      ): string {
+        return text.replace(/<@uid:(.*?)>/g, (_match, uid: string) => {
+          const user = mentionedUsers.find(u => u.getUid() === uid);
+          return user ? `@${user.getName()}` : '@Deleted user';
+        });
+      }
+    }
+
+    mockCtx.messageToReply = {
+      ...buildTextMessage({ sender: buildUser({ uid: 'other', name: 'Alice' }) as never }),
+      getText: () => 'hey <@uid:u1> and <@uid:ghost>',
+      getMentionedUsers: () => [{ getUid: () => 'u1', getName: () => 'Cars Demo' }],
+    } as unknown as CometChat.BaseMessage;
+    mockCtx.textFormatters = [new FallbackMentionsFormatter()];
+    renderPreview();
+
+    const subtitle = document.querySelector('.cometchat-message-composer__reply-preview-subtitle')!;
+    expect(subtitle.textContent).toBe('hey @Cars Demo and @Deleted user');
+    expect(subtitle.querySelector('span[style*="6852d6"]')?.textContent).toBe('@Cars Demo');
   });
 });

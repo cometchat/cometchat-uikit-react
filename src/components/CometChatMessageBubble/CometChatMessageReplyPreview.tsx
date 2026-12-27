@@ -7,6 +7,7 @@ import './CometChatMessageReplyPreview.css';
 import { CometChatMarkdownFormatter } from '../../formatters/CometChatMarkdownFormatter';
 import { CometChatUrlFormatter } from '../../formatters/CometChatUrlFormatter';
 import { applyDisplayFormatters } from '../../formatters/applyDisplayFormatters';
+import { CometChatMentionsFormatter } from '../../formatters/CometChatMentionsFormatter';
 import type { CometChatTextFormatter } from '../../formatters/CometChatTextFormatter';
 import { MIRROR_ICON_CLASS, isMirroredMessageIcon } from '../../utils/mirroredIcons';
 
@@ -97,15 +98,24 @@ function formatTextForPreview(
 
   // Resolve mentions
   const mentionedUsers = message.getMentionedUsers();
-  if (mentionedUsers.length > 0) {
-    formatted = formatted.replace(/<@uid:(.*?)>/g, (_match: string, uid: string) => {
-      const user = mentionedUsers.find(u => u.getUid() === uid);
-      if (user) {
-        return `<span style="color: var(--cometchat-primary-color, #6852d6); font-weight: 500;">@${user.getName()}</span>`;
+  const mentionsFormatter = textFormatters?.find(
+    (f): f is CometChatMentionsFormatter => f instanceof CometChatMentionsFormatter
+  );
+
+  formatted = formatted.replace(/<@uid:(.*?)>/g, (match: string, uid: string) => {
+    const user = mentionedUsers.find(u => u.getUid() === uid);
+    if (user) {
+      return `<span style="color: var(--cometchat-primary-color, #6852d6); font-weight: 500;">@${user.getName()}</span>`;
+    }
+    if (mentionsFormatter) {
+      try {
+        return mentionsFormatter.formatSdkMentions(match, mentionedUsers);
+      } catch {
+        return `@${uid}`;
       }
-      return `@${uid}`;
-    });
-  }
+    }
+    return `@${uid}`;
+  });
 
   formatted = formatted.replace(/<@all:(.*?)>/g, (_match: string, label: string) => {
     return `<span style="color: var(--cometchat-warning-color, #ffab00); font-weight: 500;">@${label}</span>`;
